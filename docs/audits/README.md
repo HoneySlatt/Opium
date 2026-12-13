@@ -4,6 +4,10 @@ One file per audit, named `YYYY-MM-DD-<scope>.md`: its scope and starting commit
 covered, each finding with how it was verified, the owner's decisions, and what was fixed. Open
 items go to the known debt, [`../debt.md`](../debt.md).
 
+A field watch is filed here too, as `YYYY-MM-DD-field-watch.md`: what moved in the platforms, the
+services, the rivals, the hardware and the dependencies, each finding with its source; its ideas go
+to the PLAN's *Ideas* ([ADR-0056](../adr/0056-the-field-watched-every-two-months.md)).
+
 | Audit | Scope |
 |---|---|
 | [2026-10-31](2026-10-31-full.md) | The whole app, before the method; fixed the same day |

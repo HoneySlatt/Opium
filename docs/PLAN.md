@@ -23,6 +23,9 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
 - **Then Stage 5**, the move to uwui, from the design of the last milestone
   ([ROADMAP](ROADMAP.md#stage-5--on-uwui)), and the stages after it in the
   [ROADMAP's order](ROADMAP.md#4-stages).
+- **Next field watch: by 2027-01-08**, a session of its own beside the milestones
+  ([ADR-0056](adr/0056-the-field-watched-every-two-months.md)); each watch moves this date two
+  months on.
 - **Still due with the owner**: a SoundCloud song served encrypted, not yet played after the
   clean-room rewrite.
 
@@ -145,7 +148,9 @@ Not started; builds nothing.
 
 - **Goal.** The half of the one layer of state and actions that needs no toolkit, decided before
   the port: the services' lifecycle, who owns and calls off each task, the policies both apps share
-  (retries, a station's refill, a search's pause), the errors' kinds.
+  (retries, a station's refill, a search's pause), the errors' kinds, and what each service can
+  do, declared by the service rather than matched on its kind by the apps
+  ([ADR-0057](adr/0057-what-a-service-can-do-declared-by-the-service.md)).
 - **Delivers.** A design session under the method: options, a challenge, the owner's decisions, ADRs.
   It adopts or replaces the sign-out generation of *Final sign-outs*.
 - **Done when.** The ADRs are accepted and the ROADMAP's Stage 5 starts from them.

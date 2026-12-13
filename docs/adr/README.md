@@ -66,8 +66,10 @@ call the app "Music" ([ADR-0023](0023-the-rename-to-opium.md)).
 | [0048](0048-formats-and-connects-versions-before-the-port.md) | Formats and Connect's versions before the port | Superseded by 0051 |
 | [0049](0049-the-apps-names-and-its-desktop-id.md) | The app's names, and its desktop id | Accepted; supersedes 0023 |
 | [0050](0050-contributions-under-githubs-terms-alone.md) | Contributions under GitHub's terms alone | Accepted |
-| [0051](0051-what-opium-builds-while-it-waits-for-uwui.md) | What Opium builds while it waits for uwui | Accepted; supersedes 0048; supersedes in part 0035 |
+| [0051](0051-what-opium-builds-while-it-waits-for-uwui.md) | What Opium builds while it waits for uwui | Accepted; supersedes 0048; supersedes in part 0035; superseded in part by 0057 |
 | [0052](0052-apples-licences-paced-in-one-place.md) | Apple's licences paced in one place | Accepted |
 | [0053](0053-a-forgotten-device-forgotten-everywhere.md) | A forgotten device forgotten everywhere | Accepted; supersedes in part 0010 |
 | [0054](0054-a-minimal-export-at-the-first-release.md) | A minimal export at the first release | Accepted |
 | [0055](0055-rust-1-100-after-final-sign-outs.md) | Rust 1.100 after Final sign-outs | Accepted |
+| [0056](0056-the-field-watched-every-two-months.md) | The field watched every two months | Accepted |
+| [0057](0057-what-a-service-can-do-declared-by-the-service.md) | What a service can do, declared by the service | Accepted; supersedes in part 0051 |

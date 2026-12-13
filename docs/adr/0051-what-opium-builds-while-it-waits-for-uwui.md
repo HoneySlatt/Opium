@@ -2,7 +2,8 @@
 
 - Status: Accepted; supersedes [0048](0048-formats-and-connects-versions-before-the-port.md);
   supersedes in part [0035](0035-the-port-in-uwuis-first-stage-stage-1-finished-first.md) (what is
-  done while Opium waits)
+  done while Opium waits); superseded in part by
+  [0057](0057-what-a-service-can-do-declared-by-the-service.md) (the design of the shared layer)
 - Date: 2026-11-17
 
 ## Context
