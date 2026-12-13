@@ -17,7 +17,7 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
   order, those left below, as the owner decided on 2026-11-17 after the
   [architecture audit](audits/2026-11-17-architecture.md#decisions-for-the-owner).
 - **Done: Kotlin's CI** (2026-11-18), in [the history](history.md#kotlins-ci-done-on-2026-11-18).
-- **Now: [Final sign-outs](#final-sign-outs)**, not started.
+- **Now: [Final sign-outs](#final-sign-outs)**, started 2026-12-13.
 - **After Final sign-outs: Rust 1.100** for the desktop shell, the Nix package and Android in
   one toolchain update ([ADR-0055](adr/0055-rust-1-100-after-final-sign-outs.md)).
 - **Then Stage 5**, the move to uwui, from the design of the last milestone
@@ -35,17 +35,21 @@ owner at its start, then written in an ADR.
 
 ## Final sign-outs
 
-Not started. Audit SEC-1 to SEC-5.
+Started 2026-12-13: its conventions decided
+([ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md),
+[ADR-0059](adr/0059-the-devices-a-forgotten-device-introduced-forgotten-with-it.md)); no code yet.
+Audit SEC-1 to SEC-5.
 
 - **Goal.** Nothing started before a sign-out takes effect after it, on both apps: a connect, a
   sign-in, a token, credential or cache write, a reply, a subscription confirmation.
 - **Delivers.**
-  - One sign-out generation per service in `services`, used by `desktop::backend` and `opium-ffi`,
+  - One count of sign-outs per service in `services`, used by `desktop::backend` and `opium-ffi`,
     checked where a reply is sent, under the lock of each write, and before a service is installed;
-    Kotlin's `attempt` and the vault's writes follow it; the phone's library loads of a service
-    called off when it is forgotten.
-  - A device forgotten unpairs here the devices it introduced
-    ([ADR-0053](adr/0053-a-forgotten-device-forgotten-everywhere.md)).
+    Kotlin's `attempt`, the vault's writes and the downloads' confirmation follow it; both apps'
+    library loads of a service called off at its sign-out
+    ([ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md)).
+  - A device forgotten here forgets here the chain of devices it introduced, but those paired with
+    the code ([ADR-0059](adr/0059-the-devices-a-forgotten-device-introduced-forgotten-with-it.md)).
   - Apple's licences paced in `AppleMusic::license`, the warm stopped before the licence, a
     superseded fetch called off ([ADR-0052](adr/0052-apples-licences-paced-in-one-place.md)).
 - **Done when.** Tests with a fake service held during a sign-out, on both apps: no reply, no file,
@@ -152,7 +156,8 @@ Not started; builds nothing.
   do, declared by the service rather than matched on its kind by the apps
   ([ADR-0057](adr/0057-what-a-service-can-do-declared-by-the-service.md)).
 - **Delivers.** A design session under the method: options, a challenge, the owner's decisions, ADRs.
-  It adopts or replaces the sign-out generation of *Final sign-outs*.
+  It adopts or replaces the count of sign-outs of *Final sign-outs*
+  ([ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md)).
 - **Done when.** The ADRs are accepted and the ROADMAP's Stage 5 starts from them.
 
 ## Ideas
