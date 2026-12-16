@@ -41,7 +41,7 @@ call the app "Music" ([ADR-0023](0023-the-rename-to-opium.md)).
 | [0023](0023-the-rename-to-opium.md) | The app is named Opium, everywhere, with no compatibility kept | Superseded by 0049 |
 | [0024](0024-the-exit-watch-aborts-for-a-core-dump.md) | The exit watch aborts, for a core dump | Accepted; amends 0021; amended by 0039 |
 | [0025](0025-the-quality-bar.md) | The quality bar: tiers and budgets | Accepted; amended by 0034, 0037 and 0038 |
-| [0026](0026-the-egui-window-frozen-until-the-move.md) | The egui window is frozen until the move to SlimeEngine's UI framework | Accepted; amends 0006 and 0022; amended by 0029 and 0031 |
+| [0026](0026-the-egui-window-frozen-until-the-move.md) | The egui window is frozen until the move to SlimeEngine's UI framework | Accepted; amends 0006 and 0022; amended by 0029, 0031 and 0060 |
 | [0027](0027-macrobenchmark-for-the-phones-measurements-at-stage-3.md) | Macrobenchmark for the phone's measurements, at Stage 3 | Accepted; amended by 0031 |
 | [0028](0028-the-phones-compose-screens-frozen-until-measured.md) | The phone's Compose screens are frozen until slime-ui is measured on Android | Accepted; amended by 0031 |
 | [0029](0029-opium-waits-for-slime-ui-then-moves-first.md) | Opium waits for slime-ui, then moves to it before anything else | Accepted; amends 0026 (no work meanwhile) and the ROADMAP's order; amended by 0030, 0031, 0034 and 0035 |
@@ -75,3 +75,4 @@ call the app "Music" ([ADR-0023](0023-the-rename-to-opium.md)).
 | [0057](0057-what-a-service-can-do-declared-by-the-service.md) | What a service can do, declared by the service | Accepted; supersedes in part 0051 |
 | [0058](0058-sign-outs-made-final-by-one-count-per-service.md) | Sign-outs made final by one count per service | Accepted |
 | [0059](0059-the-devices-a-forgotten-device-introduced-forgotten-with-it.md) | The devices a forgotten device introduced, forgotten with it | Accepted; amends 0053 |
+| [0060](0060-what-a-fetch-is-for-said-by-the-frozen-window.md) | What a fetch is for, said by the frozen window | Accepted; amends 0026 |

@@ -15,7 +15,7 @@ use opium_core::model::{
 use opium_core::{Error, Provider};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use services::Services;
+use services::{Fence, Services, SignOuts};
 use soundcloud::SoundCloud;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
@@ -175,14 +175,23 @@ pub enum Request {
         original: bool,
         /// Apple's Spatial Audio, for a song mixed in Dolby Atmos.
         spatial: bool,
+        /// The song lined up after the one playing; else the song to play
+        /// now. A newer fetch of the same kind calls off Apple Music's
+        /// before it (ADR-0060).
+        next: bool,
     },
+    /// The warm or fetch of `token` is now the song to play: a warmed song
+    /// played before it was ready, which asks for its licence then, or a
+    /// lined-up song that becomes the one to play (ADR-0060).
+    Play(player::Token),
     /// An animated cover's video at `size` pixels, kept on disk.
     Motion {
         url: String,
         size: u32,
     },
     /// Fetch a track the pointer rests on, in case it is played: as `Fetch`,
-    /// but a newer one calls off the last.
+    /// but a newer one calls off the last. Apple Music's stops before the
+    /// licence until `Play` says it is played (ADR-0052).
     Warm {
         token: player::Token,
         track: ItemId,
@@ -719,11 +728,9 @@ fn keep_soundcloud_tokens(tokens: &soundcloud::Tokens) {
 /// of, so that a renewal still running never writes back the tokens the
 /// sign-out deleted.
 fn keep_soundcloud_tokens_while_signed_in(sign_outs: &SignOuts) -> soundcloud::OnTokens {
-    let (sign_outs, since) = (sign_outs.clone(), sign_outs.count(ProviderKind::SoundCloud));
+    let fence = sign_outs.fence(&[ProviderKind::SoundCloud]);
     Box::new(move |tokens| {
-        sign_outs.unless_signed_out_since(ProviderKind::SoundCloud, since, || {
-            keep_soundcloud_tokens(tokens)
-        });
+        fence.unless_signed_out(|| keep_soundcloud_tokens(tokens));
     })
 }
 
@@ -736,9 +743,9 @@ fn keep_soundcloud_cookie_while_signed_in(
     sign_outs: &SignOuts,
     path: PathBuf,
 ) -> crate::soundcloud_browser::KeepCookie {
-    let (sign_outs, since) = (sign_outs.clone(), sign_outs.count(ProviderKind::SoundCloud));
+    let fence = sign_outs.fence(&[ProviderKind::SoundCloud]);
     Box::new(move |cookie| {
-        sign_outs.unless_signed_out_since(ProviderKind::SoundCloud, since, || {
+        fence.unless_signed_out(|| {
             let _ = write_private(&path, cookie.as_bytes());
         });
     })
@@ -901,9 +908,9 @@ fn keep_navidrome(credentials: &navidrome::Credentials) -> Result<(), String> {
 fn keep_navidrome_while_signed_in(
     sign_outs: &SignOuts,
 ) -> impl FnOnce(&navidrome::Credentials) + Send + 'static {
-    let (sign_outs, since) = (sign_outs.clone(), sign_outs.count(ProviderKind::Navidrome));
+    let fence = sign_outs.fence(&[ProviderKind::Navidrome]);
     move |credentials| {
-        sign_outs.unless_signed_out_since(ProviderKind::Navidrome, since, || {
+        fence.unless_signed_out(|| {
             let _ = keep_navidrome(credentials);
         });
     }
@@ -1008,8 +1015,9 @@ async fn connect_soundcloud(
 }
 
 /// Open the browser on SoundCloud's sign-in page, wait for the user to sign
-/// in and close it, and keep the tokens.
-async fn sign_in_soundcloud() -> Result<(), String> {
+/// in and close it, and keep the tokens, unless `fence`, taken as the
+/// sign-in started, no longer holds.
+async fn sign_in_soundcloud(fence: Fence) -> Result<(), String> {
     let profile = soundcloud_dir().join("browser-profile");
     private_dir(&profile).map_err(|e| e.to_string())?;
     let browser = sign_in_browser().ok_or(NO_BROWSER)?;
@@ -1020,20 +1028,69 @@ async fn sign_in_soundcloud() -> Result<(), String> {
     )
     .await
     .map_err(|e| e.to_string())?;
-    keep_soundcloud_tokens(&tokens);
-    Ok(())
+    fence
+        .unless_signed_out(|| keep_soundcloud_tokens(&tokens))
+        .ok_or_else(|| SIGNED_OUT_MEANWHILE.to_owned())
 }
 
+/// What a sign-in says when a sign-out of its service came while it ran:
+/// what it got is not kept.
+const SIGNED_OUT_MEANWHILE: &str = "signed out of the service while signing in";
+
+/// Where the backend's replies go, and, for work done under some services'
+/// sign-ins, the fence that drops its replies and cache writes once one of
+/// them is signed out of (ADR-0058).
 #[derive(Clone)]
 struct Replies {
     tx: mpsc::Sender<Reply>,
     wake: crate::Wake,
+    fence: Option<Fence>,
 }
 
 impl Replies {
+    fn new(tx: mpsc::Sender<Reply>, wake: crate::Wake) -> Self {
+        Self {
+            tx,
+            wake,
+            fence: None,
+        }
+    }
+
+    /// `reply` sent to the window, unless the work's sign-in is gone.
     fn send(&self, reply: Reply) {
-        let _ = self.tx.send(reply);
-        (self.wake)();
+        let send = || {
+            let _ = self.tx.send(reply);
+            (self.wake)();
+        };
+        match &self.fence {
+            Some(fence) => {
+                fence.unless_signed_out(send);
+            }
+            None => send(),
+        }
+    }
+
+    /// These replies, for work that starts now under the sign-ins of
+    /// `providers`: what it sends or keeps once one of them is signed out
+    /// of is dropped.
+    fn fenced(&self, sign_outs: &SignOuts, providers: &[ProviderKind]) -> Self {
+        Self {
+            fence: Some(sign_outs.fence(providers)),
+            ..self.clone()
+        }
+    }
+
+    /// Keep `value` in the cache under `name`, off the loop, unless the
+    /// work's sign-in is gone: under the fence's lock, so that a sign-out's
+    /// clearing of the cache comes after it, never before.
+    fn keep<T: Serialize + Send + 'static>(&self, name: String, value: T) {
+        let fence = self.fence.clone();
+        tokio::task::spawn_blocking(move || match fence {
+            Some(fence) => {
+                fence.unless_signed_out(|| cache::write(&name, &value));
+            }
+            None => cache::write(&name, &value),
+        });
     }
 }
 
@@ -1059,11 +1116,8 @@ impl Backend {
             Arc::new(SeenShared(own.kept.clone(), own.share.clone()));
         let lends = own.share.clone();
         let (tx, replies) = mpsc::channel();
-        own.replies = Some(Replies {
-            tx: tx.clone(),
-            wake: wake.clone(),
-        });
-        let replies_out = Replies { tx, wake };
+        own.replies = Some(Replies::new(tx.clone(), wake.clone()));
+        let replies_out = Replies::new(tx, wake);
         std::thread::Builder::new()
             .name("backend".into())
             .spawn(move || {
@@ -1071,7 +1125,14 @@ impl Backend {
                     .enable_all()
                     .build()
                     .expect("start the tokio runtime");
-                runtime.block_on(run(request_rx, again, replies_out, off, seen, lends));
+                runtime.block_on(run(
+                    request_rx,
+                    again,
+                    replies_out,
+                    off,
+                    seen,
+                    move |lender| lends.lend(lender),
+                ));
             })
             .expect("spawn the backend thread");
         Self {
@@ -1190,8 +1251,9 @@ fn show_profile_picture(am: Arc<AppleMusic>, replies: Replies) {
 }
 
 /// Open the browser on Apple's sign-in page, wait for the user, and save the
-/// token readable by the user only, where the `am` example keeps it too.
-async fn sign_in() -> Result<(), String> {
+/// token readable by the user only, where the `am` example keeps it too,
+/// unless `fence`, taken as the sign-in started, no longer holds.
+async fn sign_in(fence: Fence) -> Result<(), String> {
     let dir = apple_music_dir();
     let profile = dir.join("browser-profile");
     private_dir(&profile).map_err(|e| e.to_string())?;
@@ -1203,7 +1265,10 @@ async fn sign_in() -> Result<(), String> {
     )
     .await
     .map_err(|e| e.to_string())?;
-    write_private(&dir.join("media-user-token"), token.as_bytes()).map_err(|e| e.to_string())
+    fence
+        .unless_signed_out(|| write_private(&dir.join("media-user-token"), token.as_bytes()))
+        .ok_or_else(|| SIGNED_OUT_MEANWHILE.to_owned())?
+        .map_err(|e| e.to_string())
 }
 
 /// The server's covers signed by `nd` as they are fetched, or by none.
@@ -1246,40 +1311,6 @@ struct Arrived {
 struct Asked {
     request: Request,
     only: Option<ProviderKind>,
-}
-
-/// Each service's sign-outs so far, shared with what keeps the tokens a
-/// sign-in renews: under the same lock, tokens renewed for a sign-in signed
-/// out of since are never written back once the sign-out has deleted them.
-#[derive(Clone, Default)]
-struct SignOuts(Arc<std::sync::Mutex<HashMap<ProviderKind, u64>>>);
-
-impl SignOuts {
-    fn count(&self, provider: ProviderKind) -> u64 {
-        self.counts().get(&provider).copied().unwrap_or(0)
-    }
-
-    /// One more sign-out of `provider`: counted before its sign-in is
-    /// deleted from the disk.
-    fn sign_out(&self, provider: ProviderKind) {
-        *self.counts().entry(provider).or_default() += 1;
-    }
-
-    /// `keep` run, under the lock, unless `provider` was signed out of since
-    /// its sign-outs were `since`: what it returned, or none.
-    fn unless_signed_out_since<T>(
-        &self,
-        provider: ProviderKind,
-        since: u64,
-        keep: impl FnOnce() -> T,
-    ) -> Option<T> {
-        let counts = self.counts();
-        (counts.get(&provider).copied().unwrap_or(0) == since).then(keep)
-    }
-
-    fn counts(&self) -> std::sync::MutexGuard<'_, HashMap<ProviderKind, u64>> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
-    }
 }
 
 /// The connects under way, and what was asked of a service while one of
@@ -1448,7 +1479,7 @@ async fn run(
     replies: Replies,
     off: Vec<ProviderKind>,
     seen: Arc<dyn apple_music::SeenElsewhere>,
-    lends: connect::Sharer,
+    lend: impl FnOnce(Arc<dyn connect::Lender>),
 ) {
     let on = |p| !off.contains(&p);
     // Each service's sign-outs: a connect started before one is stale, and
@@ -1470,7 +1501,7 @@ async fn run(
         let keep = keep_soundcloud_tokens_while_signed_in(&sign_outs);
         let keep_cookie =
             keep_soundcloud_cookie_while_signed_in(&sign_outs, soundcloud_dir().join("datadome"));
-        let replies = replies.clone();
+        let replies = replies.fenced(&sign_outs, &[ProviderKind::SoundCloud]);
         connects.start(ProviderKind::SoundCloud, true, async move {
             connect_soundcloud(&replies, keep, keep_cookie).await
         });
@@ -1493,9 +1524,9 @@ async fn run(
     let mut turned_off: std::collections::HashSet<ProviderKind> = off.iter().copied().collect();
     // Signed out of meanwhile, until signed in again.
     let mut signed_out = std::collections::HashSet::new();
-    // Apple's answers on the subscription, each with the sign-outs of Apple
-    // counted when it was asked (`confirm_subscription`).
-    let (answers_tx, mut answers) = tokio::sync::mpsc::unbounded_channel::<(bool, u64)>();
+    // Apple's answers on the subscription, each with the sign-in it was
+    // asked under (`confirm_subscription`).
+    let (answers_tx, mut answers) = tokio::sync::mpsc::unbounded_channel::<(bool, Fence)>();
     // Out of reach, their libraries shown as kept: once, not at each try.
     let mut kept_shown = std::collections::HashSet::new();
     // The music files of the folders chosen, and their watching (the app
@@ -1511,9 +1542,13 @@ async fn run(
     let finder = Arc::new(lyrics::Finder::new());
     let mut loading = Loading::default();
     let mut warming: Option<tokio::task::JoinHandle<()>> = None;
+    // The warm of an Apple Music song waiting to be played, by its token:
+    // told so, it asks for its licence.
+    let mut warm_waiting: Option<(player::Token, tokio::sync::oneshot::Sender<()>)> = None;
+    let mut apple_fetches = AppleFetches::default();
     let downloads = downloading::Downloads::open(replies.clone());
     // The paired phone borrows what it can't download itself.
-    lends.lend(downloads.lender());
+    lend(downloads.lender());
     loop {
         // What the next download fetches with.
         downloads.services(downloading::Services {
@@ -1527,7 +1562,6 @@ async fn run(
             Some(asked) => asked,
             None => tokio::select! {
                 Some(came) = arrived.recv() => {
-                    let replies = replies.clone();
                     let (provider, load) = (came.provider, came.load);
                     // What waited on it is asked again once the loop has taken it in.
                     connects.ended(provider, came.sign_outs);
@@ -1539,6 +1573,8 @@ async fn run(
                     let Some(Ended { connection, told }) = came.ended.filter(|_| kept) else {
                         continue;
                     };
+                    // What it starts lasts as long as its sign-in.
+                    let replies = replies.fenced(&sign_outs, &[provider]);
                     if let Some(told) = told {
                         replies.send(told);
                     }
@@ -1547,8 +1583,8 @@ async fn run(
                             apple = am;
                             if let Some(am) = apple.clone() {
                                 kept_shown.remove(&provider);
-                                let asked_after = sign_outs.count(provider);
-                                confirm_subscription(am.clone(), answers_tx.clone(), asked_after);
+                                let fence = sign_outs.fence(&[provider]);
+                                confirm_subscription(am.clone(), answers_tx.clone(), fence);
                                 show_profile_picture(am, replies.clone());
                             }
                             if let Some(am) = apple.clone().filter(|_| load && library_wanted) {
@@ -1593,12 +1629,12 @@ async fn run(
                     }
                     continue;
                 }
-                Some((active, asked_after)) = answers.recv() => {
+                Some((active, fence)) = answers.recv() => {
                     // Asked before a sign-out, the answer is about the account
                     // that left: its songs mustn't play 30 days more.
-                    if asked_after == sign_outs.count(ProviderKind::AppleMusic) {
-                        downloads.subscription(ProviderKind::AppleMusic, active);
-                    }
+                    fence.unless_signed_out(|| {
+                        downloads.subscription(ProviderKind::AppleMusic, active)
+                    });
                     continue;
                 }
                 request = requests.recv() => match request {
@@ -1694,8 +1730,9 @@ async fn run(
             }
             Request::SignIn => {
                 let again = again.clone();
+                let fence = sign_outs.fence(&[ProviderKind::AppleMusic]);
                 tokio::spawn(async move {
-                    let result = sign_in().await;
+                    let result = sign_in(fence).await;
                     let ok = result.is_ok();
                     replies.send(Reply::SignedIn(result));
                     if ok {
@@ -1709,6 +1746,20 @@ async fn run(
             Request::Reconnect => {
                 signed_out.remove(&ProviderKind::AppleMusic);
                 connects.start(ProviderKind::AppleMusic, false, connect(seen.clone()));
+                continue;
+            }
+            Request::Play(token) => {
+                match warm_waiting.take_if(|(waiting, _)| *waiting == token) {
+                    // A warm played: the fetch to play now, which a later
+                    // warm no longer calls off; it asks for its licence.
+                    Some((_, played)) => {
+                        if let Some(warm) = warming.take() {
+                            apple_fetches.start(token, false, warm.abort_handle());
+                        }
+                        let _ = played.send(());
+                    }
+                    None => apple_fetches.play(token),
+                }
                 continue;
             }
             Request::SetLocalFolders(folders) => {
@@ -1832,6 +1883,7 @@ async fn run(
                             &sign_outs,
                             soundcloud_dir().join("datadome"),
                         );
+                        let replies = replies.fenced(&sign_outs, &[provider]);
                         connects.start(provider, true, async move {
                             connect_soundcloud(&replies, keep, keep_cookie).await
                         });
@@ -1868,13 +1920,16 @@ async fn run(
                     }
                     ProviderKind::Local | ProviderKind::Opium => {}
                 }
-                tokio::task::spawn_blocking(move || forget_sign_in(provider));
+                // Deleted before the next request is taken, so that no connect
+                // asked after the sign-out reads the sign-in it deletes.
+                let _ = tokio::task::spawn_blocking(move || forget_sign_in(provider)).await;
                 continue;
             }
             Request::SignInSoundCloud => {
                 let again = again.clone();
+                let fence = sign_outs.fence(&[ProviderKind::SoundCloud]);
                 tokio::spawn(async move {
-                    let result = sign_in_soundcloud().await;
+                    let result = sign_in_soundcloud(fence).await;
                     let ok = result.is_ok();
                     replies.send(Reply::SignedInSoundCloud(result));
                     if ok {
@@ -1890,6 +1945,7 @@ async fn run(
                     &sign_outs,
                     soundcloud_dir().join("datadome"),
                 );
+                let replies = replies.fenced(&sign_outs, &[ProviderKind::SoundCloud]);
                 connects.start(ProviderKind::SoundCloud, true, async move {
                     connect_soundcloud(&replies, keep, keep_cookie).await
                 });
@@ -1921,7 +1977,7 @@ async fn run(
                 // tens of seconds, and nothing else — no page, no search, no
                 // song starting — would be answered meanwhile. Signed out of
                 // meanwhile, the sign-in is neither kept nor told.
-                let (guard, since) = (sign_outs.clone(), sign_outs.count(ProviderKind::Navidrome));
+                let fence = sign_outs.fence(&[ProviderKind::Navidrome]);
                 connects.start(ProviderKind::Navidrome, true, async move {
                     let connected = Navidrome::connect(credentials).await;
                     // A session on its own API too, for a cover changed;
@@ -1932,14 +1988,10 @@ async fn run(
                     drop(password);
                     let (server, told) = match connected {
                         Ok(server) => {
-                            let kept = guard.unless_signed_out_since(
-                                ProviderKind::Navidrome,
-                                since,
-                                || keep_navidrome(&server.credentials()),
-                            );
-                            if let Some(kept) = kept {
-                                replies.send(Reply::SignedInNavidrome(kept));
-                            }
+                            let kept = fence
+                                .unless_signed_out(|| keep_navidrome(&server.credentials()))
+                                .unwrap_or_else(|| Err(SIGNED_OUT_MEANWHILE.to_owned()));
+                            replies.send(Reply::SignedInNavidrome(kept));
                             let told = Reply::Navidrome(Ok(Some(server.user().to_owned())));
                             (Some(Arc::new(server)), Some(told))
                         }
@@ -1967,19 +2019,23 @@ async fn run(
                 if let Some(files) = local.clone() {
                     show_local(&files, false, &replies);
                 }
+                let of = |provider| replies.fenced(&sign_outs, &[provider]);
                 if let Some(am) = apple.clone() {
-                    loading.start(ProviderKind::AppleMusic, load_library(am, replies.clone()));
+                    loading.start(
+                        ProviderKind::AppleMusic,
+                        load_library(am, of(ProviderKind::AppleMusic)),
+                    );
                 }
                 if let Some(sc) = sc.clone() {
                     loading.start(
                         ProviderKind::SoundCloud,
-                        load_soundcloud_library(sc, replies.clone()),
+                        load_soundcloud_library(sc, of(ProviderKind::SoundCloud)),
                     );
                 }
                 if let Some(nd) = nd.clone() {
                     loading.start(
                         ProviderKind::Navidrome,
-                        load_navidrome_library(nd, replies.clone()),
+                        load_navidrome_library(nd, of(ProviderKind::Navidrome)),
                     );
                 }
                 // Those signed in but out of reach, or still connecting: as
@@ -1995,7 +2051,7 @@ async fn run(
                         && signed_in(provider)
                         && kept_shown.insert(provider)
                     {
-                        show_kept(provider, replies.clone());
+                        show_kept(provider, of(provider));
                     }
                 }
                 continue;
@@ -2018,7 +2074,7 @@ async fn run(
                 if asks(ProviderKind::AppleMusic)
                     && let Some(am) = apple.clone()
                 {
-                    let replies = replies.clone();
+                    let replies = replies.fenced(&sign_outs, &[ProviderKind::AppleMusic]);
                     tokio::spawn(async move {
                         let mut ids = Vec::new();
                         let read = am
@@ -2046,9 +2102,10 @@ async fn run(
                     ),
                 ];
                 for (provider, p) in others {
-                    let (Some(p), true, replies) = (p, asks(provider), replies.clone()) else {
+                    let (Some(p), true) = (p, asks(provider)) else {
                         continue;
                     };
+                    let replies = replies.fenced(&sign_outs, &[provider]);
                     tokio::spawn(async move {
                         let mut ids = Vec::new();
                         let mut cursor: Option<Cursor> = None;
@@ -2090,7 +2147,8 @@ async fn run(
                 if asks(ProviderKind::Navidrome) {
                     match nd.clone() {
                         Some(nd) => {
-                            tokio::spawn(navidrome_lists(nd, list(), replies.clone()));
+                            let replies = replies.fenced(&sign_outs, &[ProviderKind::Navidrome]);
+                            tokio::spawn(navidrome_lists(nd, list(), replies));
                         }
                         None if only.is_some() => {
                             replies.send(out_of_reach(ProviderKind::Navidrome));
@@ -2103,7 +2161,8 @@ async fn run(
                     recent_wanted = true;
                     match sc.clone() {
                         Some(sc) => {
-                            tokio::spawn(soundcloud_recent(sc, replies.clone()));
+                            let replies = replies.fenced(&sign_outs, &[ProviderKind::SoundCloud]);
+                            tokio::spawn(soundcloud_recent(sc, replies));
                         }
                         None if only.is_some() => {
                             replies.send(out_of_reach(ProviderKind::SoundCloud));
@@ -2114,7 +2173,8 @@ async fn run(
                 if asks(ProviderKind::AppleMusic) {
                     match apple.clone() {
                         Some(am) => {
-                            tokio::spawn(apple_lists(am, list(), replies.clone()));
+                            let replies = replies.fenced(&sign_outs, &[ProviderKind::AppleMusic]);
+                            tokio::spawn(apple_lists(am, list(), replies));
                         }
                         None => replies.send(out_of_reach(ProviderKind::AppleMusic)),
                     }
@@ -2125,7 +2185,7 @@ async fn run(
                 if asks(ProviderKind::AppleMusic)
                     && let Some(am) = apple.clone()
                 {
-                    let replies = replies.clone();
+                    let replies = replies.fenced(&sign_outs, &[ProviderKind::AppleMusic]);
                     tokio::spawn(async move {
                         // Only a whole list replaces the one shown.
                         if let (playlists, true) = load_playlists(&am, &replies).await {
@@ -2139,7 +2199,7 @@ async fn run(
                 if asks(ProviderKind::SoundCloud)
                     && let Some(sc) = sc.clone()
                 {
-                    let replies = replies.clone();
+                    let replies = replies.fenced(&sign_outs, &[ProviderKind::SoundCloud]);
                     tokio::spawn(async move {
                         if let Ok(playlists) = soundcloud_playlists(&sc).await {
                             replies.send(Reply::Playlists {
@@ -2152,6 +2212,7 @@ async fn run(
                 if asks(ProviderKind::Navidrome)
                     && let Some(nd) = nd.clone()
                 {
+                    let replies = replies.fenced(&sign_outs, &[ProviderKind::Navidrome]);
                     tokio::spawn(async move {
                         if let Ok(page) = nd.library_playlists(None).await {
                             replies.send(Reply::Playlists {
@@ -2224,6 +2285,7 @@ async fn run(
                     unanswered(request, "the service chosen", &replies);
                     continue;
                 };
+                let replies = replies.fenced(&sign_outs, &[source]);
                 tokio::spawn(async move {
                     let reply = match request {
                         Request::Home(_) => Reply::Home {
@@ -2247,17 +2309,15 @@ async fn run(
                 let refused = |reason: &str| CoverRefused::Failed(reason.to_owned());
                 match (id.provider, nd.clone()) {
                     (ProviderKind::Navidrome, Some(server)) => {
-                        let (guard, since) =
-                            (sign_outs.clone(), sign_outs.count(ProviderKind::Navidrome));
+                        let fence = sign_outs.fence(&[ProviderKind::Navidrome]);
+                        let replies = replies.fenced(&sign_outs, &[ProviderKind::Navidrome]);
                         tokio::spawn(async move {
                             let again = jpeg.clone();
                             let result = match server.set_playlist_cover(&id.id, jpeg).await {
                                 Ok(true) => {
-                                    guard.unless_signed_out_since(
-                                        ProviderKind::Navidrome,
-                                        since,
-                                        || keep_navidrome(&server.credentials()),
-                                    );
+                                    fence.unless_signed_out(|| {
+                                        keep_navidrome(&server.credentials())
+                                    });
                                     Ok(())
                                 }
                                 Ok(false) => Err(CoverRefused::Password(again)),
@@ -2284,7 +2344,8 @@ async fn run(
                     )));
                     continue;
                 };
-                let (guard, since) = (sign_outs.clone(), sign_outs.count(ProviderKind::Navidrome));
+                let fence = sign_outs.fence(&[ProviderKind::Navidrome]);
+                let replies = replies.fenced(&sign_outs, &[ProviderKind::Navidrome]);
                 tokio::spawn(async move {
                     let result = server
                         .open_session(&password)
@@ -2292,9 +2353,7 @@ async fn run(
                         .map_err(|e| e.to_string());
                     drop(password);
                     if result == Ok(true) {
-                        guard.unless_signed_out_since(ProviderKind::Navidrome, since, || {
-                            keep_navidrome(&server.credentials())
-                        });
+                        fence.unless_signed_out(|| keep_navidrome(&server.credentials()));
                     }
                     replies.send(Reply::NavidromeSession(result));
                 });
@@ -2310,6 +2369,16 @@ async fn run(
                     navidrome: nd.clone().filter(|_| ready(ProviderKind::Navidrome)),
                     local: local.clone(),
                 };
+                // Its results hold each service's: none once one is signed out of.
+                let searched: Vec<ProviderKind> = [
+                    (ProviderKind::AppleMusic, services.apple.is_some()),
+                    (ProviderKind::SoundCloud, services.soundcloud.is_some()),
+                    (ProviderKind::Navidrome, services.navidrome.is_some()),
+                ]
+                .into_iter()
+                .filter_map(|(provider, searched)| searched.then_some(provider))
+                .collect();
+                let replies = replies.fenced(&sign_outs, &searched);
                 tokio::spawn(search(services, scope, source, query, replies));
                 continue;
             }
@@ -2323,7 +2392,10 @@ async fn run(
         }
         if target(&request) == Some(ProviderKind::Navidrome) {
             match nd.clone() {
-                Some(nd) => navidrome_request(nd, request, replies, &mut warming),
+                Some(nd) => {
+                    let replies = replies.fenced(&sign_outs, &[ProviderKind::Navidrome]);
+                    navidrome_request(nd, request, replies, &mut warming);
+                }
                 None => unanswered(request, "Navidrome", &replies),
             }
             continue;
@@ -2332,6 +2404,7 @@ async fn run(
         if target(&request) == Some(ProviderKind::SoundCloud) {
             match sc.clone() {
                 Some(sc) => {
+                    let replies = replies.fenced(&sign_outs, &[ProviderKind::SoundCloud]);
                     soundcloud_request(sc, request, replies, &mut warming, cdm.clone().ok());
                 }
                 None => unanswered(request, "SoundCloud", &replies),
@@ -2344,6 +2417,7 @@ async fn run(
             unanswered(request, "Apple Music", &replies);
             continue;
         };
+        let replies = replies.fenced(&sign_outs, &[ProviderKind::AppleMusic]);
         let Some(request) = shared_request(am.clone(), request, replies.clone()) else {
             continue;
         };
@@ -2372,6 +2446,7 @@ async fn run(
             | Request::StationTracks(_) => {}
             Request::SignIn
             | Request::Reconnect
+            | Request::Play(_)
             | Request::SetLocalFolders(_)
             | Request::RescanLocal
             | Request::OpenFiles(_)
@@ -2398,7 +2473,7 @@ async fn run(
                     let result = tokio::try_join!(am.album(&id), am.album_tracks(&id))
                         .map(Box::new)
                         .map_err(|e| e.to_string());
-                    keep_album(&id, &result);
+                    keep_album(&id, &result, &replies);
                     replies.send(Reply::Album { id, result });
                 });
             }
@@ -2453,13 +2528,15 @@ async fn run(
                 track,
                 fallback,
                 spatial,
+                next,
                 ..
             } => {
                 let cdm = cdm.clone();
-                tokio::spawn(async move {
+                let fetch = tokio::spawn(async move {
                     let result = playable(&am, cdm, &track, fallback.as_ref(), spatial).await;
                     replies.send(Reply::Fetched { token, result });
                 });
+                apple_fetches.start(token, next, fetch.abort_handle());
             }
             Request::Motion { url, size } => {
                 tokio::spawn(async move {
@@ -2494,14 +2571,84 @@ async fn run(
                 if let Some(last) = warming.take() {
                     last.abort();
                 }
+                let (played, play) = tokio::sync::oneshot::channel();
+                warm_waiting = Some((token, played));
                 let cdm = cdm.clone();
                 warming = Some(tokio::spawn(async move {
-                    let result = playable(&am, cdm, &track, fallback.as_ref(), spatial).await;
-                    replies.send(Reply::Fetched { token, result });
+                    let result = warm_until_played(
+                        read_playable(&am, &track, fallback.as_ref(), spatial),
+                        play,
+                        |read| license_playable(&am, cdm, read),
+                    )
+                    .await;
+                    if let Some(result) = result {
+                        replies.send(Reply::Fetched { token, result });
+                    }
                 }));
             }
         }
     }
+}
+
+/// Apple Music's fetches under way, by token and kind (`next` or to play
+/// now): a newer one calls off those of its kind before it, so that quick
+/// skips don't send Apple a licence each (ADR-0052, ADR-0060). One of the
+/// other kind runs on: a lined-up song may yet be the one to play.
+#[derive(Default)]
+struct AppleFetches {
+    /// Each fetch under way: its token, whether it is a next one, and what
+    /// calls it off.
+    under_way: Vec<(player::Token, bool, tokio::task::AbortHandle)>,
+    /// A token said to be the song to play before its fetch started (held
+    /// while its service connected): it starts as one to play.
+    to_play: Option<player::Token>,
+}
+
+impl AppleFetches {
+    /// The fetch of `token`, of kind `next`, started: those of its kind
+    /// before it called off, those ended forgotten.
+    fn start(&mut self, token: player::Token, next: bool, fetch: tokio::task::AbortHandle) {
+        let next = next && self.to_play.take_if(|t| *t == token).is_none();
+        self.under_way.retain(|(_, kind, earlier)| {
+            if *kind == next {
+                earlier.abort();
+            }
+            *kind != next && !earlier.is_finished()
+        });
+        self.under_way.push((token, next, fetch));
+    }
+
+    /// The fetch of `token` is now the song to play: the fetches to play
+    /// before it are called off.
+    fn play(&mut self, token: player::Token) {
+        match self.under_way.iter().position(|(t, _, _)| *t == token) {
+            Some(at) => {
+                let (_, _, fetch) = self.under_way.remove(at);
+                self.start(token, false, fetch);
+            }
+            None => self.to_play = Some(token),
+        }
+    }
+}
+
+/// A warm: what `read` reads, then, once `play` says the song is played,
+/// `license` of it. What failed to read comes at once, so that a song which
+/// won't play is known before it is picked; none if never played.
+async fn warm_until_played<R, T, F>(
+    read: impl std::future::Future<Output = Result<R, String>>,
+    play: tokio::sync::oneshot::Receiver<()>,
+    license: impl FnOnce(R) -> F,
+) -> Option<Result<T, String>>
+where
+    F: std::future::Future<Output = Result<T, String>>,
+{
+    let read = match read.await {
+        Ok(read) => read,
+        Err(e) => return Some(Err(e)),
+    };
+    // Dropped unplayed: a newer warm took its place.
+    play.await.ok()?;
+    Some(license(read).await)
 }
 
 /// Whether `provider`'s sign-in is kept on the disk: out of reach, its
@@ -2581,27 +2728,26 @@ fn album_kept(id: &ItemId) -> String {
     format!("album {:?} {}", id.provider, id.id)
 }
 
-/// Keep an album's page as it was read.
-fn keep_album(id: &ItemId, result: &Result<Box<(Album, Vec<Track>)>, String>) {
+/// Keep an album's page as it was read, while `replies`' sign-in lasts.
+fn keep_album(id: &ItemId, result: &Result<Box<(Album, Vec<Track>)>, String>, replies: &Replies) {
     if let Ok(page) = result {
-        let (name, page) = (album_kept(id), page.clone());
-        tokio::task::spawn_blocking(move || cache::write(&name, &*page));
+        replies.keep(album_kept(id), page.clone());
     }
 }
 
 /// Ask Apple whether the subscription is active, which keeps its
 /// downloaded songs playing; nothing changes when it doesn't say. The answer
-/// goes back to the backend's loop with `sign_outs`, the sign-outs of Apple
-/// counted when it was asked, so that the loop drops one asked before a
-/// sign-out: it would keep the songs playing 30 days for an account gone.
+/// goes back to the backend's loop with `fence`, Apple's sign-in when it was
+/// asked, so that the loop drops one asked before a sign-out: it would keep
+/// the songs playing 30 days for an account gone.
 fn confirm_subscription(
     am: Arc<AppleMusic>,
-    answers: UnboundedSender<(bool, u64)>,
-    sign_outs: u64,
+    answers: UnboundedSender<(bool, Fence)>,
+    fence: Fence,
 ) {
     tokio::spawn(async move {
         if let Ok(Some(active)) = am.subscribed().await {
-            let _ = answers.send((active, sign_outs));
+            let _ = answers.send((active, fence));
         }
     });
 }
@@ -2627,6 +2773,57 @@ async fn playable(
     match (first, fallback) {
         (Err(_), Some(copy)) if copy != track => playable_as(am, cdm, copy, spatial).await,
         (result, _) => result,
+    }
+}
+
+/// What [`playable`] reads of a track before its licence: a live station
+/// needs none read first; a song is read as `apple_music::ReadTrack`, its
+/// library copy if the catalog's can't be.
+async fn read_playable(
+    am: &AppleMusic,
+    track: &ItemId,
+    fallback: Option<&ItemId>,
+    spatial: bool,
+) -> Result<ReadPlayable, String> {
+    if track.id.starts_with("ra.") {
+        return Ok(ReadPlayable::Live(track.clone()));
+    }
+    let first = am.read_track(track, spatial).await;
+    let read = match (first, fallback) {
+        (Err(_), Some(copy)) if copy != track => am.read_track(copy, spatial).await,
+        (result, _) => result,
+    };
+    read.map(ReadPlayable::Song).map_err(|e| e.to_string())
+}
+
+/// A track read up to its licence, by [`read_playable`].
+enum ReadPlayable {
+    Live(ItemId),
+    Song(apple_music::ReadTrack),
+}
+
+/// The track `read`, licensed and ready to play.
+async fn license_playable(
+    am: &AppleMusic,
+    cdm: Result<widevine::Cdm, String>,
+    read: ReadPlayable,
+) -> Result<Playable, String> {
+    let cdm = cdm?;
+    match read {
+        ReadPlayable::Live(station) => am
+            .live_station(&cdm, &station)
+            .await
+            .map(Playable::Live)
+            .map_err(|e| e.to_string()),
+        ReadPlayable::Song(song) => am
+            .license_track(&cdm, song)
+            .await
+            .map(|(stream, kbps, spatial)| Playable::Track {
+                stream,
+                kbps,
+                spatial,
+            })
+            .map_err(|e| e.to_string()),
     }
 }
 
@@ -2690,8 +2887,7 @@ async fn load_library(am: Arc<AppleMusic>, replies: Replies) {
     }
     let (playlists, whole) = load_playlists(&am, &replies).await;
     if whole {
-        let kept = playlists.clone();
-        tokio::task::spawn_blocking(move || cache::write("playlists", &kept));
+        replies.keep("playlists".to_owned(), playlists.clone());
     }
     replies.send(Reply::Playlists {
         provider,
@@ -2706,7 +2902,7 @@ async fn load_library(am: Arc<AppleMusic>, replies: Replies) {
             whole,
         })
     };
-    let mut list = Kept::start("songs", &show);
+    let mut list = Kept::start("songs", &replies, &show);
     let result = am
         .each_library_track(|tracks, done| list.page(tracks, done, &show))
         .await;
@@ -2727,7 +2923,7 @@ async fn apple_lists(am: Arc<AppleMusic>, request: Request, replies: Replies) {
                     whole,
                 })
             };
-            let mut list = Kept::start("albums", &show);
+            let mut list = Kept::start("albums", &replies, &show);
             let result = am
                 .each_library_album(|albums, done| list.page(albums, done, &show))
                 .await;
@@ -2742,7 +2938,7 @@ async fn apple_lists(am: Arc<AppleMusic>, request: Request, replies: Replies) {
                     whole,
                 })
             };
-            let mut list = Kept::start("artists", &show);
+            let mut list = Kept::start("artists", &replies, &show);
             let result = am
                 .each_library_artist(|artists, done| list.page(artists, done, &show))
                 .await;
@@ -3088,7 +3284,7 @@ fn item_request(p: Arc<dyn Provider>, request: Request, replies: Replies) -> Opt
                 let result = tokio::try_join!(p.album(&id), p.album_tracks(&id))
                     .map(Box::new)
                     .map_err(|e| e.to_string());
-                keep_album(&id, &result);
+                keep_album(&id, &result, &replies);
                 replies.send(Reply::Album { id, result });
             });
         }
@@ -3296,8 +3492,7 @@ async fn load_navidrome_library(nd: Arc<Navidrome>, replies: Replies) {
     }
     match nd.library_playlists(None).await {
         Ok(page) => {
-            let kept = page.items.clone();
-            tokio::task::spawn_blocking(move || cache::write("navidrome-playlists", &kept));
+            replies.keep("navidrome-playlists".to_owned(), page.items.clone());
             replies.send(Reply::Playlists {
                 provider,
                 playlists: page.items,
@@ -3316,7 +3511,7 @@ async fn load_navidrome_library(nd: Arc<Navidrome>, replies: Replies) {
             whole,
         })
     };
-    let mut list = Kept::start("navidrome-songs", &show);
+    let mut list = Kept::start("navidrome-songs", &replies, &show);
     let mut cursor: Option<Cursor> = None;
     let result = loop {
         match nd.library_tracks(cursor.as_ref()).await {
@@ -3397,8 +3592,7 @@ fn newest_kept(provider: ProviderKind) -> String {
 
 /// A service's songs, the last added first, as it has them now: kept, and shown.
 fn newest_came(provider: ProviderKind, ids: Vec<ItemId>, replies: &Replies) {
-    let kept = ids.clone();
-    tokio::task::spawn_blocking(move || cache::write(&newest_kept(provider), &kept));
+    replies.keep(newest_kept(provider), ids.clone());
     replies.send(Reply::NewestSongs { provider, ids });
 }
 
@@ -3412,8 +3606,7 @@ async fn load_soundcloud_library(sc: Arc<SoundCloud>, replies: Replies) {
     }
     match soundcloud_playlists(&sc).await {
         Ok(playlists) => {
-            let kept = playlists.clone();
-            tokio::task::spawn_blocking(move || cache::write("soundcloud-playlists", &kept));
+            replies.keep("soundcloud-playlists".to_owned(), playlists.clone());
             replies.send(Reply::Playlists {
                 provider,
                 playlists,
@@ -3430,7 +3623,7 @@ async fn load_soundcloud_library(sc: Arc<SoundCloud>, replies: Replies) {
             whole,
         })
     };
-    let mut list = Kept::start("soundcloud-songs", &show);
+    let mut list = Kept::start("soundcloud-songs", &replies, &show);
     let mut cursor: Option<Cursor> = None;
     let result = loop {
         match sc.library_tracks(cursor.as_ref()).await {
@@ -3480,7 +3673,7 @@ async fn load_playlist(am: Arc<AppleMusic>, id: ItemId, replies: Replies) {
     };
     // Only the library's own playlists are kept: a catalog one is read once.
     let mut list = if id.id.starts_with("p.") {
-        Kept::start(&format!("playlist {}", id.id), &show)
+        Kept::start(&format!("playlist {}", id.id), &replies, &show)
     } else {
         Kept::none()
     };
@@ -3505,8 +3698,9 @@ async fn load_playlist(am: Arc<AppleMusic>, id: ItemId, replies: Replies) {
 /// last time shows at once, and the fresh list then replaces it whole when
 /// read; with nothing kept, the list shows page by page as it comes.
 struct Kept<T> {
-    /// Where it is kept, if it is.
-    name: Option<String>,
+    /// Where it is kept, if it is, and the replies of the work that keeps
+    /// it, whose sign-in it is kept under.
+    name: Option<(String, Replies)>,
     /// The kept list was shown.
     shown: bool,
     /// What was kept had something in it.
@@ -3515,8 +3709,9 @@ struct Kept<T> {
 }
 
 impl<T: Clone + Serialize + DeserializeOwned + Send + 'static> Kept<T> {
-    /// Show what was kept under `name` with `show(items, done, whole)`.
-    fn start(name: &str, show: &impl Fn(Vec<T>, bool, bool)) -> Self {
+    /// Show what was kept under `name` with `show(items, done, whole)`; the
+    /// fresh list is kept under `replies`' sign-in.
+    fn start(name: &str, replies: &Replies, show: &impl Fn(Vec<T>, bool, bool)) -> Self {
         let kept = cache::read::<Vec<T>>(name);
         let shown = kept.is_some();
         let had = kept.as_ref().is_some_and(|items| !items.is_empty());
@@ -3524,7 +3719,7 @@ impl<T: Clone + Serialize + DeserializeOwned + Send + 'static> Kept<T> {
             show(items, true, true);
         }
         Self {
-            name: Some(name.to_owned()),
+            name: Some((name.to_owned(), replies.clone())),
             shown,
             had,
             all: Vec::new(),
@@ -3551,7 +3746,7 @@ impl<T: Clone + Serialize + DeserializeOwned + Send + 'static> Kept<T> {
                 // than been emptied. What was kept stays shown, and stays
                 // on disk, rather than the library going for good.
                 if self.all.is_empty() && self.had {
-                    if let Some(name) = self.name.take() {
+                    if let Some((name, _)) = self.name.take() {
                         eprintln!("{name}: came back empty, so what was kept stays");
                     }
                     return;
@@ -3564,11 +3759,11 @@ impl<T: Clone + Serialize + DeserializeOwned + Send + 'static> Kept<T> {
             }
             show(items, done, false);
         }
-        if done && let Some(name) = self.name.take() {
+        if done && let Some((name, replies)) = self.name.take() {
             let all = std::mem::take(&mut self.all);
             // Nothing is kept as a whole library: read again next time.
             if !all.is_empty() {
-                tokio::task::spawn_blocking(move || cache::write(&name, &all));
+                replies.keep(name, all);
             }
         }
     }

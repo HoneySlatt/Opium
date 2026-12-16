@@ -1,15 +1,17 @@
 //! The place where requests wait on a connect (`Connects`), the sign-outs
-//! that make a connect stale (`SignOuts`), and which requests wait at all.
-//! The backend's loop itself opens the keyring, loads the CDM and reads the
-//! profile's folders, so it is run on a throwaway profile rather than here.
+//! that make a connect stale (`SignOuts`), which requests wait at all, and
+//! Apple Music's fetches and warms called off or held (`AppleFetches`,
+//! `warm_until_played`). The backend's loop itself runs here in a child
+//! process with folders of its own, without a keyring, a session bus or a
+//! CDM (`a_sign_out_is_final_for_work_started_before_it`).
 
 use opium_core::model::{ItemId, ProviderKind};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::oneshot;
 
 use super::{
-    Arrived, Asked, Connection, Connects, Ended, Request, SignOuts,
-    keep_soundcloud_cookie_while_signed_in, list_copy, waits_on,
+    AppleFetches, Arrived, Asked, Connection, Connects, Ended, Request, SignOuts,
+    keep_soundcloud_cookie_while_signed_in, list_copy, waits_on, warm_until_played,
 };
 use crate::SearchScope;
 
@@ -165,32 +167,10 @@ fn a_connect_started_before_a_sign_out_comes_back_counted_before_it() {
     });
 }
 
-#[test]
-fn tokens_are_kept_only_while_the_sign_in_they_renew_is_there() {
-    let sign_outs = SignOuts::default();
-    let since = sign_outs.count(ProviderKind::SoundCloud);
-    let mut kept = 0;
-    sign_outs.unless_signed_out_since(ProviderKind::SoundCloud, since, || kept += 1);
-    assert_eq!(kept, 1);
-
-    // Another service's sign-out changes nothing.
-    sign_outs.sign_out(APPLE);
-    sign_outs.unless_signed_out_since(ProviderKind::SoundCloud, since, || kept += 1);
-    assert_eq!(kept, 2);
-
-    sign_outs.sign_out(ProviderKind::SoundCloud);
-    sign_outs.unless_signed_out_since(ProviderKind::SoundCloud, since, || kept += 1);
-    assert_eq!(kept, 2, "renewed after the sign-out: not written back");
-
-    // A sign-in made since keeps its own.
-    let since = sign_outs.count(ProviderKind::SoundCloud);
-    sign_outs.unless_signed_out_since(ProviderKind::SoundCloud, since, || kept += 1);
-    assert_eq!(kept, 3);
-}
-
 /// SoundCloud's bot-guard cookie, renewed by the answer to a change still
 /// under way as the user signs out, is not written back once the sign-out
-/// has deleted it: as the tokens (the test before), the sign-in is gone.
+/// has deleted it: the sign-in is gone (the count itself is tested in
+/// `services`).
 #[test]
 fn the_bot_guards_cookie_is_kept_only_while_the_sign_in_it_was_renewed_for_is_there() {
     let dir = std::env::temp_dir().join(format!("desktop-datadome-{}", std::process::id()));
@@ -231,6 +211,7 @@ fn what_one_service_answers_waits_on_it_and_lists_of_several_are_asked_in_parts(
         fallback: None,
         original: false,
         spatial: false,
+        next: false,
     };
     let warm = Request::Warm {
         token: 2,
@@ -412,4 +393,267 @@ fn a_secret_is_written_for_the_user_alone_and_whole() {
     assert_eq!(mode(&folder), 0o700);
 
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Set in the child process that runs the backend's loop for
+/// [`a_sign_out_is_final_for_work_started_before_it`].
+const SIGN_OUT_CHILD: &str = "OPIUM_TEST_SIGN_OUT_CHILD";
+
+/// The backend's loop, against a fake Navidrome that holds its answers
+/// while the user signs out (SEC-2, ADR-0058): nothing the work started
+/// before brings comes back after, neither a reply, a cache file, nor the
+/// sign-in. The loop reads the profile's folders from the environment, so
+/// it runs in a child process given folders of its own under the temporary
+/// folder; there, no folder for downloads (so no keyring is asked), no
+/// session bus and no CDM.
+#[test]
+fn a_sign_out_is_final_for_work_started_before_it() {
+    let dir = std::env::temp_dir().join(format!("desktop-sign-out-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let status = std::process::Command::new(std::env::current_exe().expect("the test binary"))
+        .args(["--exact", "backend::tests::sign_out_child", "--ignored"])
+        .args(["--nocapture", "--test-threads", "1"])
+        .env(SIGN_OUT_CHILD, "1")
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        .env("XDG_CACHE_HOME", dir.join("cache"))
+        .env("XDG_DATA_HOME", "")
+        .env("HOME", "")
+        .env("WIDEVINE_CDM", dir.join("no-cdm"))
+        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+        .env_remove("OPIUM_BROWSER")
+        .status()
+        .expect("the child test runs");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(status.success(), "the child test failed: {status}");
+}
+
+/// The child of [`a_sign_out_is_final_for_work_started_before_it`]; does
+/// nothing elsewhere, never against the user's own folders.
+#[test]
+#[ignore = "run by a_sign_out_is_final_for_work_started_before_it, in folders of its own"]
+fn sign_out_child() {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use navidrome::fake::{PLAYLIST, Server};
+
+    use super::{Replies, Reply, SIGNED_OUT_MEANWHILE, navidrome_file, run};
+
+    if std::env::var_os(SIGN_OUT_CHILD).is_none() {
+        return;
+    }
+    struct NothingSeen;
+    impl apple_music::SeenElsewhere for NothingSeen {
+        fn known(&self, _: &[String]) -> std::collections::HashMap<String, u64> {
+            std::collections::HashMap::new()
+        }
+        fn seen_here(&self, _: Vec<(String, u64)>) {}
+    }
+
+    let server = Server::start();
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime for the backend");
+    let (requests, asked) = tokio::sync::mpsc::unbounded_channel();
+    let (tx, replies) = std::sync::mpsc::channel();
+    // Only the server: Apple Music, SoundCloud and the files stay off.
+    let off = vec![APPLE, ProviderKind::SoundCloud, ProviderKind::Local];
+    runtime.spawn(run(
+        asked,
+        requests.clone(),
+        Replies::new(tx, Arc::new(|| {})),
+        off,
+        Arc::new(NothingSeen),
+        |_| {},
+    ));
+    let send = |request| requests.send(request).expect("the backend runs");
+    // Every reply until the loop has taken every request sent before: it
+    // answers them in order, and this one at once.
+    let all_so_far = || {
+        send(Request::OpenFiles(Vec::new()));
+        let mut came = Vec::new();
+        loop {
+            match replies.recv_timeout(Duration::from_secs(20)) {
+                Ok(Reply::Opened(_)) => return came,
+                Ok(reply) => came.push(reply),
+                Err(e) => panic!("the backend stopped answering: {e}"),
+            }
+        }
+    };
+    let sign_in = || Request::SignInNavidrome {
+        url: server.url(),
+        user: "someone".into(),
+        password: "anything".into(),
+    };
+    let cache = crate::cache::dir().expect("a cache folder");
+    // The stale work is let go, until the server has answered each view so
+    // many times in all, then given time to do what it would.
+    let let_go = |views: &[(&str, usize)]| {
+        for &(view, answers) in views {
+            server.release(view);
+            server.wait_answered(view, answers);
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    };
+
+    // A sign-in under way as the user signs out: it keeps nothing and says
+    // so; the server never shows as connected.
+    server.hold("ping");
+    send(sign_in());
+    server.wait_for("ping", 1);
+    send(Request::SignOut(NAVIDROME));
+    all_so_far();
+    let_go(&[("ping", 1)]);
+    let after = all_so_far();
+    assert!(!navidrome_file().exists(), "the sign-in was kept");
+    for reply in &after {
+        match reply {
+            Reply::Navidrome(Ok(Some(_))) => panic!("shown connected after the sign-out"),
+            Reply::SignedInNavidrome(result) => {
+                assert_eq!(
+                    result.as_ref().map_err(String::as_str),
+                    Err(SIGNED_OUT_MEANWHILE)
+                );
+            }
+            _ => {}
+        }
+    }
+
+    // Signed in again: its playlists come, as they would without a sign-out.
+    send(sign_in());
+    loop {
+        match replies.recv_timeout(Duration::from_secs(20)) {
+            Ok(Reply::Navidrome(Ok(Some(_)))) => break,
+            Ok(_) => {}
+            Err(e) => panic!("never connected: {e}"),
+        }
+    }
+    assert!(navidrome_file().exists(), "the second sign-in is kept");
+    // Answered off the loop: waited for, not only taken.
+    send(Request::Playlists);
+    loop {
+        match replies.recv_timeout(Duration::from_secs(20)) {
+            Ok(Reply::Playlists {
+                provider,
+                playlists,
+            }) if provider == NAVIDROME && playlists.iter().any(|p| p.name == PLAYLIST) => {
+                break;
+            }
+            Ok(_) => {}
+            Err(e) => panic!("the server's playlists never came: {e}"),
+        }
+    }
+
+    // Work no one tracks, under way as the user signs out: its replies and
+    // what it would keep in the cache never come.
+    server.hold("getPlaylists");
+    server.hold("search3");
+    send(Request::Playlists);
+    send(Request::NewestSongs);
+    server.wait_for("getPlaylists", 2);
+    server.wait_for("search3", 1);
+    send(Request::SignOut(NAVIDROME));
+    all_so_far();
+    let_go(&[("getPlaylists", 2), ("search3", 1)]);
+    for reply in all_so_far() {
+        match reply {
+            Reply::Playlists { provider, .. } | Reply::NewestSongs { provider, .. } => {
+                assert_ne!(provider, NAVIDROME, "a reply came after the sign-out")
+            }
+            Reply::Navidrome(Ok(Some(_))) => panic!("shown connected after the sign-out"),
+            _ => {}
+        }
+    }
+    let kept: Vec<_> = std::fs::read_dir(&cache)
+        .map(|files| files.flatten().map(|f| f.file_name()).collect())
+        .unwrap_or_default();
+    assert!(
+        kept.is_empty(),
+        "the cache kept {kept:?} after the sign-out"
+    );
+    assert!(!navidrome_file().exists(), "the sign-in came back");
+}
+
+/// A fetch that never ends on its own, for `AppleFetches`.
+fn pending_fetch() -> tokio::task::JoinHandle<()> {
+    tokio::spawn(std::future::pending::<()>())
+}
+
+/// Time for the tasks called off to end.
+async fn settle() {
+    for _ in 0..4 {
+        tokio::task::yield_now().await;
+    }
+}
+
+/// ADR-0052, ADR-0060: a newer fetch calls off the older ones of its kind
+/// only; a lined-up song that becomes the one to play is kept from the next
+/// ones that follow.
+#[test]
+fn a_newer_apple_fetch_calls_off_only_the_older_ones_of_its_kind() {
+    runtime().block_on(async {
+        let mut fetches = AppleFetches::default();
+        let first_play = pending_fetch();
+        fetches.start(1, false, first_play.abort_handle());
+        let first_next = pending_fetch();
+        fetches.start(2, true, first_next.abort_handle());
+        let skipped_to = pending_fetch();
+        fetches.start(3, false, skipped_to.abort_handle());
+        settle().await;
+        assert!(first_play.is_finished(), "a play superseded runs on");
+        assert!(!first_next.is_finished(), "a next one called off by a play");
+
+        // The lined-up song becomes the one to play, then another is lined up.
+        fetches.play(2);
+        let second_next = pending_fetch();
+        fetches.start(4, true, second_next.abort_handle());
+        settle().await;
+        assert!(skipped_to.is_finished(), "the play it replaced runs on");
+        assert!(!first_next.is_finished(), "the song to play was called off");
+        assert!(!second_next.is_finished());
+
+        // Said to play before its fetch started: it starts as one to play.
+        fetches.play(5);
+        let held = pending_fetch();
+        fetches.start(5, true, held.abort_handle());
+        let third_next = pending_fetch();
+        fetches.start(6, true, third_next.abort_handle());
+        settle().await;
+        assert!(!held.is_finished(), "the song to play was called off");
+        assert!(first_next.is_finished(), "a play superseded runs on");
+    });
+}
+
+/// ADR-0052: a warm asks for its licence only once played, says at once
+/// what it could not read, and asks nothing if never played.
+#[test]
+fn a_warm_asks_for_its_licence_only_once_played() {
+    runtime().block_on(async {
+        let licences = std::sync::atomic::AtomicUsize::new(0);
+        let license = |read: u32| {
+            licences.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            async move { Ok::<_, String>(read * 2) }
+        };
+
+        let (played, play) = oneshot::channel();
+        let warm = warm_until_played(async { Ok(21) }, play, license);
+        let waiting = async {
+            tokio::task::yield_now().await;
+            assert_eq!(licences.load(std::sync::atomic::Ordering::SeqCst), 0);
+            played.send(()).unwrap();
+        };
+        let (result, ()) = tokio::join!(warm, waiting);
+        assert_eq!(result, Some(Ok(42)));
+        assert_eq!(licences.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        let (_never, play) = oneshot::channel::<()>();
+        let failed = warm_until_played(async { Err::<u32, _>("gone".to_owned()) }, play, license);
+        assert_eq!(failed.await, Some(Err("gone".to_owned())));
+
+        let (unplayed, play) = oneshot::channel::<()>();
+        drop(unplayed);
+        assert_eq!(
+            warm_until_played(async { Ok(1) }, play, license).await,
+            None
+        );
+        assert_eq!(licences.load(std::sync::atomic::Ordering::SeqCst), 1);
+    });
 }

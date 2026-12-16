@@ -3918,11 +3918,13 @@ impl App {
         }
     }
 
-    fn issue(&mut self, track: Track) -> Token {
+    /// Fetch `track`, as the song lined up after the one playing when
+    /// `next`, else as the song to play now.
+    fn issue(&mut self, track: Track, next: bool) -> Token {
         let token = self.next_token;
         self.next_token += 1;
         let track = self.plays_as(token, track);
-        self.fetch(token, &track);
+        self.fetch(token, &track, next);
         token
     }
 
@@ -3930,18 +3932,19 @@ impl App {
     fn fetch_as_is(&mut self, track: Track) -> Token {
         let token = self.next_token;
         self.next_token += 1;
-        self.fetch(token, &track);
+        self.fetch(token, &track, false);
         self.tracks.insert(token, track);
         token
     }
 
-    fn fetch(&self, token: Token, track: &Track) {
+    fn fetch(&self, token: Token, track: &Track, next: bool) {
         self.backend.send(Request::Fetch {
             token,
             track: track.id.clone(),
             fallback: track.library_id.clone(),
             original: self.soundcloud_originals(),
             spatial: self.spatial_audio(),
+            next,
         });
     }
 
@@ -4093,6 +4096,7 @@ impl App {
                 self.queued_next = None;
                 self.queue.track_finished();
                 self.pending_play = Some(token);
+                self.backend.send(Request::Play(token));
             }
             None => {
                 if self.queue.track_finished().is_some() {
@@ -4127,11 +4131,14 @@ impl App {
                         self.pending_play = None;
                         self.play_now(warm.token, stream);
                     }
-                    None => self.pending_play = Some(warm.token),
+                    None => {
+                        self.pending_play = Some(warm.token);
+                        self.backend.send(Request::Play(warm.token));
+                    }
                 }
                 return;
             }
-            let token = self.issue(track);
+            let token = self.issue(track, false);
             self.pending_play = Some(token);
             if let Some(at) = resume {
                 self.start_at = Some((token, at));
@@ -4213,7 +4220,11 @@ impl App {
         if self.queued_next.is_some() {
             self.player.clear_next();
         }
-        self.queued_next = self.queue.peek_finished().cloned().map(|t| self.issue(t));
+        self.queued_next = self
+            .queue
+            .peek_finished()
+            .cloned()
+            .map(|t| self.issue(t, true));
         self.next_ready = false;
     }
 
@@ -4267,6 +4278,7 @@ impl App {
                 self.queued_next = None;
                 self.player.stop();
                 self.pending_play = Some(token);
+                self.backend.send(Request::Play(token));
             }
             None => {
                 if self.queue.skip_next().is_some() {

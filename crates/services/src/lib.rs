@@ -2,6 +2,8 @@
 //! service, a search to all of them, and what several have shows once, as
 //! the best copy.
 
+mod sign_outs;
+
 use std::sync::Arc;
 
 use apple_music::AppleMusic;
@@ -10,6 +12,8 @@ use navidrome::Navidrome;
 use opium_core::Provider;
 use opium_core::model::{Album, ItemId, ProviderKind, SearchResults, Track};
 use soundcloud::SoundCloud;
+
+pub use sign_outs::{Fence, SignOuts};
 
 /// Where a search looks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

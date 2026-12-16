@@ -7,6 +7,8 @@
 
 mod address;
 mod convert;
+#[cfg(any(test, feature = "fake"))]
+pub mod fake;
 mod resume;
 mod types;
 

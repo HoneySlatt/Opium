@@ -4,7 +4,8 @@
   [0022](0022-gpui-tried-and-abandoned.md) (the window frozen until the move); amended by
   [0029](0029-opium-waits-for-slime-ui-then-moves-first.md) (no work meanwhile) and
   [0031](0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md) (the window instrumented to
-  measure its frames)
+  measure its frames) and [0060](0060-what-a-fetch-is-for-said-by-the-frozen-window.md) (what a fetch
+  is for, said to the backend)
 - Date: 2026-11-05
 
 ## Context

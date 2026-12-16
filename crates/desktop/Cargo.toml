@@ -36,3 +36,7 @@ synced = { path = "../synced" }
 downloads = { path = "../downloads", features = ["keyring"] }
 # `setrlimit`, for no core dump (`exit`).
 libc = "0.2.191"
+
+[dev-dependencies]
+# Its local fake server, for the sign-out tests of `backend`.
+navidrome = { path = "../navidrome", features = ["fake"] }
