@@ -706,14 +706,27 @@ impl Node {
             .map_err(io::Error::other)?
     }
 
-    /// Unpair `id`: it is no longer listened to.
+    /// Unpair `id`, and the devices it introduced along their chain
+    /// (`Store::forget`): they are no longer listened to, and never
+    /// introduced again. Those forgotten with it are named in the log, as
+    /// the windows show nothing more until uwui.
     pub fn forget(&self, id: &str) {
-        lock(&self.inner.store).forget(id);
-        if let Some(seen) = lock(&self.inner.seen).get_mut(id) {
-            seen.link = None;
-            seen.playing = None;
-            seen.upcoming.clear();
+        let with_it = lock(&self.inner.store).forget(id);
+        if !with_it.is_empty() {
+            eprintln!(
+                "connect: forgot with {id} the devices it introduced: {}",
+                with_it.join(", ")
+            );
         }
+        let mut seen = lock(&self.inner.seen);
+        for id in std::iter::once(id).chain(with_it.iter().map(String::as_str)) {
+            if let Some(seen) = seen.get_mut(id) {
+                seen.link = None;
+                seen.playing = None;
+                seen.upcoming.clear();
+            }
+        }
+        drop(seen);
         (self.inner.events)(Event::Changed);
     }
 }

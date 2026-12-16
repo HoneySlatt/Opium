@@ -226,12 +226,34 @@ impl Store {
         }
     }
 
-    pub fn forget(&mut self, id: &str) {
-        self.saved.paired.retain(|p| p.device.id != id);
-        if !self.saved.forgotten.iter().any(|f| f == id) {
-            self.saved.forgotten.push(id.to_owned());
+    /// Forget `id` here, and with it every device it introduced, those
+    /// introduced by them in turn, along the whole chain: each is unpaired
+    /// and never introduced again. A device paired with the code stays,
+    /// wherever it sits in the chain
+    /// ([ADR-0059](../../../docs/adr/0059-the-devices-a-forgotten-device-introduced-forgotten-with-it.md)).
+    /// The ids forgotten with `id`, in the order the chain reached them.
+    pub fn forget(&mut self, id: &str) -> Vec<String> {
+        let mut gone = vec![id.to_owned()];
+        // Breadth first; a device already gone ends a loop of introducers.
+        let mut next = 0;
+        while let Some(introducer) = gone.get(next).cloned() {
+            for paired in &self.saved.paired {
+                if paired.by.as_deref() == Some(introducer.as_str())
+                    && !gone.contains(&paired.device.id)
+                {
+                    gone.push(paired.device.id.clone());
+                }
+            }
+            next += 1;
+        }
+        self.saved.paired.retain(|p| !gone.contains(&p.device.id));
+        for id in &gone {
+            if !self.saved.forgotten.contains(id) {
+                self.saved.forgotten.push(id.clone());
+            }
         }
         self.save();
+        gone.split_off(1)
     }
 
     /// Written whole or not at all, readable by the user alone
@@ -372,6 +394,48 @@ mod tests {
         let again = Store::open(&dir);
         assert_eq!(again.saved.forgotten, ["lost"]);
         assert_eq!(again.key("kept"), Some([2; 32]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// SEC-4, ADR-0059: forgetting a device forgets here the chain of
+    /// devices it introduced, but not one paired with the code, nor one
+    /// another device introduced; none of those forgotten comes back
+    /// through a later introduction.
+    #[test]
+    fn a_device_forgotten_takes_the_chain_it_introduced_with_it() {
+        let dir = dir();
+        let device = |id: &str| Device {
+            id: id.into(),
+            name: id.into(),
+            kind: DeviceKind::Phone,
+        };
+        let key = |n: u8| hex::encode([n; 32]);
+        let mut store = Store::open(&dir);
+        store.pair(device("lost"), [1; 32]);
+        store.pair(device("tablet"), [2; 32]);
+        // The lost phone introduced an intruder, which introduced another.
+        assert!(store.introduced(device("intruder"), key(3), None, "lost"));
+        assert!(store.introduced(device("second"), key(4), None, "intruder"));
+        // Introduced by a device that stays.
+        assert!(store.introduced(device("laptop"), key(5), None, "tablet"));
+        // Paired with the code after an introduction: it stays.
+        assert!(store.introduced(device("watch"), key(6), None, "lost"));
+        store.pair(device("watch"), [6; 32]);
+
+        let with_it = store.forget("lost");
+
+        assert_eq!(with_it, ["intruder", "second"]);
+        for gone in ["lost", "intruder", "second"] {
+            assert_eq!(store.key(gone), None, "{gone} still paired");
+        }
+        for kept in ["tablet", "laptop", "watch"] {
+            assert!(store.key(kept).is_some(), "{kept} unpaired");
+        }
+        // Introduced again by a device that stays: refused.
+        assert!(!store.introduced(device("intruder"), key(7), None, "tablet"));
+        assert!(!store.introduced(device("second"), key(8), None, "laptop"));
+        let again = Store::open(&dir);
+        assert_eq!(again.saved.forgotten, ["lost", "intruder", "second"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
