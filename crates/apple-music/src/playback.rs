@@ -28,6 +28,8 @@ pub(crate) const LICENCE_HOST: &str = "https://play.itunes.apple.com";
 const LICENCE_PATH: &str = "/WebObjects/MZPlay.woa/wa/acquireWebPlaybackLicense";
 /// The key system the licence is asked for.
 const KEY_SYSTEM: &str = "com.widevine.alpha";
+/// The least time between two licences asked of Apple, by any caller.
+pub(crate) const LICENCE_PACE: std::time::Duration = std::time::Duration::from_secs(1);
 /// The enhanced HLS variant of Spatial Audio: the Dolby Atmos mix rendered
 /// binaurally, AAC-LC 256 kbps at 48 kHz.
 const BINAURAL: &str = "audio-stereo-256-binaural";
@@ -476,6 +478,18 @@ pub struct Protected {
     file: EncryptedFile,
 }
 
+/// A song read up to its licence ([`AppleMusic::read_track`]), to be
+/// licensed once played ([`AppleMusic::license_track`]).
+pub struct ReadTrack {
+    kind: IdKind,
+    /// Its `webPlayback` entry.
+    song: serde_json::Value,
+    /// Its binaural playlist's address and text, with Spatial Audio.
+    binaural: Option<(String, String)>,
+    /// The id its licence is asked by.
+    licensed_as: String,
+}
+
 /// Apple's media playlist as players read Widevine CENC: its key (method
 /// `ISO-23001-7`, a bare key id) as `SAMPLE-AES-CTR` with the `pssh`, and
 /// every address made absolute from `playlist_url`.
@@ -746,6 +760,19 @@ impl AppleMusic {
         track: &ItemId,
         spatial: bool,
     ) -> Result<(AudioStream, Option<u32>, bool)> {
+        let read = self.read_track(track, spatial).await?;
+        self.license_track(cdm, read).await
+    }
+
+    /// What can be read of `track` before its licence: its web player's
+    /// entry and, with `spatial`, its Dolby Atmos mix's playlist. A warm
+    /// reads this much, and asks for the licence only once the song is
+    /// played ([ADR-0052](../../../docs/adr/0052-apples-licences-paced-in-one-place.md)).
+    ///
+    /// # Errors
+    ///
+    /// As [`fetch_track`](Self::fetch_track)'s, for the part read.
+    pub async fn read_track(&self, track: &ItemId, spatial: bool) -> Result<ReadTrack> {
         let adam_id = track.id.as_str();
         // Before anything is sent: the id goes into addresses.
         let kind = song_kind(adam_id)?;
@@ -753,6 +780,31 @@ impl AppleMusic {
         // A library song Apple matched to the catalog is licensed by the
         // catalog's id, said here, though asked for as the library's.
         let licensed_as = song_id(&song).unwrap_or_else(|| adam_id.to_owned());
+        Ok(ReadTrack {
+            kind,
+            song,
+            binaural,
+            licensed_as,
+        })
+    }
+
+    /// The song `read` [`read_track`](Self::read_track) gave, licensed and
+    /// downloading, as [`fetch_track`](Self::fetch_track) gives it.
+    ///
+    /// # Errors
+    ///
+    /// As [`fetch_track`](Self::fetch_track)'s, for the rest.
+    pub async fn license_track(
+        &self,
+        cdm: &Cdm,
+        read: ReadTrack,
+    ) -> Result<(AudioStream, Option<u32>, bool)> {
+        let ReadTrack {
+            kind,
+            song,
+            binaural,
+            licensed_as,
+        } = read;
         if let Some((url, body)) = binaural
             && let Some(file) = read_enhanced_playlist(&url, &body)
             && let Ok(stream) = self
@@ -893,6 +945,7 @@ impl AppleMusic {
         is_library: bool,
         key_uri: &str,
     ) -> Result<Vec<u8>> {
+        self.wait_for_licence_turn().await;
         let body = serde_json::json!({
             "challenge": STANDARD.encode(challenge),
             "key-system": KEY_SYSTEM,
@@ -911,6 +964,16 @@ impl AppleMusic {
             )
             .await?;
         licence_in(&json_body(resp, "licence").await?)
+    }
+
+    /// Wait until [`LICENCE_PACE`] has passed since the last licence asked
+    /// of Apple, in the order callers came, then count this one as asked.
+    async fn wait_for_licence_turn(&self) {
+        let mut last = self.last_licence.lock().await;
+        if let Some(at) = *last {
+            tokio::time::sleep_until(at + LICENCE_PACE).await;
+        }
+        *last = Some(tokio::time::Instant::now());
     }
 
     /// Ask for the licence as [`ask_licence`](Self::ask_licence) does, and give it to
@@ -1741,6 +1804,48 @@ mod http_tests {
             .await
             .unwrap();
         assert_eq!(licence, b"made-up licence");
+    }
+
+    /// ADR-0052: a warm reads a song without asking for its licence.
+    #[tokio::test]
+    async fn reading_a_song_asks_for_no_licence() {
+        let server = playback_server(song_playlist(&key_uri()), || {
+            json_reply(&json!({ "license": STANDARD.encode(b"made-up licence") }))
+        });
+        let am = apple_music(&server).await;
+        let track = ItemId::new(ProviderKind::AppleMusic, "1234");
+        am.read_track(&track, false).await.expect("the song read");
+        assert!(server.requests_to(LICENCE_PATH).is_empty());
+    }
+
+    /// SEC-5, ADR-0052: ten quick skips, each calling off the fetch before
+    /// as the desktop's backend does, ask Apple for two licences at most,
+    /// a second apart.
+    #[tokio::test]
+    async fn ten_quick_skips_ask_two_licences_at_most() {
+        let server = playback_server(song_playlist(&key_uri()), || {
+            json_reply(&json!({ "license": STANDARD.encode(b"made-up licence") }))
+        });
+        let am = std::sync::Arc::new(apple_music(&server).await);
+        let started = tokio::time::Instant::now();
+        let mut fetching: Option<tokio::task::JoinHandle<Result<Vec<u8>>>> = None;
+        for _ in 0..10 {
+            if let Some(superseded) = fetching.take() {
+                superseded.abort();
+            }
+            let am = am.clone();
+            fetching = Some(tokio::spawn(async move {
+                am.ask_licence(b"c", "1234", false, &key_uri()).await
+            }));
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        let last = fetching.unwrap().await.unwrap().unwrap();
+        assert_eq!(last, b"made-up licence");
+        assert_eq!(server.requests_to(LICENCE_PATH).len(), 2);
+        assert!(
+            started.elapsed() >= LICENCE_PACE,
+            "the second came too soon"
+        );
     }
 
     #[tokio::test]

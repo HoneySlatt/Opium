@@ -346,24 +346,12 @@ impl Downloads {
         next
     }
 
-    /// Start fetching `track`; Apple's licences a second apart at least,
-    /// not in a burst.
-    fn fetch(&self, track: Track, original: bool, last_apple: &mut Option<Instant>) -> Fetching {
-        let wait = match track.id.provider {
-            ProviderKind::AppleMusic => {
-                let wait = last_apple.map_or(Duration::ZERO, |at| {
-                    Duration::from_secs(1).saturating_sub(at.elapsed())
-                });
-                *last_apple = Some(Instant::now() + wait);
-                wait
-            }
-            _ => Duration::ZERO,
-        };
+    /// Start fetching `track`. Apple's licences are paced where every
+    /// caller asks for them, in `AppleMusic` (ADR-0052).
+    fn fetch(&self, track: Track, original: bool) -> Fetching {
         let fetcher = self.fetcher.clone();
-        self.runtime.spawn(async move {
-            tokio::time::sleep(wait).await;
-            fetcher.fetch(track, original).await
-        })
+        self.runtime
+            .spawn(async move { fetcher.fetch(track, original).await })
     }
 
     /// Download one song at a time, the next one's fetch (its licence, its
@@ -371,14 +359,13 @@ impl Downloads {
     /// faster than it does, isn't left waiting between songs.
     async fn work(self) {
         let mut ahead: Option<(ItemId, Fetching)> = None;
-        let mut last_apple = None;
         loop {
             let (id, fetching) = match ahead.take() {
                 Some(ahead) => ahead,
                 None => match self.next(true) {
                     Some((track, original)) => {
                         let id = track.id.clone();
-                        (id, self.fetch(track, original, &mut last_apple))
+                        (id, self.fetch(track, original))
                     }
                     None => return,
                 },
@@ -386,10 +373,7 @@ impl Downloads {
             self.listener.state(id.clone(), Downloading::Coming(0.0));
             let fetched = fetching.await.map_err(|e| e.to_string()).and_then(|f| f);
             if let Some((track, original)) = self.next(false) {
-                ahead = Some((
-                    track.id.clone(),
-                    self.fetch(track, original, &mut last_apple),
-                ));
+                ahead = Some((track.id.clone(), self.fetch(track, original)));
             }
             let state = match fetched {
                 _ if lock(&self.queue).called_off(&id) => Ok(None),

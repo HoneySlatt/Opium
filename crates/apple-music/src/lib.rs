@@ -25,7 +25,7 @@ mod test_support;
 mod types;
 
 pub use cenc::AudioStream;
-pub use playback::{ASSET_HOST, PRIMING, Protected};
+pub use playback::{ASSET_HOST, PRIMING, Protected, ReadTrack};
 pub use radio::{LiveAsset, LiveStream, name_the_key};
 
 use async_trait::async_trait;
@@ -273,6 +273,12 @@ pub struct AppleMusic {
     /// The library's songs' catalog ids checked: still there, or gone, with
     /// the song that took the place of each. See `released_now`.
     current: std::sync::Mutex<std::collections::HashMap<String, Option<Track>>>,
+    /// When Apple was last asked for a licence: one a second at most, for
+    /// every caller of both apps, as a browser asks
+    /// ([ADR-0052](../../../docs/adr/0052-apples-licences-paced-in-one-place.md)). Its
+    /// lock is held through the wait, so that callers go one at a time, in
+    /// the order they came; one called off meanwhile leaves the line.
+    last_licence: tokio::sync::Mutex<Option<tokio::time::Instant>>,
 }
 
 /// How long a developer token read again is trusted before it may be read
@@ -355,6 +361,7 @@ impl AppleMusic {
             storefront: String::new(),
             seen: std::sync::Mutex::new(None),
             current: Default::default(),
+            last_licence: tokio::sync::Mutex::new(None),
         };
         let storefronts: types::Response<types::Resource<serde::de::IgnoredAny>> =
             am.get("/v1/me/storefront").await?;
