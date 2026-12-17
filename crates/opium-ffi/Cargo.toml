@@ -36,3 +36,7 @@ uniffi = { version = "0.32.2", features = ["tokio", "cli"] }
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.22.4"
 rustls-platform-verifier = "0.7.1"
+
+[dev-dependencies]
+# Its local fake server, for the sign-out tests.
+navidrome = { path = "../navidrome", features = ["fake"] }

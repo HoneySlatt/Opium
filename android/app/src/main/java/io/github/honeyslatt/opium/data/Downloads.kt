@@ -28,9 +28,11 @@ import kotlinx.coroutines.withContext
  */
 class Downloads(private val context: Context, private val core: Core, private val scope: CoroutineScope) {
     /** The store, and what is told it of the services' subscriptions, in order, even while it opens. */
-    private val orders = StoreOrders<io.github.honeyslatt.opium.core.Downloads, ProviderKind> { store, provider ->
-        store.forget(provider)
-    }
+    private val orders = StoreOrders<io.github.honeyslatt.opium.core.Downloads, ProviderKind>(
+        forget = { store, provider -> store.forget(provider) },
+        signOuts = core.session::signOuts,
+        whileSignedIn = { provider, signOuts, write -> core.whileSignedIn(provider, signOuts, write) != null },
+    )
 
     /** The store, once open; none while it opens, or if it couldn't. */
     private val store get() = orders.open

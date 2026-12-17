@@ -260,21 +260,26 @@ fun desktopThemeIds(shared: List<String>, usersOwn: Set<String>, placed: Map<Str
  *
  * A confirmation of a subscription is said when it is asked for, though its answer (Apple's) comes
  * later: a sign-out said meanwhile comes after it, and so wins. Its answer, come after the
- * sign-out, is dropped, which leaves the store as if told before the sign-out.
+ * sign-out, is dropped, which leaves the store as if told before the sign-out. The sign-outs are
+ * the core's own count (`signOuts`, `whileSignedIn`: ADR-0058), raised before the sign-out is
+ * said here, so that an answer that comes between the two is dropped too.
  *
  * As it opens, the store is also told a sign-out of every service not signed in then: a sign-out
  * said while it was closed, in a start whose store couldn't open, is thus never lost.
  *
- * `S` is the store, `P` a service; `forget` tells a store that a service was signed out of.
- * Safe from any thread. An order runs under this object's lock: it must not call back into it.
+ * `S` is the store, `P` a service; `forget` tells a store that a service was signed out of;
+ * `signOuts` says how many times a service was signed out of so far; `whileSignedIn` runs a write
+ * unless the service was signed out of since that count, saying whether it ran. Safe from any
+ * thread. An order runs under this object's lock: it must not call back into it.
  */
-class StoreOrders<S : Any, P : Any>(private val forget: (S, P) -> Unit) {
+class StoreOrders<S : Any, P : Any>(
+    private val forget: (S, P) -> Unit,
+    private val signOuts: (P) -> ULong,
+    private val whileSignedIn: (P, ULong, () -> Unit) -> Boolean,
+) {
     private var store: S? = null
     private var opening = true
     private val waiting = mutableListOf<(S) -> Unit>()
-
-    /** By service, how many times it was signed out of. */
-    private val signOuts = mutableMapOf<P, Int>()
 
     /** The store, once open; none while it opens, or if it couldn't. */
     val open: S?
@@ -296,13 +301,11 @@ class StoreOrders<S : Any, P : Any>(private val forget: (S, P) -> Unit) {
     }
 
     /** `provider`'s subscription asked about now: its answer, once known, goes to the [Confirmation]. */
-    @Synchronized
-    fun confirming(provider: P): Confirmation = Confirmation(provider, signOuts[provider] ?: 0)
+    fun confirming(provider: P): Confirmation = Confirmation(provider, signOuts(provider))
 
-    /** Signed out of `provider`: the store told so, after everything said before. */
+    /** Signed out of `provider`, counted by the core already: the store told so, after everything said before. */
     @Synchronized
     fun signedOut(provider: P) {
-        signOuts[provider] = (signOuts[provider] ?: 0) + 1
         say { forget(it, provider) }
     }
 
@@ -316,10 +319,10 @@ class StoreOrders<S : Any, P : Any>(private val forget: (S, P) -> Unit) {
     }
 
     /** A confirmation of `provider`'s subscription, asked after `signOutsBefore` sign-outs of it. */
-    inner class Confirmation internal constructor(private val provider: P, private val signOutsBefore: Int) {
+    inner class Confirmation internal constructor(private val provider: P, private val signOutsBefore: ULong) {
         /** Its answer: `order` said, unless `provider` was signed out of since it was asked. */
-        fun answered(order: (S) -> Unit) = synchronized(this@StoreOrders) {
-            if ((signOuts[provider] ?: 0) == signOutsBefore) say(order)
+        fun answered(order: (S) -> Unit) {
+            whileSignedIn(provider, signOutsBefore) { synchronized(this@StoreOrders) { say(order) } }
         }
     }
 }

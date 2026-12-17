@@ -100,6 +100,10 @@ pub enum OpiumError {
     /// session ended, or there was none): see `navidrome_open_session`.
     #[error("Navidrome needs your password")]
     PasswordNeeded,
+    /// The service was signed out of while this ran: what it got is not
+    /// used (ADR-0058).
+    #[error("signed out of the service meanwhile")]
+    SignedOut,
 }
 
 /// Run `work` on the runtime's threads (several: see `async-compat` in the
@@ -203,6 +207,9 @@ fn next(page_next: Option<Cursor>) -> Option<String> {
 #[derive(uniffi::Object)]
 pub struct Session {
     services: RwLock<Services>,
+    /// Each service's sign-outs, which make every effect of work started
+    /// before one of them void (ADR-0058).
+    sign_outs: services::SignOuts,
     finder: lyrics::Finder,
     /// Opium's own playlists, kept with the other devices: see [`Session::own`].
     own: Arc<RwLock<Option<Arc<Connect>>>>,
@@ -220,6 +227,24 @@ impl Session {
 
     fn update(&self, change: impl FnOnce(&mut Services)) {
         change(&mut self.services.write().unwrap_or_else(|e| e.into_inner()));
+    }
+
+    /// The fence of work started when `kind` had been signed out of
+    /// `sign_outs` times.
+    fn fence_since(&self, kind: ProviderKind, sign_outs: u64) -> services::Fence {
+        self.sign_outs.fence_since(kind, sign_outs)
+    }
+
+    /// `change` made to the services unless `fence` fell: a service
+    /// connected for a sign-in signed out of since is never put back.
+    fn install(
+        &self,
+        fence: &services::Fence,
+        change: impl FnOnce(&mut Services),
+    ) -> Result<(), OpiumError> {
+        fence
+            .unless_signed_out(|| self.update(change))
+            .ok_or(OpiumError::SignedOut)
     }
 
     fn provider(&self, kind: ProviderKind) -> Result<Arc<dyn Provider>, OpiumError> {
@@ -278,6 +303,7 @@ impl Session {
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
             services: RwLock::default(),
+            sign_outs: services::SignOuts::default(),
             finder: lyrics::Finder::new(),
             own: Arc::default(),
             dir: RwLock::default(),
@@ -311,8 +337,15 @@ impl Session {
     }
 
     /// Sign in to Apple Music with the `media-user-token` its sign-in page
-    /// left; its storefront, as `fr`.
-    pub async fn connect_apple(self: Arc<Self>, user_token: String) -> Result<String, OpiumError> {
+    /// left; its storefront, as `fr`. `sign_outs`: Apple's, as
+    /// [`Session::sign_outs`] said when the sign-in began; one since, and
+    /// nothing is used ([`OpiumError::SignedOut`]).
+    pub async fn connect_apple(
+        self: Arc<Self>,
+        user_token: String,
+        sign_outs: u64,
+    ) -> Result<String, OpiumError> {
+        let fence = self.fence_since(ProviderKind::AppleMusic, sign_outs);
         off(async move {
             let apple = Arc::new(AppleMusic::connect(&user_token).await?);
             if let Some(dir) = self.dir.read().unwrap_or_else(|e| e.into_inner()).clone() {
@@ -323,8 +356,8 @@ impl Session {
             }
             let storefront = apple.storefront().to_owned();
             let warming = apple.clone();
+            self.install(&fence, |s| s.apple = Some(apple))?;
             tokio::spawn(async move { warming.warm().await });
-            self.update(|s| s.apple = Some(apple));
             Ok(storefront)
         })
         .await
@@ -355,11 +388,13 @@ impl Session {
     }
 
     /// Sign in to the server with what `navidrome_credentials` made; the
-    /// user's name.
+    /// user's name. `sign_outs` as for [`Session::connect_apple`].
     pub async fn connect_navidrome(
         self: Arc<Self>,
         credentials: String,
+        sign_outs: u64,
     ) -> Result<String, OpiumError> {
+        let fence = self.fence_since(ProviderKind::Navidrome, sign_outs);
         off(async move {
             let credentials: navidrome::Credentials =
                 serde_json::from_str(&credentials).map_err(|e| OpiumError::Failed {
@@ -367,32 +402,37 @@ impl Session {
                 })?;
             let server = Arc::new(Navidrome::connect(credentials).await?);
             let user = server.user().to_owned();
-            self.update(|s| s.navidrome = Some(server));
+            self.install(&fence, |s| s.navidrome = Some(server))?;
             Ok(user)
         })
         .await
     }
 
     /// Sign in to SoundCloud with the web player's tokens; the user's name.
-    /// `keeper` is told the tokens each time they are renewed; `browser`
+    /// `keeper` is told the tokens each time they are renewed, under the
+    /// sign-outs' lock and never once this sign-in is signed out of; `browser`
     /// sends the changes, which SoundCloud turns away from any other client.
+    /// `sign_outs` as for [`Session::connect_apple`].
     pub async fn connect_soundcloud(
         self: Arc<Self>,
         oauth: String,
         refresh: Option<String>,
         keeper: Arc<dyn TokenKeeper>,
         browser: Arc<dyn SoundCloudBrowser>,
+        sign_outs: u64,
     ) -> Result<String, OpiumError> {
+        let fence = self.fence_since(ProviderKind::SoundCloud, sign_outs);
         off(async move {
+            let keeping = fence.clone();
             let on_tokens: soundcloud::OnTokens = Box::new(move |t: &soundcloud::Tokens| {
-                keeper.keep(t.oauth.clone(), t.refresh.clone());
+                keeping.unless_signed_out(|| keeper.keep(t.oauth.clone(), t.refresh.clone()));
             });
             let tokens = soundcloud::Tokens { oauth, refresh };
             let browser: Arc<dyn soundcloud::Browser> = Arc::new(ForeignBrowser(browser));
             let sc =
                 Arc::new(soundcloud::SoundCloud::connect(tokens, on_tokens, Some(browser)).await?);
             let user = sc.username().to_owned();
-            self.update(|s| s.soundcloud = Some(sc));
+            self.install(&fence, |s| s.soundcloud = Some(sc))?;
             Ok(user)
         })
         .await
@@ -437,6 +477,38 @@ impl Session {
         self.update(|s| {
             s.local = (!files.is_empty()).then(|| Arc::new(local::Local::from_entries(files)))
         });
+    }
+
+    /// How many times `kind` was signed out of so far: what work notes as it
+    /// starts, and passes back to have its effects checked
+    /// ([`Session::while_signed_in`], the `connect_` functions).
+    pub fn sign_outs(&self, kind: ProviderKind) -> u64 {
+        self.sign_outs.count(kind)
+    }
+
+    /// Sign out of `kind`: counted, so that nothing started before takes
+    /// effect after ([ADR-0058](../../../docs/adr/0058-sign-outs-made-final-by-one-count-per-service.md)),
+    /// and the service no longer used, at once. The app deletes its sign-in
+    /// after.
+    pub fn sign_out(&self, kind: ProviderKind) {
+        // At one instant: no work sees the service still there once counted.
+        self.sign_outs.sign_out_and(kind, || self.disconnect(kind));
+    }
+
+    /// `write` run, under the sign-outs' lock, unless `kind` was signed out
+    /// of since its count was `sign_outs`: whether it ran. For what the app
+    /// keeps of a sign-in (the vault, the library's lists), so that a
+    /// sign-out never falls between the check and the write. `write` must
+    /// not call the session: it would wait on itself.
+    pub fn while_signed_in(
+        &self,
+        kind: ProviderKind,
+        sign_outs: u64,
+        write: Arc<dyn SignedInWrite>,
+    ) -> bool {
+        self.fence_since(kind, sign_outs)
+            .unless_signed_out(|| write.write())
+            .is_some()
     }
 
     /// Stop using a service; its sign-in stays where the app keeps it.
@@ -1110,10 +1182,19 @@ impl Session {
     }
 }
 
-/// Told SoundCloud's tokens each time they are renewed, to keep them.
+/// Told SoundCloud's tokens each time they are renewed, to keep them. Runs
+/// under the sign-outs' lock: it must not call the session.
 #[uniffi::export(with_foreign)]
 pub trait TokenKeeper: Send + Sync {
     fn keep(&self, oauth: String, refresh: Option<String>);
+}
+
+/// A write of what the app keeps of a sign-in, run by
+/// [`Session::while_signed_in`] under the sign-outs' lock: it must not call
+/// the session.
+#[uniffi::export(with_foreign)]
+pub trait SignedInWrite: Send + Sync {
+    fn write(&self);
 }
 
 /// A browser sending SoundCloud's changes (likes, follows, playlists), as
@@ -1837,44 +1918,6 @@ pub fn page_colour(image: Vec<u8>, light: bool) -> Option<u32> {
     Some(u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b))
 }
 
-/// Apple Music, signed in with the user's `media-user-token`.
-#[derive(uniffi::Object)]
-pub struct Apple(Arc<AppleMusic>);
-
-#[uniffi::export(async_runtime = "tokio")]
-impl Apple {
-    #[uniffi::constructor]
-    pub async fn connect(user_token: String) -> Result<Arc<Self>, OpiumError> {
-        off(async move {
-            Ok(Arc::new(Self(Arc::new(
-                AppleMusic::connect(&user_token).await?,
-            ))))
-        })
-        .await
-    }
-
-    pub fn storefront(&self) -> String {
-        self.0.storefront().to_owned()
-    }
-
-    /// A catalog song's encrypted file and its key; `None` for an upload.
-    pub async fn protected(
-        self: Arc<Self>,
-        song: String,
-        spatial: bool,
-    ) -> Result<Option<Arc<ProtectedTrack>>, OpiumError> {
-        off(async move {
-            let id = ItemId::new(ProviderKind::AppleMusic, song);
-            Ok(self
-                .0
-                .protected(&id, spatial)
-                .await?
-                .map(|protected| ProtectedTrack::new(self.0.clone(), protected)))
-        })
-        .await
-    }
-}
-
 /// An encrypted song, for the player's own CDM to license.
 #[derive(uniffi::Object)]
 pub struct ProtectedTrack {
@@ -2165,6 +2208,67 @@ fn owned_file(fd: i32) -> Option<std::fs::File> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What a test's `SignedInWrite` did.
+    struct Counted(std::sync::atomic::AtomicUsize);
+
+    impl SignedInWrite for Counted {
+        fn write(&self) {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    /// SEC-1, ADR-0058: a connect under way as the user signs out puts no
+    /// service back, and what the app would keep of it is refused; a sign-in
+    /// made since connects as usual.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_connect_under_way_at_a_sign_out_puts_nothing_back() {
+        let server = navidrome::fake::Server::start();
+        let session = Session::new();
+        let credentials = session
+            .navidrome_credentials(server.url(), "someone".into(), "anything".into())
+            .unwrap();
+        server.hold("ping");
+        let since = session.sign_outs(ProviderKind::Navidrome);
+        let connecting = tokio::spawn(
+            session
+                .clone()
+                .connect_navidrome(credentials.clone(), since),
+        );
+        let waiting = tokio::task::spawn_blocking(move || {
+            server.wait_for("ping", 1);
+            server
+        });
+        let server = waiting.await.unwrap();
+        session.sign_out(ProviderKind::Navidrome);
+        server.release("ping");
+
+        let connected = connecting.await.unwrap();
+        assert!(
+            matches!(connected, Err(OpiumError::SignedOut)),
+            "{connected:?}"
+        );
+        assert!(session.services().navidrome.is_none(), "the server is back");
+        let vault = Arc::new(Counted(std::sync::atomic::AtomicUsize::new(0)));
+        assert!(!session.while_signed_in(ProviderKind::Navidrome, since, vault.clone()));
+        assert_eq!(
+            vault.0.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "kept after it"
+        );
+
+        // Signed in again: connected, and kept.
+        let since = session.sign_outs(ProviderKind::Navidrome);
+        let user = session
+            .clone()
+            .connect_navidrome(credentials, since)
+            .await
+            .expect("connected again");
+        assert_eq!(user, "someone");
+        assert!(session.services().navidrome.is_some());
+        assert!(session.while_signed_in(ProviderKind::Navidrome, since, vault.clone()));
+        assert_eq!(vault.0.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
 
     // Stage 1 audit, W11: the phone's caches shared one partial file per list.
     /// A list kept by two threads at once, as when two pages keep theirs, is kept whole: one

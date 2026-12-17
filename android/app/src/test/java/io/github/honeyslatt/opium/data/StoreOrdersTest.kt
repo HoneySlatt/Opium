@@ -12,14 +12,27 @@ class StoreOrdersTest {
         val told = mutableListOf<String>()
     }
 
-    private fun newOrders() = StoreOrders<Store, String> { store, service -> store.told += "forget $service" }
+    /** The core's count of sign-outs, as `opium-ffi`'s `Session` keeps it. */
+    private val signOuts = mutableMapOf<String, ULong>()
+
+    private fun count(service: String) = signOuts[service] ?: 0uL
+
+    private fun newOrders() = StoreOrders<Store, String>(
+        forget = { store, service -> store.told += "forget $service" },
+        signOuts = ::count,
+        whileSignedIn = { service, before, write -> (count(service) == before).also { if (it) write() } },
+    )
 
     private val orders = newOrders()
     private val store = Store()
 
     private fun confirm(service: String) = orders.confirming(service).answered { it.told += "confirm $service" }
 
-    private fun signOut(service: String) = orders.signedOut(service)
+    /** As `Core.signOut`: counted by the core, then said. */
+    private fun signOut(service: String) {
+        signOuts[service] = count(service) + 1uL
+        orders.signedOut(service)
+    }
 
     @Test
     fun `a sign-out said while the store opens is told once it opens, after a confirmation said before it`() {
@@ -54,6 +67,16 @@ class StoreOrdersTest {
         confirm("apple")
         orders.opened(store, notSignedIn = emptyList())
         assertEquals(listOf("forget apple", "confirm apple"), store.told)
+    }
+
+    @Test
+    fun `a confirmation answered after the core counted a sign-out, before it is said here, is dropped`() {
+        orders.opened(store, notSignedIn = emptyList())
+        val asked = orders.confirming("apple")
+        signOuts["apple"] = count("apple") + 1uL
+        asked.answered { it.told += "confirm apple" }
+        orders.signedOut("apple")
+        assertEquals(listOf("forget apple"), store.told)
     }
 
     @Test
@@ -106,6 +129,8 @@ class StoreOrdersTest {
     @Test
     fun `a confirmation of a service not signed in as the store opens, answered after, is dropped`() {
         val asked = orders.confirming("apple")
+        // Signed out of since it was asked: the core counted it, and the store, opening, hears it.
+        signOuts["apple"] = count("apple") + 1uL
         orders.opened(store, notSignedIn = listOf("apple"))
         asked.answered { it.told += "confirm apple" }
         assertEquals(listOf("forget apple"), store.told)

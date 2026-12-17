@@ -19,8 +19,10 @@ import io.github.honeyslatt.opium.core.model.ProviderKind
 import io.github.honeyslatt.opium.core.model.Track
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -100,6 +102,22 @@ class Library(private val core: Core, private val scope: CoroutineScope) {
     /** The lists (by file) the services have answered whole since the start. */
     private val loaded = mutableSetOf<String>()
 
+    /** Each service's loads under way: called off when it is signed out of or turned off. */
+    private val loads = mutableMapOf<ProviderKind, MutableSet<Job>>()
+
+    /**
+     * `load` run for `provider`, called off by [forget], and given the service's sign-outs as it
+     * starts: what it keeps goes through [Core.whileSignedIn] with them, so that a load a sign-out
+     * overtook writes nothing back (SEC-3, ADR-0058).
+     */
+    private fun loading(provider: ProviderKind, load: suspend CoroutineScope.(signOuts: ULong) -> Unit) {
+        val signOuts = core.session.signOuts(provider)
+        val job = scope.launch(start = CoroutineStart.LAZY) { load(signOuts) }
+        synchronized(loads) { loads.getOrPut(provider) { mutableSetOf() } += job }
+        job.invokeOnCompletion { synchronized(loads) { loads[provider]?.remove(job) } }
+        job.start()
+    }
+
     /** A service turned off or signed out of: its items go from the lists. */
     /** `provider`'s lists read again whole: the phone's files changed. */
     fun reload(provider: ProviderKind) {
@@ -108,6 +126,7 @@ class Library(private val core: Core, private val scope: CoroutineScope) {
     }
 
     fun forget(provider: ProviderKind) {
+        synchronized(loads) { loads.remove(provider) }?.forEach { it.cancel() }
         providers -= provider
         showing -= provider
         // Signed out or turned off: read whole when it is back.
@@ -247,7 +266,7 @@ class Library(private val core: Core, private val scope: CoroutineScope) {
         // Apple's comes whole, in the order of what was added to last; the
         // others' by pages, up to three. Loaded again (the screen made anew),
         // they take the place of the last ones.
-        scope.launch {
+        loading(provider) { signOuts ->
             val fresh = mutableListOf<Collection>()
             pages({ session.recentlyAdded(provider, it).let { p -> p.items to p.next } }, limit = 3) { items, done, error ->
                 if (error != null) failed(provider)
@@ -255,7 +274,11 @@ class Library(private val core: Core, private val scope: CoroutineScope) {
                 // What was kept stays until the new list is all there.
                 if (!done && provider in recentShown) return@pages
                 recentFresh += provider
-                if (done && error == null) fresh.toList().let { all -> scope.launch(Dispatchers.IO) { keepCollections(recentFile(provider), all) } }
+                if (done && error == null) {
+                    fresh.toList().let { all ->
+                        scope.launch(Dispatchers.IO) { core.whileSignedIn(provider, signOuts) { keepCollections(recentFile(provider), all) } }
+                    }
+                }
                 // Failed with what was kept shown: that stays.
                 if (error != null && provider in recentShown && fresh.isEmpty()) {
                     _lists.update { l -> l.copy(recentlyAdded = l.recentlyAdded.copy(error = error).answered(provider)) }
@@ -370,7 +393,7 @@ class Library(private val core: Core, private val scope: CoroutineScope) {
     ) {
         val file = File(core.kept, "$name-${provider.name}.json").path
         if (ask) set { it.asked(provider) }
-        scope.launch {
+        loading(provider) { signOuts ->
             // Shown once, whether the service answers yet or not.
             val shownKept = shown.getOrPut(file) {
                 scope.async {
@@ -379,7 +402,7 @@ class Library(private val core: Core, private val scope: CoroutineScope) {
                     old.isNotEmpty()
                 }
             }.await()
-            if (!ask) return@launch
+            if (!ask) return@loading
             // The first time with nothing kept, the pages show as they come;
             // after, the list shown stays until the new one is all there.
             val stepwise = !shownKept && file !in loaded
@@ -402,11 +425,11 @@ class Library(private val core: Core, private val scope: CoroutineScope) {
             if (failed != null) {
                 failed(provider)
                 if (!stepwise) set { it.answered(provider) }
-                return@launch
+                return@loading
             }
             if (!stepwise) set { l -> l.copy(items = l.items.with(provider, fresh, of)).answered(provider) }
             loaded += file
-            withContext(Dispatchers.IO) { keep(file, fresh) }
+            withContext(Dispatchers.IO) { core.whileSignedIn(provider, signOuts) { keep(file, fresh) } }
         }
     }
 

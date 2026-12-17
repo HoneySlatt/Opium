@@ -3,6 +3,7 @@ package io.github.honeyslatt.opium.data
 import android.content.Context
 import io.github.honeyslatt.opium.core.OpiumException
 import io.github.honeyslatt.opium.core.Session
+import io.github.honeyslatt.opium.core.SignedInWrite
 import io.github.honeyslatt.opium.core.TokenKeeper
 import io.github.honeyslatt.opium.core.model.ProviderKind
 import io.github.honeyslatt.opium.ui.theme.Appearance
@@ -179,26 +180,54 @@ class Core(context: Context) {
     /** Signed out of a service: its downloads are told, its protected songs then no longer playing. */
     var signedOut: (ProviderKind) -> Unit = {}
 
-    /** Forget the account: its sign-in goes from the phone, and its library as kept; its downloads stay. */
+    /**
+     * Forget the account: its sign-in goes from the phone, and its library as kept; its downloads
+     * stay. Counted in the core first, so that nothing started before takes effect after: a
+     * connect, a write to the vault or the library's lists, a subscription confirmed (ADR-0058).
+     */
     fun signOut(kind: ProviderKind) {
-        session.disconnect(kind)
+        session.signOut(kind)
         vault.delete(kind.vaultName)
         kept.listFiles { f -> f.name.endsWith("-${kind.name}.json") }?.forEach { it.delete() }
         signedOut(kind)
         connections.getValue(kind).value = Connection.Off
     }
 
+    /**
+     * `write` done while `kind`'s sign-in, as [Session.signOuts] counted it at `signOuts`, lasts:
+     * under the core's lock, which a sign-out takes too, so that none falls between the check and
+     * the write (ADR-0058). Its result; none, and nothing written, once signed out of since.
+     * `write` must not call the session: it would wait on itself.
+     */
+    fun <T : Any> whileSignedIn(kind: ProviderKind, signOuts: ULong, write: () -> T): T? {
+        var written: T? = null
+        session.whileSignedIn(kind, signOuts, object : SignedInWrite {
+            override fun write() {
+                written = write()
+            }
+        })
+        return written
+    }
+
     /** The token Apple's sign-in page left, kept and used; failed if it can't be kept. */
     suspend fun signedInToApple(token: String): Connection {
-        vault.write(APPLE, token).onFailure { return notKept(ProviderKind.APPLE_MUSIC, it) }
-        return connect(ProviderKind.APPLE_MUSIC)
+        val kind = ProviderKind.APPLE_MUSIC
+        val kept = whileSignedIn(kind, session.signOuts(kind)) { vault.write(APPLE, token) } ?: return signedOutMeanwhile(kind)
+        kept.onFailure { return notKept(kind, it) }
+        return connect(kind)
     }
 
     /** The tokens SoundCloud's web player left, kept and used; failed if they can't be kept. */
     suspend fun signedInToSoundCloud(oauth: String, refresh: String?): Connection {
-        keepSoundCloud(oauth, refresh).onFailure { return notKept(ProviderKind.SOUND_CLOUD, it) }
-        return connect(ProviderKind.SOUND_CLOUD)
+        val kind = ProviderKind.SOUND_CLOUD
+        val kept = whileSignedIn(kind, session.signOuts(kind)) { keepSoundCloud(oauth, refresh) } ?: return signedOutMeanwhile(kind)
+        kept.onFailure { return notKept(kind, it) }
+        return connect(kind)
     }
+
+    /** A sign-in that a sign-out of `kind` overtook: nothing of it kept, and the service off. */
+    private fun signedOutMeanwhile(kind: ProviderKind): Connection =
+        Connection.Off.also { connections.getValue(kind).value = it }
 
     /**
      * A sign-in the vault couldn't keep (the Keystore failing, the disk full): not used, and shown
@@ -222,9 +251,11 @@ class Core(context: Context) {
         } catch (e: OpiumException) {
             return Connection.Failed(e.message ?: e.toString()).also { connections.getValue(kind).value = it }
         }
-        val got = attempt(kind) { session.connectNavidrome(credentials) }
+        val signOuts = session.signOuts(kind)
+        val got = attempt(kind, signOuts) { session.connectNavidrome(credentials, signOuts) }
         if (got is Connection.Connected) {
-            vault.write(kind.vaultName, credentials).onFailure { return notKept(kind, it) }
+            val kept = whileSignedIn(kind, signOuts) { vault.write(kind.vaultName, credentials) } ?: return signedOutMeanwhile(kind)
+            kept.onFailure { return notKept(kind, it) }
             prefs.edit().putBoolean("enabled-${kind.name}", true).apply()
             // A session on its own API too, for the changes that need one
             // (a playlist's cover); kept with the rest, never the password.
@@ -238,19 +269,22 @@ class Core(context: Context) {
      * the sign-in: whether the server gave it (a wrong password: no).
      */
     suspend fun openNavidromeSession(password: String): Boolean {
+        val signOuts = session.signOuts(ProviderKind.NAVIDROME)
         val opened = session.navidromeOpenSession(password)
-        if (opened) keepNavidrome()
+        if (opened) keepNavidrome(signOuts)
         return opened
     }
 
     /**
-     * The Navidrome sign-in as it stands, its session renewed, kept in place of the last. Not
-     * kept (the Keystore failing), the last one stays, and is used at the next start.
+     * The Navidrome sign-in as it stands, its session renewed, kept in place of the last, unless
+     * it was signed out of since its sign-outs were `signOuts` (by default, now). Not kept (the
+     * Keystore failing), the last one stays, and is used at the next start.
      */
-    fun keepNavidrome() {
-        session.navidromeKept()?.let { kept ->
-            vault.write(ProviderKind.NAVIDROME.vaultName, kept).onFailure { notRenewed("Navidrome", it) }
-        }
+    fun keepNavidrome(signOuts: ULong = session.signOuts(ProviderKind.NAVIDROME)) {
+        // Read before the check: after a sign-out there is none to read.
+        val kept = session.navidromeKept() ?: return
+        whileSignedIn(ProviderKind.NAVIDROME, signOuts) { vault.write(ProviderKind.NAVIDROME.vaultName, kept) }
+            ?.onFailure { notRenewed("Navidrome", it) }
     }
 
     private fun keepSoundCloud(oauth: String, refresh: String?): Result<Unit> =
@@ -274,6 +308,8 @@ class Core(context: Context) {
 
     private suspend fun connect(kind: ProviderKind): Connection {
         val state = connections.getValue(kind)
+        // Before the vault is read: a sign-out after it voids what follows.
+        val signOuts = session.signOuts(kind)
         val kept = when (val step = signInStep(vault.read(kind.vaultName))) {
             SignInStep.NotSignedIn -> return Connection.Off.also { state.value = it }
             // Gone for good (its key lost, as after a restore): signed out, and told so.
@@ -286,13 +322,13 @@ class Core(context: Context) {
                 return Connection.Failed("Couldn’t read the sign-in kept on this phone (${step.why})").also { state.value = it }
             is SignInStep.Use -> step.kept
         }
-        return attempt(kind) {
+        return attempt(kind, signOuts) {
             when (kind) {
-                ProviderKind.APPLE_MUSIC -> session.connectApple(kept)
-                ProviderKind.NAVIDROME -> session.connectNavidrome(kept).also { keepNavidrome() }
+                ProviderKind.APPLE_MUSIC -> session.connectApple(kept, signOuts)
+                ProviderKind.NAVIDROME -> session.connectNavidrome(kept, signOuts).also { keepNavidrome(signOuts) }
                 ProviderKind.SOUND_CLOUD -> {
                     val json = JSONObject(kept)
-                    session.connectSoundcloud(json.getString("oauth"), json.optString("refresh").takeIf { !json.isNull("refresh") && it.isNotEmpty() }, keeper, soundCloudWeb)
+                    session.connectSoundcloud(json.getString("oauth"), json.optString("refresh").takeIf { !json.isNull("refresh") && it.isNotEmpty() }, keeper, soundCloudWeb, signOuts)
                 }
                 ProviderKind.OPIUM -> error("Opium's playlists need no sign-in")
                 ProviderKind.LOCAL -> error("the files need no sign-in")
@@ -300,22 +336,28 @@ class Core(context: Context) {
         }
     }
 
-    private suspend fun attempt(kind: ProviderKind, sign: suspend () -> String): Connection {
+    /**
+     * `sign` run to connect `kind`, its state shown as it goes. A sign-out since its sign-outs were
+     * `signOuts` leaves it off, whatever `sign` ended with: the core put nothing back.
+     */
+    private suspend fun attempt(kind: ProviderKind, signOuts: ULong, sign: suspend () -> String): Connection {
         val state = connections.getValue(kind)
         state.value = Connection.Connecting
-        state.value = try {
+        val got = try {
             Connection.Connected(sign())
         } catch (e: OpiumException) {
             Connection.Failed(e.message ?: e.toString())
         } catch (e: kotlinx.coroutines.CancellationException) {
             // Called off midway: not left Connecting for good.
-            state.value = Connection.Failed("cancelled")
+            state.value = if (session.signOuts(kind) != signOuts) Connection.Off else Connection.Failed("cancelled")
             throw e
         } catch (e: Exception) {
             // Unforeseen (a kept sign-in that doesn't parse, a fault in the core): failed, never
             // a crash. Its message is left out: it may quote the sign-in.
             Connection.Failed("Couldn’t sign in (${e.javaClass.simpleName})")
         }
+        // Signed out of meanwhile: off, as the sign-out left it.
+        state.value = if (session.signOuts(kind) != signOuts) Connection.Off else got
         if (kind == ProviderKind.APPLE_MUSIC) {
             _appleProfile.value = if (state.value is Connection.Connected) runCatching { session.appleProfile() }.getOrNull() else null
         }
