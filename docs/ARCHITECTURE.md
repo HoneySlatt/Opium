@@ -165,8 +165,14 @@ Rules that keep it so:
 4. The window's `logic()` takes the reply and calls `Player::play` with a `player::Source`.
 5. The player's engine decodes into a ring of `f32` frames; its PipeWire stream, which asked the
    graph for the source's rate (`node.force-rate`), plays from the ring.
-6. The next song is fetched ahead (`Request::Warm`) and handed over with `Player::set_next`, which
-   follows without a gap when the rate and channels match.
+6. The next song is fetched ahead (`Request::Fetch` with `next`) and handed over with
+   `Player::set_next`, which follows without a gap when the rate and channels match.
+7. A song the pointer rests on is warmed (`Request::Warm`). An Apple Music song is read up to its
+   licence, which it asks for only once `Request::Play` says it is played. A newer fetch to play
+   calls off Apple's fetches to play before it, a newer next one the next ones; every licence of
+   both apps waits its turn in `AppleMusic`, one a second
+   ([ADR-0052](adr/0052-apples-licences-paced-in-one-place.md),
+   [ADR-0060](adr/0060-what-a-fetch-is-for-said-by-the-frozen-window.md)).
 
 ### A reply waking the window
 
@@ -219,6 +225,12 @@ where the code falls short of them is in the [known debt](debt.md).
 
 - **The services** belong to the backend's thread and its tokio runtime on the desktop, to the
   core's `Session` on the phone. The window and Kotlin only send requests to them.
+- **A sign-out** is counted in `services::SignOuts`, one count per service, shared by the
+  desktop's backend and `opium-ffi`. Work notes the count as it starts (a `Fence`) and checks it,
+  under the count's lock, before installing a service, writing a token, credentials or a cache,
+  sending a reply or confirming a subscription; on the phone, Kotlin's vault, library lists and
+  downloads' confirmations go through `Session::while_signed_in`. Turning a service off counts
+  nothing ([ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md)).
 - **The CDM** belongs to its one thread, `cdm`; everything else sends it requests.
 - **The shared state** belongs to `synced::Kept`, behind its lock; its merge ignores order and
   repetition, and a deletion is final (`crates/synced/src/tests.rs`).

@@ -33,7 +33,9 @@ Rules for AI agents working in this repository. Read this file fully at the star
 - When experience contradicts the roadmap, propose a change; once accepted, record it in an ADR.
 - `crates/app-desktop` is frozen until the move to uwui, the owner's UI framework
   ([ADR-0026](docs/adr/0026-the-egui-window-frozen-until-the-move.md)): change it only for data loss,
-  a crash, a security flaw or M1.14's measuring. Start no other interface framework.
+  a crash, a security flaw, M1.14's measuring or
+  [ADR-0060](docs/adr/0060-what-a-fetch-is-for-said-by-the-frozen-window.md)'s messages. Start no
+  other interface framework.
 - The phone's Compose screens (`ui/`) are frozen likewise
   ([ADR-0031](docs/adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)); its Kotlin system
   layer is not.

@@ -46,6 +46,10 @@ service's subscription was not confirmed within the last 30 days of the clock's 
 or the user signed out of it (`downloads::store::Standing`,
 [ADR-0017](adr/0017-downloads-sealed-and-tied-to-the-subscription.md), [ADR-0047](adr/0047-the-thirty-days-counted-on-the-clocks-forward-motion.md)).
 
+**Fence.** The sign-ins a piece of work started under, noted as each service's count of sign-outs
+then: what the work does takes effect only while none of them has been signed out of since
+(`services::Fence`, [ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md)).
+
 **First useful frame.** The first frame that shows the library, not only the window: on the
 desktop, the first frame of Songs with its rows from the cached library, at the start of the page's
 arrival (a fade of 0.28 s in Stock), as M1.14's measuring mode marks it (`measure.rs`). Start-up
@@ -126,6 +130,11 @@ session, when new songs were first seen, the playlists last added to, and some s
 device keeps its own copy and merges the others' (`synced::Shared`, `synced::Kept`,
 [ADR-0014](adr/0014-shared-state-merged-field-by-field.md)).
 
+**Sign-out, final.** A sign-out after which nothing started before it takes effect: no
+connection, sign-in, token, credential or cache written, reply or subscription confirmed
+([ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md)). Turning a service off is
+not one.
+
 **Signal path.** What the app shows of the way a song reaches the ears: the source's format, the
 rate the PipeWire graph runs at, the other programs mixed in and the device's volume on the
 desktop (`player::OutputInfo`, `player::Mixing`); the phone's own chain on Android.
@@ -173,6 +182,10 @@ Android Keystore (`data/Vault.kt`, [ADR-0013](adr/0013-secrets-and-what-is-kept-
 
 **Wake.** The callback through which the desktop's workings ask the window for a new frame when
 something it shows has changed (`desktop::Wake`, [ADR-0019](adr/0019-the-workings-apart-from-the-drawing.md)).
+
+**Warm.** A song the pointer rests on, fetched in case it is played; an Apple Music song is read
+only up to its licence, asked once it is played
+([ADR-0060](adr/0060-what-a-fetch-is-for-said-by-the-frozen-window.md)).
 
 **Workings.** The desktop app apart from its drawing: the services, the player's sources, what is
 kept on disk, the media controls and the devices, in `crates/desktop`

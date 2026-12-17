@@ -37,8 +37,10 @@ owner at its start, then written in an ADR.
 
 Started 2026-12-13: its conventions decided
 ([ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md),
-[ADR-0059](adr/0059-the-devices-a-forgotten-device-introduced-forgotten-with-it.md)); no code yet.
-Audit SEC-1 to SEC-5.
+[ADR-0059](adr/0059-the-devices-a-forgotten-device-introduced-forgotten-with-it.md),
+[ADR-0060](adr/0060-what-a-fetch-is-for-said-by-the-frozen-window.md)); the code of every item
+below written and tested in Rust; the Android checks, the run on a throwaway profile, the closing
+review and the owner's checks by hand still to come. Audit SEC-1 to SEC-5.
 
 - **Goal.** Nothing started before a sign-out takes effect after it, on both apps: a connect, a
   sign-in, a token, credential or cache write, a reply, a subscription confirmation.
@@ -50,8 +52,10 @@ Audit SEC-1 to SEC-5.
     ([ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md)).
   - A device forgotten here forgets here the chain of devices it introduced, but those paired with
     the code ([ADR-0059](adr/0059-the-devices-a-forgotten-device-introduced-forgotten-with-it.md)).
-  - Apple's licences paced in `AppleMusic::license`, the warm stopped before the licence, a
-    superseded fetch called off ([ADR-0052](adr/0052-apples-licences-paced-in-one-place.md)).
+  - Apple's licences paced where every licence is asked (`AppleMusic`), the warm stopped before the
+    licence, a superseded fetch called off
+    ([ADR-0052](adr/0052-apples-licences-paced-in-one-place.md)); the frozen window says what each
+    fetch is for ([ADR-0060](adr/0060-what-a-fetch-is-for-said-by-the-frozen-window.md)).
 - **Done when.** Tests with a fake service held during a sign-out, on both apps: no reply, no file,
   no token, no confirmation after it; a fake Apple counts two licences at most over ten skips.
 - **How to test.** `scripts/check.sh`, `scripts/check.sh android` and the Android job; the desktop on

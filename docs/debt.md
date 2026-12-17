@@ -102,8 +102,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 - **Opium Connect's node** is built on the main thread, which is system work; paused in the
   background, Connect's timers keep running.
 - **The phone cannot play an Apple Music upload**, which the computer plays.
-- **The phone's system layer**: a SoundCloud token renewed while a sign-out runs can put the
-  sign-in back in the vault; a theme imported is written in place, so a write cut short loses an
+- **The phone's system layer**: a theme imported is written in place, so a write cut short loses an
   older theme of that id; a desktop theme kept beside the user's of the same id (`<id>-desktop`)
   shows the same name; the phone's lends fail at once while the computer's services connect.
 
@@ -224,9 +223,9 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 - **Found by the [architecture audit of 2026-11-17](audits/2026-11-17-architecture.md)**, each
   placed in a milestone ([ADR-0051](adr/0051-what-opium-builds-while-it-waits-for-uwui.md)) or a
   stage:
-  - in the PLAN: sign-outs not final and Apple's licences in bursts (SEC-1 to SEC-5) in *Final
-    sign-outs*, which opens `opium-ffi` and so weighs
-    Kotlin's cancellations that never reach Rust (SEC-6) and the unused `Apple` export (CTB-7);
+  - in the PLAN: Kotlin's cancellations that never reach Rust (SEC-6), weighed in *Final
+    sign-outs* and left to *The shared layer's design*: a sign-out voids their effects, but their
+    work runs on to its end;
     "private", `AGENTS.md`'s room and ARCHITECTURE's drift (SEC-7, CTB-4, CTB-7) in the
     documentation milestone; downgrades that delete, `Track` as four contracts, unknown fields lost,
     the files' dates in a cache, the manifest rewritten per removal (DON-1, DON-2, DON-5, DON-6,

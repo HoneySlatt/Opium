@@ -30,6 +30,14 @@ Nothing has been released yet. What Opium does today:
   the song. On the phone, the original is kept aside while the file is written; a change cut short
   leaves the song half written until Opium can open it again, at its next start or at that song's
   next change, and then puts it back.
+- **Signing out holds**, on the computer and the phone: what was under way for the account (a
+  connection, a sign-in, a library loading, a renewed token) no longer brings it back, keeps its
+  library or confirms its downloads after you sign out.
+- **Forgetting a device** also forgets on this device the devices it introduced, and those they
+  introduced in turn; those you paired with a code stay.
+- **Apple Music is asked for one licence a second at most**: skipping quickly through songs no
+  longer sends a burst, and resting the pointer on a song no longer asks for its licence until you
+  play it.
 - The app is renamed from Music to Opium: its folders, its package and its names on the network
   change, with no migration.
 - **Written again**: the parts once adapted from Kopuz (the Widevine host, the encrypted MP4
