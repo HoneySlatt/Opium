@@ -110,6 +110,19 @@ class Library(private val core: Core, private val scope: CoroutineScope) {
      * starts: what it keeps goes through [Core.whileSignedIn] with them, so that a load a sign-out
      * overtook writes nothing back (SEC-3, ADR-0058).
      */
+    /**
+     * `file` written by `write` while `provider`'s sign-in, counted at `signOuts`, lasts. It is
+     * written aside first, outside the core's lock, which a sign-out takes on the main thread; only
+     * its rename into place runs under it. Not renamed, the file aside goes; one a crash left is
+     * swept at the next start, its name ending in `.part`.
+     */
+    private fun keepWhileSignedIn(provider: ProviderKind, signOuts: ULong, file: String, write: (String) -> Unit) {
+        val aside = "$file.part"
+        write(aside)
+        val renamed = core.whileSignedIn(provider, signOuts) { File(aside).renameTo(File(file)) }
+        if (renamed != true) File(aside).delete()
+    }
+
     private fun loading(provider: ProviderKind, load: suspend CoroutineScope.(signOuts: ULong) -> Unit) {
         val signOuts = core.session.signOuts(provider)
         val job = scope.launch(start = CoroutineStart.LAZY) { load(signOuts) }
@@ -276,7 +289,7 @@ class Library(private val core: Core, private val scope: CoroutineScope) {
                 recentFresh += provider
                 if (done && error == null) {
                     fresh.toList().let { all ->
-                        scope.launch(Dispatchers.IO) { core.whileSignedIn(provider, signOuts) { keepCollections(recentFile(provider), all) } }
+                        scope.launch(Dispatchers.IO) { keepWhileSignedIn(provider, signOuts, recentFile(provider)) { keepCollections(it, all) } }
                     }
                 }
                 // Failed with what was kept shown: that stays.
@@ -429,7 +442,7 @@ class Library(private val core: Core, private val scope: CoroutineScope) {
             }
             if (!stepwise) set { l -> l.copy(items = l.items.with(provider, fresh, of)).answered(provider) }
             loaded += file
-            withContext(Dispatchers.IO) { core.whileSignedIn(provider, signOuts) { keep(file, fresh) } }
+            withContext(Dispatchers.IO) { keepWhileSignedIn(provider, signOuts, file) { keep(it, fresh) } }
         }
     }
 

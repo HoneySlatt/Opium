@@ -187,6 +187,7 @@ class Core(context: Context) {
      */
     fun signOut(kind: ProviderKind) {
         session.signOut(kind)
+        if (kind == ProviderKind.APPLE_MUSIC) _appleProfile.value = null
         vault.delete(kind.vaultName)
         kept.listFiles { f -> f.name.endsWith("-${kind.name}.json") }?.forEach { it.delete() }
         signedOut(kind)
@@ -359,7 +360,9 @@ class Core(context: Context) {
         // Signed out of meanwhile: off, as the sign-out left it.
         state.value = if (session.signOuts(kind) != signOuts) Connection.Off else got
         if (kind == ProviderKind.APPLE_MUSIC) {
-            _appleProfile.value = if (state.value is Connection.Connected) runCatching { session.appleProfile() }.getOrNull() else null
+            val profile = if (state.value is Connection.Connected) runCatching { session.appleProfile() }.getOrNull() else null
+            // Asked before a sign-out, it is the account's that left: not shown.
+            if (session.signOuts(kind) == signOuts) _appleProfile.value = profile
         }
         return state.value
     }
