@@ -30,6 +30,22 @@ const LICENCE_PATH: &str = "/WebObjects/MZPlay.woa/wa/acquireWebPlaybackLicense"
 const KEY_SYSTEM: &str = "com.widevine.alpha";
 /// The least time between two licences asked of Apple, by any caller.
 pub(crate) const LICENCE_PACE: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// When Apple was last asked for a licence, shared by every caller of one
+/// `AppleMusic`: songs, live stations, downloads (ADR-0052).
+pub(crate) type LicenceTurns = std::sync::Arc<tokio::sync::Mutex<Option<tokio::time::Instant>>>;
+
+/// Wait until [`LICENCE_PACE`] has passed since the last licence counted in
+/// `turns`, in the order callers came, then count this one as asked. The
+/// lock is held through the wait; a caller called off meanwhile leaves the
+/// line.
+pub(crate) async fn wait_for_licence_turn(turns: &LicenceTurns) {
+    let mut last = turns.lock().await;
+    if let Some(at) = *last {
+        tokio::time::sleep_until(at + LICENCE_PACE).await;
+    }
+    *last = Some(tokio::time::Instant::now());
+}
 /// The enhanced HLS variant of Spatial Audio: the Dolby Atmos mix rendered
 /// binaurally, AAC-LC 256 kbps at 48 kHz.
 const BINAURAL: &str = "audio-stereo-256-binaural";
@@ -945,7 +961,7 @@ impl AppleMusic {
         is_library: bool,
         key_uri: &str,
     ) -> Result<Vec<u8>> {
-        self.wait_for_licence_turn().await;
+        wait_for_licence_turn(&self.last_licence).await;
         let body = serde_json::json!({
             "challenge": STANDARD.encode(challenge),
             "key-system": KEY_SYSTEM,
@@ -964,16 +980,6 @@ impl AppleMusic {
             )
             .await?;
         licence_in(&json_body(resp, "licence").await?)
-    }
-
-    /// Wait until [`LICENCE_PACE`] has passed since the last licence asked
-    /// of Apple, in the order callers came, then count this one as asked.
-    async fn wait_for_licence_turn(&self) {
-        let mut last = self.last_licence.lock().await;
-        if let Some(at) = *last {
-            tokio::time::sleep_until(at + LICENCE_PACE).await;
-        }
-        *last = Some(tokio::time::Instant::now());
     }
 
     /// Ask for the licence as [`ask_licence`](Self::ask_licence) does, and give it to
@@ -1837,7 +1843,7 @@ mod http_tests {
             fetching = Some(tokio::spawn(async move {
                 am.ask_licence(b"c", "1234", false, &key_uri()).await
             }));
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
         let last = fetching.unwrap().await.unwrap().unwrap();
         assert_eq!(last, b"made-up licence");

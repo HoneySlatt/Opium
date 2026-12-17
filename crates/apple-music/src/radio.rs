@@ -209,6 +209,8 @@ struct Licensing {
     developer_token: String,
     user_token: String,
     key_server: String,
+    /// The turns every licence of this account waits for (ADR-0052).
+    turns: crate::playback::LicenceTurns,
 }
 
 impl Licensing {
@@ -232,6 +234,7 @@ impl Licensing {
 
     /// The licence for `challenge`, the key server's answer to it.
     async fn request(&self, key_uri: &str, challenge: &[u8]) -> Result<Vec<u8>> {
+        crate::playback::wait_for_licence_turn(&self.turns).await;
         let body = serde_json::json!({
             "challenge": STANDARD.encode(challenge),
             "uri": key_uri,
@@ -561,6 +564,7 @@ impl AppleMusic {
             developer_token: self.developer_token(),
             user_token: self.user_token.clone(),
             key_server: key_server.to_owned(),
+            turns: self.last_licence.clone(),
         }
         .request(key_uri, challenge)
         .await
@@ -586,6 +590,7 @@ impl AppleMusic {
             developer_token: self.developer_token(),
             user_token: self.user_token.clone(),
             key_server: key_server.to_owned(),
+            turns: self.last_licence.clone(),
         });
         let segments = match playlist.map.as_deref() {
             Some(map) => {

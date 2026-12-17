@@ -278,7 +278,9 @@ pub struct AppleMusic {
     /// ([ADR-0052](../../../docs/adr/0052-apples-licences-paced-in-one-place.md)). Its
     /// lock is held through the wait, so that callers go one at a time, in
     /// the order they came; one called off meanwhile leaves the line.
-    last_licence: tokio::sync::Mutex<Option<tokio::time::Instant>>,
+    /// Shared with the live stations' licensing, which asks for licences
+    /// of its own.
+    last_licence: playback::LicenceTurns,
 }
 
 /// How long a developer token read again is trusted before it may be read
@@ -361,7 +363,7 @@ impl AppleMusic {
             storefront: String::new(),
             seen: std::sync::Mutex::new(None),
             current: Default::default(),
-            last_licence: tokio::sync::Mutex::new(None),
+            last_licence: playback::LicenceTurns::default(),
         };
         let storefronts: types::Response<types::Resource<serde::de::IgnoredAny>> =
             am.get("/v1/me/storefront").await?;
