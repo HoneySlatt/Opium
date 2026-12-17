@@ -10,7 +10,7 @@
 //! never happens. Both apps share this one count: the desktop's backend and
 //! the phone's `opium-ffi`.
 
-use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use opium_core::model::ProviderKind;
@@ -18,12 +18,34 @@ use opium_core::model::ProviderKind;
 /// Each service's sign-outs so far, in memory: a restart ends every earlier
 /// task, so nothing needs counting across one. Clones share the count.
 #[derive(Clone, Default)]
-pub struct SignOuts(Arc<Mutex<HashMap<ProviderKind, u64>>>);
+pub struct SignOuts(Arc<Counts>);
+
+#[derive(Default)]
+struct Counts {
+    /// Held by a sign-out and by every effect a fence lets through.
+    lock: Mutex<()>,
+    /// Each service's count, by [`slot`]: raised under `lock`, read without
+    /// it, so that noting a count never waits on a write under way.
+    by_service: [AtomicU64; 5],
+}
+
+/// Where `provider`'s count is kept.
+fn slot(provider: ProviderKind) -> usize {
+    match provider {
+        ProviderKind::AppleMusic => 0,
+        ProviderKind::SoundCloud => 1,
+        ProviderKind::Navidrome => 2,
+        ProviderKind::Local => 3,
+        ProviderKind::Opium => 4,
+    }
+}
 
 impl SignOuts {
-    /// How many times `provider` was signed out of so far.
+    /// How many times `provider` was signed out of so far. Never waits: a
+    /// sign-out under way may not be counted yet, which a fence's check,
+    /// made under the lock, sees.
     pub fn count(&self, provider: ProviderKind) -> u64 {
-        self.counts().get(&provider).copied().unwrap_or(0)
+        self.0.by_service[slot(provider)].load(Ordering::SeqCst)
     }
 
     /// One more sign-out of `provider`: to call before its sign-in is
@@ -38,22 +60,17 @@ impl SignOuts {
     /// no work sees it still there once counted, nor counted before it goes.
     /// `then` must not take a fence: it would wait on itself.
     pub fn sign_out_and(&self, provider: ProviderKind, then: impl FnOnce()) {
-        let mut counts = self.counts();
-        *counts.entry(provider).or_default() += 1;
+        let _held = self.lock();
+        self.0.by_service[slot(provider)].fetch_add(1, Ordering::SeqCst);
         then();
     }
 
     /// The sign-ins of `providers` as they stand now, for work that starts
     /// now under them. None given: a fence that always holds.
     pub fn fence(&self, providers: &[ProviderKind]) -> Fence {
-        let counts = self.counts();
-        let since = providers
-            .iter()
-            .map(|&p| (p, counts.get(&p).copied().unwrap_or(0)))
-            .collect();
         Fence {
             sign_outs: self.clone(),
-            since,
+            since: providers.iter().map(|&p| (p, self.count(p))).collect(),
         }
     }
 
@@ -67,10 +84,10 @@ impl SignOuts {
         }
     }
 
-    /// The counts, even after a panic under the lock: a count is a plain
-    /// number, never left half changed.
-    fn counts(&self) -> MutexGuard<'_, HashMap<ProviderKind, u64>> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    /// The lock, even after a panic under it: it guards no data, only the
+    /// order of sign-outs and effects.
+    fn lock(&self) -> MutexGuard<'_, ()> {
+        self.0.lock.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -87,23 +104,16 @@ impl Fence {
     /// `effect` run, under the lock that sign-outs take, unless one of the
     /// sign-ins was signed out of since: what it returned, or none.
     ///
-    /// `effect` must be short (a file written, a message sent) and must not
-    /// sign out, nor take this fence again: the lock is not reentrant, so
-    /// either would deadlock.
+    /// `effect` must be short (a file renamed, a message sent): a sign-out,
+    /// and every other effect, waits for it. It must not sign out, nor take
+    /// a fence again: the lock is not reentrant, so either would deadlock.
     pub fn unless_signed_out<T>(&self, effect: impl FnOnce() -> T) -> Option<T> {
-        let counts = self.sign_outs.counts();
+        let _held = self.sign_outs.lock();
         let holds = self
             .since
             .iter()
-            .all(|(p, since)| counts.get(p).copied().unwrap_or(0) == *since);
+            .all(|&(p, since)| self.sign_outs.count(p) == since);
         holds.then(effect)
-    }
-
-    /// Whether none of its sign-ins has been signed out of yet. It may
-    /// change as soon as it is read: an effect goes through
-    /// [`Fence::unless_signed_out`].
-    pub fn holds(&self) -> bool {
-        self.unless_signed_out(|| ()).is_some()
     }
 }
 
@@ -114,6 +124,10 @@ mod tests {
     const APPLE: ProviderKind = ProviderKind::AppleMusic;
     const SOUNDCLOUD: ProviderKind = ProviderKind::SoundCloud;
 
+    fn holds(fence: &Fence) -> bool {
+        fence.unless_signed_out(|| ()).is_some()
+    }
+
     #[test]
     fn an_effect_takes_place_until_a_sign_out_and_never_after() {
         let sign_outs = SignOuts::default();
@@ -121,9 +135,9 @@ mod tests {
         assert_eq!(fence.unless_signed_out(|| 1), Some(1));
         sign_outs.sign_out(APPLE);
         assert_eq!(fence.unless_signed_out(|| 2), None);
-        assert!(!fence.holds());
+        assert!(!holds(&fence));
         // Work started after the sign-out, under the sign-in made since.
-        assert!(sign_outs.fence(&[APPLE]).holds());
+        assert!(holds(&sign_outs.fence(&[APPLE])));
     }
 
     #[test]
@@ -131,8 +145,8 @@ mod tests {
         let sign_outs = SignOuts::default();
         let noted = sign_outs.count(APPLE);
         sign_outs.sign_out(APPLE);
-        assert!(!sign_outs.fence_since(APPLE, noted).holds());
-        assert!(sign_outs.fence_since(APPLE, sign_outs.count(APPLE)).holds());
+        assert!(!holds(&sign_outs.fence_since(APPLE, noted)));
+        assert!(holds(&sign_outs.fence_since(APPLE, sign_outs.count(APPLE))));
     }
 
     #[test]
@@ -140,7 +154,7 @@ mod tests {
         let sign_outs = SignOuts::default();
         let fence = sign_outs.fence(&[APPLE]);
         sign_outs.sign_out(SOUNDCLOUD);
-        assert!(fence.holds());
+        assert!(holds(&fence));
     }
 
     #[test]
@@ -148,43 +162,41 @@ mod tests {
         let sign_outs = SignOuts::default();
         let fence = sign_outs.fence(&[APPLE, SOUNDCLOUD]);
         sign_outs.sign_out(SOUNDCLOUD);
-        assert!(!fence.holds());
-        assert!(sign_outs.fence(&[]).holds(), "a fence on none always holds");
+        assert!(!holds(&fence));
+        assert!(holds(&sign_outs.fence(&[])), "a fence on none always holds");
     }
 
+    /// A sign-out that comes while an effect runs waits for it: counted
+    /// only once the effect has ended, and never before, which a count read
+    /// meanwhile (without the lock) shows.
     #[test]
     fn a_sign_out_waits_for_an_effect_under_way_to_end() {
         let sign_outs = SignOuts::default();
         let fence = sign_outs.fence(&[APPLE]);
-        let (started, start) = std::sync::mpsc::channel();
-        let (ended, end) = std::sync::mpsc::channel();
-        let written = Arc::new(Mutex::new(false));
-        let effect = {
-            let written = written.clone();
-            std::thread::spawn(move || {
-                fence.unless_signed_out(|| {
-                    started.send(()).unwrap();
-                    end.recv().unwrap();
-                    *written.lock().unwrap() = true;
-                })
-            })
-        };
-        start.recv().unwrap();
-        let signing_out = {
-            let sign_outs = sign_outs.clone();
-            let written = written.clone();
-            std::thread::spawn(move || {
-                sign_outs.sign_out(APPLE);
-                // What the sign-out deletes next is already written whole.
-                *written.lock().unwrap()
-            })
-        };
-        ended.send(()).unwrap();
-        assert_eq!(effect.join().unwrap(), Some(()));
-        assert!(
-            signing_out.join().unwrap(),
-            "the sign-out came after the write"
-        );
+        let mut signing_out = None;
+        let counted_meanwhile = fence.unless_signed_out(|| {
+            let other = sign_outs.clone();
+            signing_out = Some(std::thread::spawn(move || other.sign_out(APPLE)));
+            // Time for a sign-out that skipped the lock to have counted.
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            sign_outs.count(APPLE)
+        });
+        signing_out.unwrap().join().unwrap();
+        assert_eq!(counted_meanwhile, Some(0), "counted while the effect ran");
         assert_eq!(sign_outs.count(APPLE), 1);
+        assert!(!holds(&fence));
+    }
+
+    #[test]
+    fn noting_a_count_never_waits_on_an_effect() {
+        let sign_outs = SignOuts::default();
+        let fence = sign_outs.fence(&[APPLE]);
+        let noted = fence.unless_signed_out(|| {
+            let other = sign_outs.clone();
+            std::thread::spawn(move || other.count(APPLE))
+                .join()
+                .unwrap()
+        });
+        assert_eq!(noted, Some(0));
     }
 }

@@ -1033,9 +1033,9 @@ async fn sign_in_soundcloud(fence: Fence) -> Result<(), String> {
         .ok_or_else(|| SIGNED_OUT_MEANWHILE.to_owned())
 }
 
-/// What a sign-in says when a sign-out of its service came while it ran:
-/// what it got is not kept.
-const SIGNED_OUT_MEANWHILE: &str = "signed out of the service while signing in";
+/// What a sign-in or a fetch says when a sign-out of its service came while
+/// it ran: what it got is not kept nor played.
+const SIGNED_OUT_MEANWHILE: &str = "signed out of the service meanwhile";
 
 /// Where the backend's replies go, and, for work done under some services'
 /// sign-ins, the fence that drops its replies and cache writes once one of
@@ -1056,18 +1056,27 @@ impl Replies {
         }
     }
 
-    /// `reply` sent to the window, unless the work's sign-in is gone.
+    /// `reply` sent to the window, unless the work's sign-in is gone. A fetch
+    /// the window waits on is then answered all the same, as failed, with
+    /// nothing of the account, so that the song doesn't wait for ever.
     fn send(&self, reply: Reply) {
-        let send = || {
-            let _ = self.tx.send(reply);
-            (self.wake)();
+        let Some(fence) = &self.fence else {
+            return self.deliver(reply);
         };
-        match &self.fence {
-            Some(fence) => {
-                fence.unless_signed_out(send);
-            }
-            None => send(),
+        let fetched = match &reply {
+            Reply::Fetched { token, .. } => Some(*token),
+            _ => None,
+        };
+        if fence.unless_signed_out(|| self.deliver(reply)).is_none()
+            && let Some(token) = fetched
+        {
+            self.deliver(signed_out_meanwhile(token));
         }
+    }
+
+    fn deliver(&self, reply: Reply) {
+        let _ = self.tx.send(reply);
+        (self.wake)();
     }
 
     /// These replies, for work that starts now under the sign-ins of
@@ -1081,13 +1090,16 @@ impl Replies {
     }
 
     /// Keep `value` in the cache under `name`, off the loop, unless the
-    /// work's sign-in is gone: under the fence's lock, so that a sign-out's
-    /// clearing of the cache comes after it, never before.
+    /// work's sign-in is gone. Written aside first; only its rename into
+    /// place runs under the fence's lock, so that a sign-out's clearing of
+    /// the cache comes after it, never before, and waits on no big write.
     fn keep<T: Serialize + Send + 'static>(&self, name: String, value: T) {
         let fence = self.fence.clone();
         tokio::task::spawn_blocking(move || match fence {
             Some(fence) => {
-                fence.unless_signed_out(|| cache::write(&name, &value));
+                if let Some(aside) = cache::write_aside(&name, &value) {
+                    fence.unless_signed_out(|| aside.put_in_place());
+                }
             }
             None => cache::write(&name, &value),
         });
@@ -1237,6 +1249,54 @@ async fn connect(seen: Arc<dyn apple_music::SeenElsewhere>) -> Ended {
         connection: Connection::Apple(am),
         told: Some(told),
     }
+}
+
+/// The fetch of `token` answered as failed: its service was signed out of
+/// while it ran.
+fn signed_out_meanwhile(token: player::Token) -> Reply {
+    Reply::Fetched {
+        token,
+        result: Err(SIGNED_OUT_MEANWHILE.to_owned()),
+    }
+}
+
+/// `provider`'s lists, whole and empty: sent once it is signed out of, after
+/// any reply of its sent before the sign-out was taken, which the window
+/// would otherwise apply.
+fn emptied_lists(provider: ProviderKind) -> [Reply; 6] {
+    [
+        Reply::Songs {
+            provider,
+            tracks: Vec::new(),
+            done: true,
+            whole: true,
+        },
+        Reply::NewestSongs {
+            provider,
+            ids: Vec::new(),
+        },
+        Reply::Playlists {
+            provider,
+            playlists: Vec::new(),
+        },
+        Reply::LibraryAlbums {
+            provider,
+            albums: Vec::new(),
+            done: true,
+            whole: true,
+        },
+        Reply::LibraryArtists {
+            provider,
+            artists: Vec::new(),
+            done: true,
+            whole: true,
+        },
+        Reply::RecentlyAdded {
+            provider,
+            items: Vec::new(),
+            done: true,
+        },
+    ]
 }
 
 /// The account's picture, once Apple says it.
@@ -1644,6 +1704,11 @@ async fn run(
             },
         };
         let replies = replies.clone();
+        // A newer warm, of any service, takes the place of an Apple one
+        // waiting to be played.
+        if matches!(request, Request::Warm { .. }) {
+            warm_waiting = None;
+        }
         // A song downloaded plays from the disk, whatever is connected.
         if let Request::Fetch {
             token,
@@ -1919,6 +1984,31 @@ async fn run(
                         sign_covers_with(&nd);
                     }
                     ProviderKind::Local | ProviderKind::Opium => {}
+                }
+                // The phone's borrowing no longer finds it either.
+                downloads.services(downloading::Services {
+                    apple: apple.clone(),
+                    soundcloud: sc.clone(),
+                    navidrome: nd.clone(),
+                    cdm: cdm.clone().ok(),
+                });
+                // Apple's warm and fetches under way are called off, so that
+                // none asks for a licence as the account left, and answered,
+                // so that the window waits on none of them.
+                if provider == ProviderKind::AppleMusic {
+                    let mut called_off = apple_fetches.call_off_all();
+                    if let Some((token, _)) = warm_waiting.take() {
+                        if let Some(warm) = warming.take() {
+                            warm.abort();
+                        }
+                        called_off.push(token);
+                    }
+                    for token in called_off {
+                        replies.send(signed_out_meanwhile(token));
+                    }
+                }
+                for emptied in emptied_lists(provider) {
+                    replies.send(emptied);
                 }
                 // Deleted before the next request is taken, so that no connect
                 // asked after the sign-out reads the sign-in it deletes.
@@ -2575,6 +2665,11 @@ async fn run(
                 warm_waiting = Some((token, played));
                 let cdm = cdm.clone();
                 warming = Some(tokio::spawn(async move {
+                    // Without a CDM nothing is read: said at once, as before.
+                    if let Err(e) = &cdm {
+                        let result = Err(e.clone());
+                        return replies.send(Reply::Fetched { token, result });
+                    }
                     let result = warm_until_played(
                         read_playable(&am, &track, fallback.as_ref(), spatial),
                         play,
@@ -2616,6 +2711,20 @@ impl AppleFetches {
             *kind != next && !earlier.is_finished()
         });
         self.under_way.push((token, next, fetch));
+    }
+
+    /// Every fetch under way called off, at a sign-out: their tokens, to be
+    /// answered.
+    fn call_off_all(&mut self) -> Vec<player::Token> {
+        self.to_play = None;
+        self.under_way
+            .drain(..)
+            .filter(|(_, _, fetch)| !fetch.is_finished())
+            .map(|(token, _, fetch)| {
+                fetch.abort();
+                token
+            })
+            .collect()
     }
 
     /// The fetch of `token` is now the song to play: the fetches to play
@@ -2788,18 +2897,36 @@ async fn read_playable(
     if track.id.starts_with("ra.") {
         return Ok(ReadPlayable::Live(track.clone()));
     }
-    let first = am.read_track(track, spatial).await;
-    let read = match (first, fallback) {
-        (Err(_), Some(copy)) if copy != track => am.read_track(copy, spatial).await,
-        (result, _) => result,
-    };
-    read.map(ReadPlayable::Song).map_err(|e| e.to_string())
+    let copy = fallback.filter(|copy| *copy != track);
+    match (am.read_track(track, spatial).await, copy) {
+        (Ok(read), copy) => Ok(ReadPlayable::Song {
+            read,
+            fallback: copy.cloned(),
+            spatial,
+        }),
+        (Err(_), Some(copy)) => am
+            .read_track(copy, spatial)
+            .await
+            .map(|read| ReadPlayable::Song {
+                read,
+                fallback: None,
+                spatial,
+            })
+            .map_err(|e| e.to_string()),
+        (Err(e), None) => Err(e.to_string()),
+    }
 }
 
 /// A track read up to its licence, by [`read_playable`].
 enum ReadPlayable {
     Live(ItemId),
-    Song(apple_music::ReadTrack),
+    Song {
+        read: apple_music::ReadTrack,
+        /// The library's copy, played if this one can't be licensed, as
+        /// [`playable`] does.
+        fallback: Option<ItemId>,
+        spatial: bool,
+    },
 }
 
 /// The track `read`, licensed and ready to play.
@@ -2815,15 +2942,20 @@ async fn license_playable(
             .await
             .map(Playable::Live)
             .map_err(|e| e.to_string()),
-        ReadPlayable::Song(song) => am
-            .license_track(&cdm, song)
-            .await
-            .map(|(stream, kbps, spatial)| Playable::Track {
-                stream,
-                kbps,
-                spatial,
-            })
-            .map_err(|e| e.to_string()),
+        ReadPlayable::Song {
+            read,
+            fallback,
+            spatial,
+        } => match (am.license_track(&cdm, read).await, fallback) {
+            (Err(_), Some(copy)) => am.fetch_track(&cdm, &copy, spatial).await,
+            (result, _) => result,
+        }
+        .map(|(stream, kbps, spatial)| Playable::Track {
+            stream,
+            kbps,
+            spatial,
+        })
+        .map_err(|e| e.to_string()),
     }
 }
 

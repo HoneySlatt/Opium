@@ -47,6 +47,47 @@ pub fn write<T: Serialize>(name: &str, value: &T) {
     let _ = std::fs::create_dir_all(&dir).and_then(|()| write_whole(&path, &bytes, Mode::Cache));
 }
 
+/// [`write()`] in two steps, for a write that must not happen once a sign-out
+/// has come: `value` written whole beside its file now, then put in place
+/// by the returned [`Aside::put_in_place`], quick enough to run under the
+/// sign-outs' lock. `None` when there is nowhere to write, or it failed.
+pub fn write_aside<T: Serialize>(name: &str, value: &T) -> Option<Aside> {
+    let (dir, path) = (dir()?, file(name)?);
+    let bytes = serde_json::to_vec(value).ok()?;
+    // A name of its own, so that two writers of one entry never meet;
+    // numbers after `.part`, which the sweep at start still takes.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut aside = path.clone().into_os_string();
+    aside.push(format!(".part.{}.{n}", std::process::id()));
+    let aside = PathBuf::from(aside);
+    std::fs::create_dir_all(&dir).ok()?;
+    write_whole(&aside, &bytes, Mode::Cache).ok()?;
+    Some(Aside { aside, path })
+}
+
+/// A cache entry written beside its file, by [`write_aside`]. Dropped
+/// unplaced, it goes; one a crash left is swept at the next start, its name
+/// ending in `.part`.
+pub struct Aside {
+    aside: PathBuf,
+    path: PathBuf,
+}
+
+impl Aside {
+    /// Put in place of the entry, whole; a rename that fails keeps nothing.
+    pub fn put_in_place(self) {
+        let _ = std::fs::rename(&self.aside, &self.path);
+    }
+}
+
+impl Drop for Aside {
+    fn drop(&mut self) {
+        // Gone already once put in place.
+        let _ = std::fs::remove_file(&self.aside);
+    }
+}
+
 /// Forget everything kept: another account may sign in.
 pub fn clear() {
     if let Some(dir) = dir() {

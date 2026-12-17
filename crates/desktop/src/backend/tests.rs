@@ -504,6 +504,7 @@ fn sign_out_child() {
     let_go(&[("ping", 1)]);
     let after = all_so_far();
     assert!(!navidrome_file().exists(), "the sign-in was kept");
+    let mut told = false;
     for reply in &after {
         match reply {
             Reply::Navidrome(Ok(Some(_))) => panic!("shown connected after the sign-out"),
@@ -512,10 +513,12 @@ fn sign_out_child() {
                     result.as_ref().map_err(String::as_str),
                     Err(SIGNED_OUT_MEANWHILE)
                 );
+                told = true;
             }
             _ => {}
         }
     }
+    assert!(told, "the sign-in never said how it ended");
 
     // Signed in again: its playlists come, as they would without a sign-out.
     send(sign_in());
@@ -543,25 +546,48 @@ fn sign_out_child() {
     }
 
     // Work no one tracks, under way as the user signs out: its replies and
-    // what it would keep in the cache never come.
+    // what it would keep in the cache never come; a song it was fetching is
+    // answered as failed, so that the window doesn't wait on it for ever.
     server.hold("getPlaylists");
     server.hold("search3");
+    server.hold("stream");
     send(Request::Playlists);
     send(Request::NewestSongs);
+    send(Request::Fetch {
+        token: 7,
+        track: ItemId::new(NAVIDROME, "song-1"),
+        fallback: None,
+        original: false,
+        spatial: false,
+        next: false,
+    });
     server.wait_for("getPlaylists", 2);
     server.wait_for("search3", 1);
+    server.wait_for("stream", 1);
     send(Request::SignOut(NAVIDROME));
-    all_so_far();
-    let_go(&[("getPlaylists", 2), ("search3", 1)]);
+    // Its lists, emptied, after anything it sent before the sign-out.
+    let emptied = all_so_far().iter().any(|reply| {
+        matches!(reply, Reply::Playlists { provider, playlists }
+            if *provider == NAVIDROME && playlists.is_empty())
+    });
+    assert!(emptied, "the lists weren't emptied at the sign-out");
+    let_go(&[("getPlaylists", 2), ("search3", 1), ("stream", 1)]);
+    let mut fetch_answered = false;
     for reply in all_so_far() {
         match reply {
             Reply::Playlists { provider, .. } | Reply::NewestSongs { provider, .. } => {
                 assert_ne!(provider, NAVIDROME, "a reply came after the sign-out")
             }
             Reply::Navidrome(Ok(Some(_))) => panic!("shown connected after the sign-out"),
+            Reply::Fetched { token, result } => {
+                assert_eq!(token, 7);
+                assert_eq!(result.err().as_deref(), Some(SIGNED_OUT_MEANWHILE));
+                fetch_answered = true;
+            }
             _ => {}
         }
     }
+    assert!(fetch_answered, "the song under way was never answered");
     let kept: Vec<_> = std::fs::read_dir(&cache)
         .map(|files| files.flatten().map(|f| f.file_name()).collect())
         .unwrap_or_default();
