@@ -40,7 +40,7 @@ app in Kotlin with Jetpack Compose, which calls the core through UniFFI
 - **`crates/lyrics`**: LRCLIB, NetEase Cloud Music and KuGou, and the LRC format
   ([ADR-0008](adr/0008-the-lyrics-sources.md)).
 - **`crates/services`**: the services and files as one: an item goes to its own service, a search
-  to all, and what several have shows once.
+  to all, and what several have shows once; and each service's count of sign-outs (`SignOuts`).
 - **`crates/cenc`**: encrypted fragmented MP4 (ISO BMFF and CENC), written from
   [its specification](specs/fmp4-cenc.md): the movie box (`Movie`), every sample's place and
   decryption inputs in a compact table (`Indexer`, `SampleTable`), the file made to read as a plain
@@ -168,9 +168,10 @@ Rules that keep it so:
 6. The next song is fetched ahead (`Request::Fetch` with `next`) and handed over with
    `Player::set_next`, which follows without a gap when the rate and channels match.
 7. A song the pointer rests on is warmed (`Request::Warm`). An Apple Music song is read up to its
-   licence, which it asks for only once `Request::Play` says it is played. A newer fetch to play
-   calls off Apple's fetches to play before it, a newer next one the next ones; every licence of
-   both apps waits its turn in `AppleMusic`, one a second
+   licence, which it asks for only once `Request::Play` says it is played. A newer Apple Music
+   fetch to play calls off the Apple fetches to play before it, a newer next one the next ones;
+   other services' fetches and downloaded songs call off none. Every licence of both apps, live
+   stations' included, waits its turn in `AppleMusic`, one a second
    ([ADR-0052](adr/0052-apples-licences-paced-in-one-place.md),
    [ADR-0060](adr/0060-what-a-fetch-is-for-said-by-the-frozen-window.md)).
 
@@ -229,7 +230,10 @@ where the code falls short of them is in the [known debt](debt.md).
   desktop's backend and `opium-ffi`. Work notes the count as it starts (a `Fence`) and checks it,
   under the count's lock, before installing a service, writing a token, credentials or a cache,
   sending a reply or confirming a subscription; on the phone, Kotlin's vault, library lists and
-  downloads' confirmations go through `Session::while_signed_in`. Turning a service off counts
+  downloads' confirmations go through `Session::while_signed_in`; a big write is made aside and
+  only renamed under the lock, and the count is read without it. At a desktop sign-out, Apple's
+  warm and fetches are called off, every fetch of the service under way is answered as failed,
+  and its lists are sent empty, after anything it sent before. Turning a service off counts
   nothing ([ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md)).
 - **The CDM** belongs to its one thread, `cdm`; everything else sends it requests.
 - **The shared state** belongs to `synced::Kept`, behind its lock; its merge ignores order and

@@ -13,6 +13,18 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   `startup.py` and `memwatch.py` record no load from other programs, which a timed measure must.
   Taken up by the PLAN's [documentation milestone](PLAN.md#documentation-under-the-methods-new-rules).
 
+- **Left by *Final sign-outs*** ([its review](PLAN.md#final-sign-outs)):
+  - a lend to the phone under way at a desktop sign-out streams the song to its end;
+  - a click's Apple licence waits its turn behind the downloads' and the phone's borrowing, a
+    second for each ahead of it (ADR-0052 promised a second at most); not measured;
+  - the phone's browser sign-ins note the count of sign-outs as the token arrives, not as the page
+    opens, which only the frozen `ui/` could say;
+  - a device forgotten before this milestone keeps the devices it introduced;
+  - the phone's log of the devices forgotten with one goes nowhere: the phone has no log yet (the
+    PLAN's *Errors and the log*);
+  - not checked: a sign-out while the desktop's browser sign-in is still open, whose browser may
+    write its profile back after the deletion.
+
 ## Waiting for Stage 5, the move to uwui
 
 - **Opium wakes at rest**: 7.4 times a second online, 27 to 33 offline, its window's threads aside.

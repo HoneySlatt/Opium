@@ -38,9 +38,13 @@ owner at its start, then written in an ADR.
 Started 2026-12-13: its conventions decided
 ([ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md),
 [ADR-0059](adr/0059-the-devices-a-forgotten-device-introduced-forgotten-with-it.md),
-[ADR-0060](adr/0060-what-a-fetch-is-for-said-by-the-frozen-window.md)); the code of every item
-below written and tested in Rust; the Android checks, the run on a throwaway profile, the closing
-review and the owner's checks by hand still to come. Audit SEC-1 to SEC-5.
+[ADR-0060](adr/0060-what-a-fetch-is-for-said-by-the-frozen-window.md)); every item below built,
+`scripts/check.sh` and `scripts/check.sh android` green, the desktop run on a throwaway profile,
+the closing review's findings fixed or left as [debt](debt.md#not-waiting-for-a-stage). Still to
+come: the owner's checks by hand, and the owner's word on the tests not written: Kotlin's `Core`
+on the JVM (it needs Android's classes and the core's native library), and on the desktop the
+subscription's answer and the browser sign-ins under a sign-out (no fake Apple or browser in the
+backend's test). Audit SEC-1 to SEC-5.
 
 - **Goal.** Nothing started before a sign-out takes effect after it, on both apps: a connect, a
   sign-in, a token, credential or cache write, a reply, a subscription confirmation.
