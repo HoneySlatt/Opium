@@ -129,7 +129,7 @@ when it exceeds its budget by more than its noise.
 | Images | Decoded off the window's thread, in a cache bounded in memory that frees the GPU's. Today: one thread per cover file, unbounded ([known debt](debt.md)) | Reading the code; memory under load | With uwui |
 | Rendering | Gradients dithered, colours blended correctly, text crisp and pixel-aligned at scales 1, 1.5 and 2, in each theme | Reference images through the screenshot mode | With uwui; in CI once the window renders without a display |
 | The look in one place | Each theme's colours, durations, springs, radii and blur in one place, shown by a gallery of every component; the owner approves the look from captures made off screen. Today: colours and component variants in the theme files both apps read ([ADR-0071](adr/0071-themes-and-the-interface.md)); motion and radii in each app's code; no gallery; the screenshot mode captures a window on screen | Captures of the gallery, or the screenshot mode until then | By the owner, with uwui |
-| Judged by people | Blind tests: people compare captures of Opium's screens and of its rivals' without knowing which is which, and listen to its transitions against Apple's AutoMix on the same songs, live, never recorded ([ADR-0067](adr/0067-the-quality-bar.md)); the test of signature: Opium's themes not recognised as uwui's look more often than chance. Their figures set at Stage 5 ([ADR-0067](adr/0067-the-quality-bar.md)). Today: never run | Captures shown blind, as SlimeEngine's ADR-0215 sets: the owner and relatives first | With uwui, by people |
+| Judged by people | Blind tests: people compare captures of Opium's screens and of its rivals' without knowing which is which, and listen to its transitions against Apple's AutoMix on the same songs, live, never recorded ([ADR-0070](adr/0070-the-sound-unchanged-by-default.md)); the test of signature: Opium's themes not recognised as uwui's look more often than chance. Their figures set at Stage 5 ([ADR-0067](adr/0067-the-quality-bar.md)). Today: never run | Captures shown blind, as SlimeEngine's ADR-0215 sets: the owner and relatives first | With uwui, by people |
 | Accessibility | WCAG 2.2 at level AA, checked: screen readers name every control; the whole app by keyboard, every shortcut remappable; reduced motion and transparency honoured; contrast checked in each theme; uwui's high-contrast theme when the system asks. Today: no control named, no text reaching a screen reader, no focus ring nor Tab order, 50 pairs of colours under AA across the themes, no reduced motion read ([stage 1 audit](audits/2026-11-10-stage-1.md#missed-budgets); [known debt](debt.md)) | Orca; keyboard only; contrast ratios | With uwui |
 | Text ready for translation | Strings in one place per app, no sentence built from pieces, plurals by rule, layouts that hold longer text and right-to-left writing. Today: English only, the strings written in the code of both apps | A pseudo-locale with longer and right-to-left text | From Stage 5, English and French on the desktop at 0.1.0, on the phone at Stage 3 ([ADR-0068](adr/0068-what-opium-is-to-become.md)); right-to-left once such a language is planned |
 | A library of 100,000 songs, 500,000 on the high tier | Every budget above holds with 100,000 songs on every tier, and with 500,000 on the high tier, from files and Navidrome: start-up, memory, scrolling, search, sorting and filtering; the first scan has a budget of its own, apart from the start ([ADR-0067](adr/0067-the-quality-bar.md)). Today: measured on the owner's library, about 8,500 songs ([baseline](measurements.md#baseline-of-the-desktop-app-before-any-budget-2026-11-05)) | A library generated for it: files and a fake server | With uwui; again at Stage 7 |
@@ -433,7 +433,7 @@ on Windows.
 ### Stage 7 — The library → 0.5
 
 **Goal.** A library of 100,000 songs kept well, and the user's data theirs
-([ADR-0068](adr/0068-what-opium-is-to-become.md)).
+([ADR-0069](adr/0069-discovery-the-library-and-notes.md)).
 
 - Smart playlists by rules, with a visual editor; statistics and a year in review, computed on the
   device; favourites of Opium's own, shared between devices
@@ -476,7 +476,7 @@ passing; the Pi's budgets measured.
 ### Stage 9 — More services → 0.7
 
 **Goal.** Jellyfin and Plex in the same library, at their best copy
-([ADR-0068](adr/0068-what-opium-is-to-become.md)).
+([ADR-0073](adr/0073-the-services-and-their-sources.md)).
 
 - Each a crate implementing `opium_core::Provider`, an optional piece, verified against the real
   server with the owner

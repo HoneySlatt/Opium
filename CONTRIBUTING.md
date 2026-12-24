@@ -1,13 +1,16 @@
 # Contributing
 
 How to set up the environment, the commands in detail, and how a change is made and checked. The
-rules for agents are in [`AGENTS.md`](AGENTS.md).
+rules for agents are in [`AGENTS.md`](AGENTS.md); the words the project gives a meaning of its own,
+in the [glossary](docs/glossary.md).
 
 ## From outside the project
 
-You need Linux and [Nix](https://nixos.org/download) with flakes; no account at any service, and
-nothing of the owner's machine that the rest of this file names (`agent-headless`, `owner-desktop`,
-its displays, its phone).
+You need Linux and [Nix](https://nixos.org/download) with [flakes turned
+on](https://wiki.nixos.org/wiki/Flakes); no account at any service, and nothing of the owner's
+machine that the rest of this file names (`agent-headless`, `owner-desktop`, its displays, its
+phone). The window has only been run on NixOS: on another distribution the shell builds and tests,
+but the app may find no graphics driver and stop with `FailedToCreateSurfaceForAnyBackend`.
 
 1. **Start from an issue** when the change touches a decision ([`docs/adr/`](docs/adr/README.md)), a
    dependency, a service or a file's format: the owner decides those first. A fix can come straight
@@ -15,18 +18,19 @@ its displays, its phone).
    take only fixes for a loss of data, a crash or a security flaw
    ([ADR-0065](docs/adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)). A security flaw is
    reported in private, never in an issue ([`SECURITY.md`](SECURITY.md)).
-2. **Clone, then enter the shell** that holds every tool:
+2. **Fork the repository on GitHub, clone your fork, then enter the shell** that holds every tool:
 
    ```sh
-   git clone https://github.com/HoneySlatt/Opium.git && cd Opium
+   git clone https://github.com/<you>/Opium.git && cd Opium
    nix develop
    ```
 
-3. **Check**: `scripts/check.sh` runs all that CI runs for the desktop; its first run is slow
-   ([the commands](#commands)). The phone's is [apart](#the-phones-build).
+3. **Check**: `scripts/check.sh` runs all that CI runs for the desktop; its first run builds
+   everything, which takes GitHub's machines about 25 minutes and up to 16 GB of disk ([the
+   commands](#commands)). The phone's is [apart](#the-phones-build).
 4. **Run it on a [throwaway profile](#a-throwaway-profile)**, never on your own: no sign-in, no
-   network, nothing of yours read or written. A few music files copied into a folder, chosen in Settings,
-   are enough to try most of it.
+   network, nothing of yours read or written. A few music files copied into a folder, named as
+   that recipe says, are enough to try most of it.
 5. **Open the pull request.** It proves what can be proved without an account: the checks pass, a
    bug's fix comes with the test that failed before it, new behaviour is tested, and you say how
    you ran it and what you could not check. A change that users see adds
@@ -296,11 +300,12 @@ headless scripts/measure/power-compare.sh <profile> <out>     # GPU power, close
   stage 1 audit were taken online; offline Opium wakes more
   ([measurements](docs/measurements.md#1-at-rest-cpu-time-and-wake-ups)): compare like with like.
 - **Every figure says which machine took it, and what else ran.** The scripts record the machine and
-  the load other programs put on it, before and during a run (`scripts/measure/load.py`), and say
-  `DISTURBED` on standard error when a build, a game or another session weighed on it: take that
-  figure again once the machine is quiet, or say so beside it. Figures of two machines are never a
-  before and an after: those recorded before 2026-12-18 come from the owner's former computer
-  (Ryzen 7 5800X, RX 6900 XT), the later ones from a Ryzen 7 7800X3D and an RX 9070 XT.
+  the load other programs put on it, before a run and during it where it lasts long enough
+  (`scripts/measure/load.py`), and say `DISTURBED` on standard error when a build, a game or another
+  session weighed on it: take that figure again once the machine is quiet, or say so beside it.
+  Figures of two machines are never a before and an after: those recorded before 2026-12-18 come
+  from the owner's former computer (Ryzen 7 5800X, RX 6900 XT), the later ones from a Ryzen 7
+  7800X3D and an RX 9070 XT.
 - `OPIUM_BIN` names the binary `run.sh` starts (`target/release/opium` by default).
 - The scripts end each test instance by SIGTERM to its own pid, and refuse to start while another
   Opium runs. A run ended so never reaches the app's own exit, so it writes no setting that only
@@ -413,8 +418,9 @@ The desktop app saves its own window once it has had time to load, then quits
 
 The three XDG variables move every file the app keeps. They do **not** move:
 
-- **the session bus**: the MPRIS name, which an older Opium, from before [ADR-0081](docs/adr/0081-one-instance-per-profile.md),
-  lets a newer one take; and **the keyring**, whose one item "Opium downloads" holds the key every download is sealed with;
+- **the session bus**: the MPRIS name, which an older Opium, from before 2026-11-10, lets a newer
+  one take; and **the keyring**, whose one item "Opium downloads" holds the key every download is
+  sealed with;
 - **the network**: Opium Connect announces the app on the local network and through iroh. A fresh
   profile is a new device on the owner's phone; a copied `connect.json` *is* the owner's computer,
   which merges into the phone's real history, playlists and session;
@@ -439,6 +445,14 @@ unshare --user --map-current-user --net env \
     target/release/opium
 rm -rf "$test"
 ```
+
+- **To give it music**: "Add Folder…" does nothing there, as the folder window needs the session bus.
+  Before the start, write the folder into the profile's settings instead:
+
+  ```sh
+  mkdir -p "$test/config/opium"
+  echo 'local_folders = ["/absolute/path/to/the/folder"]' > "$test/config/opium/settings.toml"
+  ```
 
 - It writes only under `$test`.
 - It prints `media controls unavailable: …`, `the keyring that keeps the downloads' key: …` (so no
@@ -601,7 +615,8 @@ from opening. The cause is not found. What follows is decided in
 
 ## Making a change
 
-1. Pick the current milestone in [`docs/PLAN.md`](docs/PLAN.md).
+1. Pick the current milestone in [`docs/PLAN.md`](docs/PLAN.md), or
+   [start from an issue](#from-outside-the-project).
 2. Make the change, with its tests and its documentation.
 3. Run `scripts/check.sh`; run the app on a [throwaway profile](#a-throwaway-profile); measure what
    the milestone touches against the [quality bar](docs/ROADMAP.md#quality-bar), into

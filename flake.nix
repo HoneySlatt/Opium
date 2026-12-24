@@ -128,7 +128,7 @@
         }
         // {
           # Fuzzing the parsers of untrusted data with `cargo fuzz`, which needs a nightly
-          # toolchain (ADR-0030): `nix develop .#fuzz`, then `cargo fuzz run <target>` in a fuzz
+          # toolchain (ADR-0064): `nix develop .#fuzz`, then `cargo fuzz run <target>` in a fuzz
           # crate, such as crates/cenc/fuzz.
           fuzz =
             let

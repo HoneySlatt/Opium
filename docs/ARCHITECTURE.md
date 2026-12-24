@@ -1,13 +1,14 @@
 # Architecture
 
 How the code is organised now, for a developer who has never seen it. Decisions and their reasons
-are in [`adr/`](adr/README.md); the contracts of each item are in the code's documentation.
+are in [`adr/`](adr/README.md); the contracts of each item are in the code's documentation; the
+words the project gives a meaning of its own, in the [glossary](glossary.md).
 
 ## In one page
 
 Opium is two programs over one Rust core: a desktop app for Linux, drawn with egui, and an Android
-app in Kotlin with Jetpack Compose, which calls the core through UniFFI
-([ADR-0075](adr/0075-the-android-app.md)). Everything is one Cargo workspace
+app in Kotlin with Jetpack Compose, which calls the core through UniFFI, a generator of Kotlin
+bindings for Rust ([ADR-0075](adr/0075-the-android-app.md)). Everything is one Cargo workspace
 (`Cargo.toml`, edition 2024, GPL-3.0-or-later) and one Gradle project (`android/`).
 
 **The parts**, each layer using only those above it in the table, but where
@@ -16,27 +17,27 @@ app in Kotlin with Jetpack Compose, which calls the core through UniFFI
 | Layer | Crates | What it does |
 |---|---|---|
 | Model | `opium-core` | What a song, an album, a service and a queue are; no network, no window |
-| Tools | `cenc`, `widevine`, `browser-signin`, `lyrics` | Protected files, the browser's CDM, the sign-in through a browser, the lyrics sites |
+| Tools | `cenc`, `widevine`, `browser-signin`, `lyrics` | Protected files, the browser's CDM (the module that decrypts them), the sign-in through a browser, the lyrics sites |
 | Services | `apple-music`, `soundcloud`, `navidrome`, `local`, joined by `services` | Each implements `opium_core::Provider`; `services` makes them one library |
-| Kept and shared | `downloads`, `synced`, `connect` | Sealed downloads, what the user's devices share, and how they talk |
+| Kept and shared | `downloads`, `synced`, `connect` | Downloads sealed (encrypted with the app's own key), what the user's devices share, and how they talk |
 | Desktop | `player`, `motion`, `desktop`, then `app-desktop`, the window | The sound through PipeWire, the workings without a toolkit, the drawing |
 | Phone | `opium-ffi`, then `android/` | The core exported to Kotlin; Kotlin plays, keeps the secrets and draws |
 
 **The main flows**, each told in full [below](#main-flows):
 
-- **Start**: the desktop takes its profile's lock, opens the window, then connects each service
-  and shows the library as last read before reading it again.
-- **A song**: a click asks the backend for the song; its service makes it playable; the player
-  decodes it and gives it to PipeWire at its own rate. On the phone, ExoPlayer plays it.
-- **A reply**: nothing the window asks for makes it wait; the answer comes on a channel and wakes
-  it.
+- **Start**: the desktop takes its profile's lock (one Opium runs per set of folders), opens the
+  window, then connects each service and shows the library as last read before reading it again.
+- **A song**: a double click asks the backend, the thread that talks to the services, for the song;
+  its service makes it playable; the player decodes it and gives it to PipeWire at its own rate. On
+  the phone, ExoPlayer, Android's media player library, plays it.
+- **A reply**: what the window asks for is answered on a channel, which wakes it.
 - **Opium Connect**: paired devices compare what they share, then send each other what differs.
 - **A download**: fetched as for playing, sealed on disk, and opened again only by the player.
 
-**What holds everywhere**: only `app-desktop` names the toolkit; a service never knows another; the
-window's thread never waits; protected audio is never kept in the clear. The rest is in
-[Invariants and ownership](#invariants-and-ownership) and
-[Limits and recovery](#limits-and-recovery).
+**The rules**: only `app-desktop` names the toolkit; a service never knows another; the window's
+thread never waits (the [debt](debt.md) names where it still does); protected audio is never kept in
+the clear. The rest is in [Invariants and ownership](#invariants-and-ownership) and [Limits and
+recovery](#limits-and-recovery).
 
 ## Parts
 
@@ -120,12 +121,12 @@ window's thread never waits; protected audio is never kept in the clear. The res
   ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md)). It knows no toolkit: it wakes the
   window through `desktop::Wake`.
 - **`crates/app-desktop`** (binary `opium`): the window, drawn with egui on eframe
-  ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)): `main.rs` (core dumps off, the instance's lock, the window),
-  `app.rs` (the interface's state and much of its logic, about 6 300 lines), `ui/` (one module per
-  page or part: songs, grids, album and playlist pages, Now Playing, lyrics, settings, the M3E
-  toolbar and panes…), `theme.rs`, `fonts.rs`, `icons.rs`, `covers.rs` (egui's cover loader),
-  `screenshot.rs` (the screenshot mode), `measure.rs` (M1.14's frame record and scripted scenarios,
-  removed with egui). About 30 000 lines.
+  ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)): `main.rs` (core dumps
+  off, the instance's lock, the window), `app.rs` (the interface's state and much of its logic,
+  about 6 400 lines), `ui/` (one module per page or part: songs, grids, album and playlist pages,
+  Now Playing, lyrics, settings, the M3E toolbar and panes…), `theme.rs`, `fonts.rs`, `icons.rs`,
+  `covers.rs` (egui's cover loader), `screenshot.rs` (the screenshot mode), `measure.rs` (M1.14's
+  frame record and scripted scenarios, removed with egui). About 30 000 lines.
 
 ### The Android app
 
@@ -290,10 +291,10 @@ where the code falls short of them is in the [known debt](debt.md).
   once encrypted, 64 KiB before (`crates/connect/src/wire.rs`); the downloads' queue keeps one song
   at a time, one more being fetched; what another device sends is written to disk within 5 s of its
   last part.
-- **Only grows**: in the shared state, when each new song was first seen (`seen`) and the deletion
-  marks of playlists, never pruned. `shared.json`, which holds the first, is written whole and
-  flushed at each song played. The downloads' manifest is written whole once for each song removed, so removing many
-  writes it as many times. Neither cost is measured
+- **Only grows**: in the shared state, when each new song was first seen (`seen`) and the marks of
+  playlists deleted and of songs taken out of one, never pruned. `shared.json`, which holds the
+  first, is written whole and flushed at each song played. The downloads' manifest is written whole
+  once for each song removed, so removing many writes it as many times. Neither cost is measured
   (audit [DON-11](audits/2026-11-17-architecture.md#data-formats-compatibility)).
 - **Lost at exit**: the songs still waiting to be downloaded, with no word to the user
   (audit [ARC-5](audits/2026-11-17-architecture.md#the-applications-layer)).
@@ -301,8 +302,8 @@ where the code falls short of them is in the [known debt](debt.md).
   file; a failed service retried every minute; a connect kept alive by a server with no overall
   deadline ([debt](debt.md)).
 - **After a crash**: partial files are swept at start; a file that does not read is put aside as
-  `<name>.bad`, never written over; the exit watch ends a hung exit
-  ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md)).
+  `<name>.bad` (`manifest.corrupt.json` for the downloads' manifest), never written over; the exit
+  watch ends a hung exit ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md)).
 - **Versions**: two devices talk only if their Connect `VERSION` is the same; the downloads'
   manifest is at version 1; the shared state, the pairings, the caches and the settings carry none
   ([debt](debt.md#waiting-for-stage-7-the-library)).
@@ -312,7 +313,7 @@ where the code falls short of them is in the [known debt](debt.md).
 What makes a realistic change costly today. Each is weighed in the
 [architecture audit of 2026-11-16](audits/2026-11-16-architecture.md).
 
-- **A new service** adds a variant to `ProviderKind`, named in 532 lines of 50 Rust files and 151
+- **A new service** adds a variant to `ProviderKind`, named in some 550 lines of 50 Rust files and 151
   lines of 23 Kotlin files; older devices cannot read a message that names it.
 - **A new interface** (uwui, `opium-headless`, the `opium` command) finds the interface's logic
   inside `app-desktop/src/app.rs`, mixed with egui, and the phone's inside its Compose screens; the

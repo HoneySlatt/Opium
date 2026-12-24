@@ -9,11 +9,11 @@ own music files in one library, in the spirit of Apple Music and [Cider](https:/
 desktop app is written in Rust with [egui](https://github.com/emilk/egui); the Android app in Kotlin
 with Jetpack Compose, over the same Rust core.
 
-**State: in daily use by its author, not released yet.** You can build it today
-([below](#build)) for Linux and for Android 14 or later on arm64. Its first release comes after its
-interface moves to uwui, the author's UI framework; until then the windows change only for a loss of
-data, a crash or a security flaw ([roadmap](docs/ROADMAP.md#4-stages),
-[current plan](docs/PLAN.md)).
+**State: in daily use by its author, on one computer and one phone; not released yet.** You can
+build it today ([below](#build)) for Linux and for Android 14 or later on arm64. Its first release
+comes after its interface moves to uwui, the author's UI framework; until then the windows change
+only for a loss of data, a crash or a security flaw ([roadmap](docs/ROADMAP.md#4-stages), [current
+plan](docs/PLAN.md)).
 
 ## What it does
 
@@ -111,8 +111,8 @@ now, so it is not fit to hand to anyone else.
 ## Credits
 
 - [Kopuz](https://github.com/Kopuz-org/kopuz) (EUPL-1.2), which found the way to Apple Music's web
-  player. Part of the browser sign-in (`crates/browser-signin`) is adapted from its code; the rest
-  once was, and has been written again in a clean room
+  player. Part of the browser sign-in (`crates/browser-signin`) is adapted from its code; other parts
+  once were, and have been written again in a clean room
   ([ADR-0061](docs/adr/0061-the-licence-and-the-code-from-kopuz.md)).
 - [Geist](https://vercel.com/font) fonts (SIL Open Font License), [Lucide](https://lucide.dev) icons
   (ISC), the SoundCloud and Apple Music marks from [Simple Icons](https://simpleicons.org) (CC0),

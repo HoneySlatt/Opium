@@ -5,7 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        A security flaw goes to a private report instead: see SECURITY.md. Never paste a token, a
+        A security flaw goes to [a private report](https://github.com/HoneySlatt/Opium/security/advisories/new)
+        instead. Never paste a token, a
         password, a cookie or a signed address here: this page is public.
   - type: dropdown
     id: app

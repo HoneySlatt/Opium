@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs every `cargo fuzz` target of the project for a while each, as CI does every week
-# (ADR-0030). Run it inside the nightly shell: `nix develop .#fuzz -c scripts/fuzz.sh [seconds]`,
+# (ADR-0064). Run it inside the nightly shell: `nix develop .#fuzz -c scripts/fuzz.sh [seconds]`,
 # 60 seconds a target by default.
 #
 # A fuzz crate is any `fuzz` folder beside a crate's Cargo.toml (crates/cenc/fuzz). A crash leaves

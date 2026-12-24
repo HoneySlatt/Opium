@@ -88,7 +88,7 @@ jobs:
             ~/.cargo/git
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
-  # The parsers of untrusted data fuzzed with `cargo fuzz`, in the nightly shell (ADR-0030): on the
+  # The parsers of untrusted data fuzzed with `cargo fuzz`, in the nightly shell (ADR-0064): on the
   # weekly run only, as fuzzing takes time and finds little from one push to the next; the
   # deterministic mutation tests of `cargo test` run at every push. Five minutes a target, twelve
   # targets (cenc's and apple-music's): an hour of fuzzing, its builds besides; the limit only
@@ -111,7 +111,7 @@ jobs:
   # and its Kotlin bindings built, the Kotlin's JVM tests run and the release APK built, which no
   # step keeps. The shell's SDK is Google's, unfree, so cache.nixos.org holds none of it but an old
   # `sdk-tools` archive: every run downloads the rest from Google again, and fails when a version
-  # nixpkgs asks for is missing from Google's server, as on 2026-11-04 and 2026-11-05 (ADR-0036;
+  # nixpkgs asks for is missing from Google's server, as on 2026-11-04 and 2026-11-05 (ADR-0083;
   # CONTRIBUTING.md says what to do). Gradle downloads its plugins and libraries at every run too,
   # from the repositories of android/settings.gradle.kts, each checked against its SHA-256.
   android:

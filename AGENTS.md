@@ -117,8 +117,8 @@ why. Never weaken a check (a skipped test, a raised budget, a silenced lint) wit
 
 - Never edit `settings.toml` while Opium runs, nor without a backup
   ([why](CONTRIBUTING.md#settings-care)).
-- An unreadable downloads manifest is put aside, never swept
-  ([ADR-0080](docs/adr/0080-downloads-sealed-for-thirty-days.md)).
+- An unreadable downloads manifest is put aside, never swept; a sealed file is never rewritten in
+  the clear ([ADR-0080](docs/adr/0080-downloads-sealed-for-thirty-days.md)).
 - The shared state's merge ignores order and repetition, deletions are final; a change to it extends
   `crates/synced/src/tests.rs`
   ([ADR-0079](docs/adr/0079-the-shared-state-merged-and-sent-in-parts.md)).
@@ -131,7 +131,7 @@ why. Never weaken a check (a skipped test, a raised budget, a silenced lint) wit
 - A service's behaviour is "verified" only against the real service, with the owner; fakes never
   prove it.
 - Reverse-engineered behaviour cites its source; copied code is GPL-compatible, source and revision
-  noted ([ADR-0062](docs/adr/0062-apple-music-through-its-web-player.md)).
+  noted ([ADR-0061](docs/adr/0061-the-licence-and-the-code-from-kopuz.md)).
 - SoundCloud's changes go through `soundcloud::Browser` only; reads stay plain.
 - When Apple moves its developer token, the error names the step that broke.
 
@@ -155,7 +155,7 @@ why. Never weaken a check (a skipped test, a raised budget, a silenced lint) wit
 - Fix a bug at its cause, after a test that fails; look for it elsewhere.
 - Edge cases are tested (empty, huge, malformed, concurrent, interrupted); tests are deterministic.
 - The user's data is never lost: versioned formats, writes aside then renamed, a backup first.
-- Reuse helpers; one way to do a thing; delete dead code.
+- Reuse helpers; one way to do a thing; delete dead code; follow the ADRs' conventions.
 - Report drift from `docs/ARCHITECTURE.md` or an ADR; do not work around it.
 
 ## Documentation
@@ -163,7 +163,8 @@ why. Never weaken a check (a skipped test, a raised budget, a silenced lint) wit
 - Everything in the repository is in English, written for a newcomer: plain words, the essential
   first, as short as complete.
 - Describe the code as it is now, limits and debt plainly.
-- No reference to conversations the reader cannot see; coined terms go in `docs/glossary.md`.
+- No reference to conversations the reader cannot see; coined terms go in the
+  [glossary](docs/glossary.md).
 - Every public item says what it does, its invariants, errors and panics.
 - Each fact has one home others link to.
 - An ADR's body never changes, only its status. A decision changed, even in part, is a new ADR that

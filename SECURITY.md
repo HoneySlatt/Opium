@@ -25,7 +25,8 @@ Opium is not released yet: fixes land on `main`, and only its latest commit is s
 - **What Opium reads from outside**: the services' and lyrics sites' answers, protected files, music
   files and their tags, what paired devices send, themes, settings. A damaged or hostile one must
   give an error, never a crash, a hang, memory exhausted or code run
-  ([ADR-0064](docs/adr/0064-the-parsers-of-untrusted-data-fuzzed-two-ways.md)).
+  ([ADR-0067](docs/adr/0067-the-quality-bar.md); how it is tested:
+  [ADR-0064](docs/adr/0064-the-parsers-of-untrusted-data-fuzzed-two-ways.md)).
 - **The Widevine CDM**, a program of the browser's that Opium loads into its own process
   ([ADR-0063](docs/adr/0063-the-widevine-cdm-borrowed-and-driven-from-one-thread.md)): anything that
   makes Opium load another file in its place. A flaw in the CDM itself goes to its maker.

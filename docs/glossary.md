@@ -57,7 +57,7 @@ is timed to the end of its work.
 
 **Guest.** Someone on the local network who joins the queue by a code, without pairing and without
 seeing the owner's data; planned at Stage 8, its trust decided by an ADR first
-([ADR-0068](adr/0068-what-opium-is-to-become.md)).
+([ADR-0076](adr/0076-opium-connect-at-home-and-away.md)).
 
 **Handoff.** A queue handed from one device to another, or kept for later: its songs, their order,
 the song playing and where in it, shuffle and repeat (`opium_core::Handoff`). The *session* is the
@@ -118,7 +118,7 @@ the streaming services' apps and Roon, for experience and functions
 **Screen of reference.** One of the five screens, chosen by the owner, on which uwui is measured
 against its rivals and never tuned for: Opium's table of songs in M3E, and Opium's song playing in
 Stock with glass, among them (SlimeEngine's ADR-0198 and ADR-0213,
-[ADR-0067](adr/0067-the-quality-bar.md)).
+[ADR-0071](adr/0071-themes-and-the-interface.md)).
 
 **Sealed download.** A song kept for offline listening, encrypted with the app's key in chunks of
 64 KiB, playable only by Opium on the device that holds the key
@@ -169,7 +169,7 @@ the old code's and Kopuz's, raw and with identifiers made alike, every long shar
 
 **Transition.** The blend from one song into the next, computed from each song's tempo, beat and
 energy, at the level of Apple's AutoMix; never inside an album without gaps
-([ADR-0067](adr/0067-the-quality-bar.md)).
+([ADR-0070](adr/0070-the-sound-unchanged-by-default.md)).
 
 **uwui.** The owner's UI framework, formerly slime-ui, made in SlimeEngine's repository and then
 in its own, under MIT OR Apache-2.0. Opium's desktop window and phone screens move to it in uwui's

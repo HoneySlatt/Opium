@@ -9,12 +9,13 @@ example and its tests (uwui's ROADMAP;
 list.
 
 Each need was found in the code of `crates/app-desktop`; the inventory written for ADR-0170 on
-2026-11-04 was not kept, so this one replaces it.
-[A later section](#what-adr-0034-asks-of-uwui) adds what the owner's requirements ask beyond
-today's window ([ADR-0068](adr/0068-what-opium-is-to-become.md)); its needs are counted
-apart from the 113 below. [The last](#what-uwuis-decisions-of-2026-11-07-ask) adds what uwui's
-decisions of 2026-11-07 ask
-([ADR-0068](adr/0068-what-opium-is-to-become.md)).
+2026-11-04 was not kept, so this one replaces it. [A later section](#what-adr-0034-asks-of-uwui)
+adds what the owner's requirements ask beyond today's window
+([ADR-0068](adr/0068-what-opium-is-to-become.md)); its needs are counted apart from the 113 below.
+[The last](#what-uwuis-decisions-of-2026-11-07-ask) adds what uwui's decisions of 2026-11-07 ask
+([ADR-0067](adr/0067-the-quality-bar.md), [ADR-0068](adr/0068-what-opium-is-to-become.md),
+[ADR-0071](adr/0071-themes-and-the-interface.md),
+[ADR-0072](adr/0072-actions-for-users-agents-and-the-opium-command.md)).
 
 ## How to read it
 
@@ -360,7 +361,9 @@ These stay in Opium; uwui gives them only the general pieces above.
 ## What uwui's decisions of 2026-11-07 ask
 
 SlimeEngine's ADR-0213, ADR-0215, ADR-0218 and ADR-0220, taken into Opium by
-[ADR-0071](adr/0071-themes-and-the-interface.md). They serve SlimeEngine's
+[ADR-0067](adr/0067-the-quality-bar.md), [ADR-0068](adr/0068-what-opium-is-to-become.md),
+[ADR-0071](adr/0071-themes-and-the-interface.md) and
+[ADR-0072](adr/0072-actions-for-users-agents-and-the-opium-command.md). They serve SlimeEngine's
 M6d.9b, which checks the declaration of actions, and M6d.10, which weighs the pilots' needs for
 uwui's first stage. Their marks wait for the owner; none is counted with the needs above.
 
