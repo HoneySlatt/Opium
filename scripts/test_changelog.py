@@ -5,6 +5,7 @@ CHANGELOG.md held, and refuses, changing nothing, what it could not place.
 """
 
 import importlib.util
+import io
 import re
 import shutil
 import tempfile
@@ -152,6 +153,53 @@ class Merge(unittest.TestCase):
         self.assertTrue(any(problem.startswith("fixed-bytes.md: cannot be read") for problem in problems), problems)
         self.assertTrue(any(problem.startswith("notes.md: not named") for problem in problems), problems)
         self.assertEqual(self.changelog(), old)
+
+
+    def test_what_a_merge_would_leave_out_or_break_is_refused(self):
+        for name, text, said in (
+            ("fixed-x.txt", "- X.\n", "not named"),
+            ("added-x.md", "X, no list.\n", "its entries are a list"),
+            ("added-x.md", "- X.\n\n## More\n", "holds a heading"),
+            ("added-x.md", "- X ([ADR-0001](../docs/adr/0001-x.md)).\n", "holds a relative link"),
+        ):
+            self.fragment(name, text)
+            for merge_them in (False, True):
+                problems = changelog.run(self.root, merge_them=merge_them)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(said, problems[0])
+            (self.root / "changelog.d" / name).unlink()
+        (self.root / "changelog.d" / "more").mkdir()
+        self.assertEqual(len(changelog.run(self.root, merge_them=False)), 1)
+
+    def test_two_sections_of_one_name_are_joined(self):
+        text = "# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- One.\n\n### Fixed\n\n- Two.\n"
+        merged = changelog.merge(text, [])
+        self.assertEqual(entries(merged), ["- One.", "- Two."])
+        self.assertEqual(merged.count("### Fixed"), 1)
+
+    def test_the_merge_is_on_the_disk_before_it_takes_the_changelogs_place(self):
+        self.fragment("added-two.md", "- Two.\n")
+        steps = []
+        replace = changelog.os.replace
+        with mock.patch.object(changelog.os, "fsync", side_effect=lambda file: steps.append("flushed")), \
+             mock.patch.object(changelog.os, "replace", side_effect=lambda a, b: (steps.append("renamed"), replace(a, b))):
+            self.assertEqual(changelog.run(self.root, merge_them=True), [])
+        self.assertEqual(steps, ["flushed", "renamed"])
+
+    def test_a_merge_that_would_lose_a_line_is_refused(self):
+        with mock.patch.object(changelog, "SECTION", re.compile("^### (Added)\n()", re.MULTILINE)):
+            with self.assertRaisesRegex(changelog.Refused, "would lose a line"):
+                changelog.merge("# Changelog\n\n## [Unreleased]\n\n### Added\n\n- One.\n", [])
+
+    def test_the_command_fails_on_a_problem_and_passes_without(self):
+        with mock.patch.object(changelog, "ROOT", self.root), \
+             mock.patch.object(changelog.sys, "argv", ["changelog.py"]), \
+             mock.patch.object(changelog.sys, "stderr", io.StringIO()):
+            for status in (0, 1):
+                with self.assertRaises(SystemExit) as ended:
+                    changelog.main()
+                self.assertEqual(ended.exception.code, status)
+                self.fragment("loose.md", "- X.\n")
 
 
 if __name__ == "__main__":

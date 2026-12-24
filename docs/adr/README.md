@@ -50,23 +50,23 @@ How the numbers came to be:
 | [0019](0019-the-workings-apart-from-the-drawing.md) | The desktop's workings apart from its drawing, waking it through `Wake` | Accepted |
 | [0020](0020-d-bus-over-async-io.md) | D-Bus spoken over async-io, not tokio | Accepted |
 | [0021](0021-the-exit-watch.md) | The exit watch | Superseded by 0082 |
-| [0022](0022-gpui-tried-and-abandoned.md) | GPUI tried and abandoned; egui stays until SlimeEngine's UI framework runs applications | Superseded by 0065, and 0066 |
+| [0022](0022-gpui-tried-and-abandoned.md) | GPUI tried and abandoned; egui stays until SlimeEngine's UI framework runs applications | Superseded by 0065 and 0066 |
 | [0023](0023-the-rename-to-opium.md) | The app is named Opium, everywhere, with no compatibility kept | Superseded by 0049 |
 | [0024](0024-the-exit-watch-aborts-for-a-core-dump.md) | The exit watch aborts, for a core dump | Superseded by 0082 |
 | [0025](0025-the-quality-bar.md) | The quality bar: tiers and budgets | Superseded by 0067 |
 | [0026](0026-the-egui-window-frozen-until-the-move.md) | The egui window is frozen until the move to SlimeEngine's UI framework | Superseded by 0065; amended by 0060 |
 | [0027](0027-macrobenchmark-for-the-phones-measurements-at-stage-3.md) | Macrobenchmark for the phone's measurements, at Stage 3 | Superseded by 0066 |
-| [0028](0028-the-phones-compose-screens-frozen-until-measured.md) | The phone's Compose screens are frozen until slime-ui is measured on Android | Superseded by 0065, and 0066 |
+| [0028](0028-the-phones-compose-screens-frozen-until-measured.md) | The phone's Compose screens are frozen until slime-ui is measured on Android | Superseded by 0065 and 0066 |
 | [0029](0029-opium-waits-for-slime-ui-then-moves-first.md) | Opium waits for slime-ui, then moves to it before anything else | Superseded by 0066 |
-| [0030](0030-the-kopuz-code-rewritten-in-a-clean-room.md) | The code adapted from Kopuz is written again in a clean room | Superseded by 0061, and 0063 and 0064 |
-| [0031](0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md) | Opium moves to uwui during SlimeEngine's Stage 6d, on the phone too | Superseded by 0065, and 0066 |
+| [0030](0030-the-kopuz-code-rewritten-in-a-clean-room.md) | The code adapted from Kopuz is written again in a clean room | Superseded by 0061, 0063 and 0064 |
+| [0031](0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md) | Opium moves to uwui during SlimeEngine's Stage 6d, on the phone too | Superseded by 0065 and 0066 |
 | [0032](0032-the-gpl-kept-and-kopuzs-code-still-written-again.md) | The GPL is kept, and Kopuz's code is still written again | Superseded by 0061 |
 | [0033](0033-the-browser-sign-ins-pipe-kept-as-adapted-from-kopuz.md) | The browser sign-in's pipe is kept as adapted from Kopuz | Superseded by 0061 |
-| [0034](0034-what-opium-is-to-become.md) | What Opium is to become | Superseded by 0067, and 0068, 0069, 0070, 0071, 0072, 0073, 0074, 0075, 0076, 0078, 0079 and 0080 |
+| [0034](0034-what-opium-is-to-become.md) | What Opium is to become | Superseded by 0067, 0068, 0069, 0070, 0071, 0072, 0073, 0074, 0075, 0076, 0078, 0079 and 0080 |
 | [0035](0035-the-port-in-uwuis-first-stage-stage-1-finished-first.md) | The port in uwui's first stage, Stage 1 finished first | Superseded by 0066; superseded in part by 0051 |
 | [0036](0036-the-phones-ci-job-blocks-even-when-google-fails.md) | The phone's CI job blocks, even when Google fails | Superseded by 0083 |
-| [0037](0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md) | uwui's decisions of 2026-11-07, taken into Opium | Superseded by 0067, and 0068, 0071 and 0072 |
-| [0038](0038-opium-measured-against-the-market.md) | Opium measured against the market | Superseded by 0067, and 0068, 0069, 0070, 0072 and 0075; amended by 0041 |
+| [0037](0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md) | uwui's decisions of 2026-11-07, taken into Opium | Superseded by 0067, 0068, 0071 and 0072 |
+| [0038](0038-opium-measured-against-the-market.md) | Opium measured against the market | Superseded by 0067, 0068, 0069, 0070, 0072 and 0075; amended by 0041 |
 | [0039](0039-the-exit-watch-leaves-no-core-dump-unless-asked.md) | The exit watch leaves no core dump unless asked | Superseded by 0082 |
 | [0040](0040-away-from-home-only-while-a-device-is-paired.md) | Away from home only while a device is paired | Superseded by 0076 |
 | [0041](0041-a-paused-protected-songs-session-closes-after-a-long-pause.md) | A paused protected song's session closes after a long pause | Accepted; amends 0038 |

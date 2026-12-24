@@ -45,7 +45,7 @@ class Refused(Exception):
 def fragments(directory, problems):
     """Each fragment of `directory`: its section, its path and its entries."""
     found = []
-    for path in sorted(directory.glob("*.md")):
+    for path in sorted(directory.iterdir()):
         if path.name == "README.md":
             continue
         name = NAME.match(path.name)
@@ -58,6 +58,10 @@ def fragments(directory, problems):
             problems.append(f"{path.name}: not named <section>-<name>.md, its section one of {', '.join(SECTIONS)}")
         elif not text.startswith("- "):
             problems.append(f"{path.name}: its entries are a list, each item starting with `- `")
+        elif re.search(r"^#", text, re.MULTILINE):
+            problems.append(f"{path.name}: it holds a heading, which would cut CHANGELOG.md's sections: its name gives its section")
+        elif re.search(r"\]\((?!https?://)", text):
+            problems.append(f"{path.name}: it holds a relative link, which breaks once moved into CHANGELOG.md: name the file or the ADR's number")
         else:
             found.append((name.group(1), path, text))
     return found

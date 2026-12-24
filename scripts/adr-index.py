@@ -5,8 +5,9 @@ Each ADR's title is its heading; its status in the index is read from the `Statu
 relation between two ADRs, one superseding the other, whole or in part, or amending it in a project
 that wrote amendments before, counts when either one's status names it; an ADR superseded in part
 stays in force for the rest. The check refuses a status that names an ADR that does not exist, and
-a supersession that both sides do not name, and an ADR still in force that another amends: one ADR is
-read for a topic, never a chain (docs/adr/README.md).
+a supersession that both sides do not name, an ADR still in force that another amends (one ADR is
+read for a topic, never a chain: docs/adr/README.md), a file named otherwise and a number taken
+twice.
 
     scripts/adr-index.py           check that the index is the one the ADRs give
     scripts/adr-index.py --write   write it
@@ -17,7 +18,7 @@ import sys
 from pathlib import Path
 
 ADR_DIRECTORY = Path(__file__).resolve().parent.parent / "docs" / "adr"
-README = ADR_DIRECTORY / "README.md"
+FILE_NAME = re.compile(r"^\d{4}(-[a-z0-9]+)+\.md$")
 INDEX_HEADER = "| ADR | Title | Status |\n|---|---|---|\n"
 # The first ADR whose supersessions both sides must name: a project that wrote them on one side
 # before raises it to the first ADR written under this rule.
@@ -86,9 +87,12 @@ class Adr:
         self.read_status(outside_parentheses(" ".join(status.group(1).split())))
 
     def read_status(self, text):
-        self.state = re.match(r"[A-Za-z]+", text).group(0)
+        state = re.match(r"[A-Za-z]+", text)
+        if not state:
+            raise SystemExit(f"{self.file}: its status does not start with a word, such as `Accepted`")
+        self.state = state.group(0)
         self.named = {relation: [] for relation in RELATIONS}
-        # What follows the first ADR that supersedes it, up to a comma: "for the engine".
+        # What follows the ADR that supersedes it, up to a comma: "for the engine".
         self.supersession_note = ""
         lowered, relation, position = text.lower(), None, 0
         while position < len(text):
@@ -99,9 +103,7 @@ class Adr:
                 position += len(word[0])
             elif token and relation:
                 if relation == "superseded_by" and not self.named[relation]:
-                    until_the_next = TOKEN.split(text[token.end():], maxsplit=1)[0]
-                    note = re.match(r"\s*([^;,]*)", until_the_next).group(1)
-                    self.supersession_note = re.sub(r"\s*\band$", "", note.strip())
+                    self.supersession_note = re.match(r"\s*([^;,]*)", text[token.end():]).group(1).strip()
                 self.named[relation].append(token.group(1))
                 position = token.end()
             else:
@@ -118,9 +120,8 @@ def listed(numbers):
 def index_status(adr, relations):
     superseded_by = sorted(relations["superseded_by"])
     if superseded_by:
-        first = " ".join(filter(None, [superseded_by[0], adr.supersession_note]))
-        rest = f", and {listed(superseded_by[1:])}" if superseded_by[1:] else ""
-        parts = [f"Superseded by {first}{rest}"]
+        note = f" {adr.supersession_note}" if len(superseded_by) == 1 and adr.supersession_note else ""
+        parts = [f"Superseded by {listed(superseded_by)}{note}"]
     else:
         parts = [adr.state]
     for relation, words in (
@@ -165,28 +166,43 @@ def relations_of(adrs, problems):
     return relations
 
 
-def main():
-    if sys.argv[1:] not in ([], ["--write"]):
-        raise SystemExit("usage: scripts/adr-index.py [--write]")
-    paths = sorted(ADR_DIRECTORY.glob("[0-9][0-9][0-9][0-9]-*.md"))
-    # The template that new ADRs copy is not one.
-    adrs = [Adr(path) for path in paths if path.name != "0000-template.md"]
-    problems = []
+def run(directory, write):
+    """Checks the ADRs of `directory` and the index in its README.md, or with `write` writes it; gives
+    the problems found, empty when all is well."""
+    problems, paths = [], {}
+    for path in sorted(directory.glob("*.md")):
+        if path.name in ("README.md", "0000-template.md"):  # what new ADRs copy is not one
+            continue
+        if not FILE_NAME.match(path.name):
+            problems.append(f"{path.name}: not named NNNN-title.md, in lowercase words joined by `-`")
+        elif path.name[:4] in paths:
+            problems.append(f"{path.name}: {paths[path.name[:4]].name} has its number already: take the next one")
+        else:
+            paths[path.name[:4]] = path
+    adrs = [Adr(path) for path in paths.values()]
     relations = relations_of(adrs, problems)
     rows = "".join(
         f"| [{adr.number}]({adr.file}) | {adr.title} | {index_status(adr, relations[adr.number])} |\n"
         for adr in adrs
     )
-    text = README.read_text(encoding="utf-8")
+    readme = directory / "README.md"
+    text = readme.read_text(encoding="utf-8")
     start = text.index(INDEX_HEADER) + len(INDEX_HEADER)
     end = start
     while text.startswith("| [", end):
         end = text.index("\n", end) + 1
     written = text[:start] + rows + text[end:]
-    if sys.argv[1:] == ["--write"]:
-        README.write_text(written, encoding="utf-8")
+    if write:
+        readme.write_text(written, encoding="utf-8")
     elif written != text:
         problems.append("docs/adr/README.md's index is not the one the ADRs give: run scripts/adr-index.py --write")
+    return problems
+
+
+def main():
+    if sys.argv[1:] not in ([], ["--write"]):
+        raise SystemExit("usage: scripts/adr-index.py [--write]")
+    problems = run(ADR_DIRECTORY, write=sys.argv[1:] == ["--write"])
     for problem in problems:
         print(problem, file=sys.stderr)
     sys.exit(1 if problems else 0)
