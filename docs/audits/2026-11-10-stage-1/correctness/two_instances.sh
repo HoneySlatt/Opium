@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Reproduces docs/debt.md, "Two instances can run at once", with the app itself: a throwaway profile
+# Reproduces the audit's finding L2, two instances at once, with the app itself. Since the profile's
+# lock (ADR-0043) it shows one instance left, as run on 2026-12-24. A throwaway profile
 # shared by the instances, as the owner's are; a private session bus, a headless compositor and a
 # runtime folder of their own, so no window on the desktop and no PipeWire socket, so no sound; no
 # network: all from agent-headless (CONTRIBUTING.md). Nothing is played. Run inside `nix develop`,
@@ -9,13 +10,14 @@
 #
 # OPIUM_BIN picks another build (the debug build is slower to start, which widens the race).
 # GAP is the time between the first two launches, 0.1 s by default (a double click); 0 always races.
-# Every process started here is ended by its own pid. Not run by the agent that wrote it: the brief
-# forbade running the app.
+# Every process started here is ended by its own pid. Not run during the audit, whose brief forbade
+# running the app.
 set -euo pipefail
 
 if [[ ${1:-} != --inside ]]; then
     bin=$(realpath "${OPIUM_BIN:-target/release/opium}")
     [[ -x $bin ]] || { echo "no $bin: build it first" >&2; exit 2; }
+    command -v agent-headless >/dev/null || { echo "needs agent-headless (CONTRIBUTING.md)" >&2; exit 2; }
     test=$(mktemp -d /tmp/opium-two.XXXXXX)
     echo "profile and logs in $test"
     exec agent-headless --gpu --output 1440x900@60,1 -- bash "$0" --inside "$bin" "$test"

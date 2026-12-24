@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Cuts fill() and its helpers out of the player's output.rs as they are now, and builds and runs
-# the harness in a temporary folder, so that nothing is written in the repository. Run inside the
-# development shell. It links the rtrb the player uses, built if need be, and asks Cargo where that
-# library is: the folders Cargo keeps its intermediate builds in are its own, and moved in 1.100.
+# the harness in a temporary folder. Run inside the development shell. It links the rtrb the player
+# uses, built in Cargo's target folder if need be, and asks Cargo where that library is: the folders
+# Cargo keeps its intermediate builds in are its own, and moved in 1.100.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(git -C "$here" rev-parse --show-toplevel)
@@ -10,8 +10,16 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 cp "$here/main.rs" "$out/"
 # From the gain's ramp to the Output that uses it.
-sed -n '/^\/\/\/ How long a change of gain takes/,/^pub(crate) struct Output {/p' \
-    "$root/crates/player/src/output.rs" | sed '$d' >"$out/output_fill.rs"
+source=$root/crates/player/src/output.rs
+first='/// How long a change of gain takes' last='pub(crate) struct Output {'
+for text in "$first" "$last"; do
+    [ "$(grep -c "^$text" "$source")" = 1 ] || {
+        echo "output.rs has no single line starting with \"$text\": mend the cut in $0" >&2
+        exit 1
+    }
+done
+awk -v first="$first" -v last="$last" \
+    'index($0, last) == 1 { exit } index($0, first) == 1 { cut = 1 } cut' "$source" >"$out/output_fill.rs"
 rtrb=$(cd "$root" && cargo build -p rtrb --locked --message-format=json |
     python3 -Ic '
 import json, sys
