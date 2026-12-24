@@ -9,6 +9,31 @@ milestone delivered, its figures and the decisions taken on the way. The current
 The milestones of [ADR-0051](adr/0051-what-opium-builds-while-it-waits-for-uwui.md), built while
 Opium waits for its port in uwui's first stage; those still to build are in [the PLAN](PLAN.md).
 
+### Rust 1.100 (done on 2026-12-24)
+
+The desktop shell, the Nix package and the phone's shell moved together to Rust 1.100
+([ADR-0055](adr/0055-rust-1-100-after-final-sign-outs.md)); nothing changes for the user.
+
+- The desktop names nixpkgs' `rustPackages_1_100`, as nixpkgs' default was still 1.99; the phone
+  takes rust-overlay's latest stable, 1.100.1. The fuzzing shell, moved by the same lock, still
+  builds and runs its 12 targets.
+- The new nixpkgs makes crates look for the system's AWS-LC and zstd: the package turns that off
+  and builds them from the crates, as before.
+- Cargo's new build folders broke the stage 1 audit's
+  [harness](audits/2026-11-10-stage-1/correctness/nan_volume_harness/build.sh), which now asks
+  Cargo where a library is. They also left two copies of two native libraries in the APK, which
+  `build-core.sh` now prevents.
+- Two unused dependencies removed, `url` in `soundcloud` and `tokio` in `local`. Cargo's warning
+  misses a dependency that another crate of the tree also uses.
+- At the owner's request, Weston's tools were removed: the headless runs are made in Yuna, the
+  owner's compositor ([how](../CONTRIBUTING.md#a-headless-compositor)).
+
+The [figures](measurements.md#rust-199-against-1100-rust-1100-2026-12-24), taken by both compilers on
+the owner's new machine while other builds ran, show no loss and are no baseline. The packaged app
+opened and quit on a throwaway profile. Not checked: the sound while playing, the frames on the
+owner's display, the APK on the phone. CI compiles clippy and rustfmt at each run until the lock
+moves again ([debt](debt.md#not-waiting-for-a-stage)).
+
 ### Final sign-outs (done on 2026-12-24)
 
 Audit SEC-1 to SEC-5. Nothing started before a sign-out takes effect after it, on both apps: a

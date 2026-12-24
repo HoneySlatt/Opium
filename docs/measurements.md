@@ -42,6 +42,10 @@ the owner's display, and the phone.
 **CI**, commit `00d8898` (run `51526580470`), cold, its caches' keys new: `check` 23 min 13 s, of
 which 9 min 20 s until the shell is ready, clippy and rustfmt being compiled
 ([debt](debt.md#not-waiting-for-a-stage)); `android` 14 min 48 s.
+Then at `ceb2ae3` (run `51533803932`): `check` warm, 18 min 40 s, of which the disk freed in
+3 min 19 s, clippy and rustfmt compiled in 9 min 42 s and `scripts/check.sh` itself 4 min 6 s;
+`android` cold again, `android/build-core.sh` being in its cache's key, 18 min 27 s. The warm `check`
+holds the [quality bar's](ROADMAP.md#quality-bar) 20 minutes by little; `android` was not run warm.
 
 ## CI's `android` job with the Kotlin and the APK, *Kotlin's CI* (2026-11-18)
 

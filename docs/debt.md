@@ -13,8 +13,9 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   `startup.py` and `memwatch.py` record no load from other programs, which a timed measure must.
   Taken up by the PLAN's [documentation milestone](PLAN.md#documentation-under-the-methods-new-rules).
 
-- **CI compiles clippy and rustfmt at every run**, 9 minutes of the `check` job's
-  [23](measurements.md#rust-199-against-1100-rust-1100-2026-12-24): nixpkgs' binary cache has them
+- **CI compiles clippy and rustfmt at every run**, 9 to 10 minutes of the warm `check` job's
+  [19, for a budget of 20](measurements.md#rust-199-against-1100-rust-1100-2026-12-24): nixpkgs'
+  binary cache has them
   for its default Rust only, still 1.99 in `nixos-unstable` on 2026-12-24 (`master` has 1.100). To
   do once `nixos-unstable` has it: move the lock again
   ([how](../CONTRIBUTING.md#environment)).

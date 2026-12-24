@@ -19,7 +19,9 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
 - **Done: Kotlin's CI** (2026-11-18), in [the history](history.md#kotlins-ci-done-on-2026-11-18).
 - **Done: Final sign-outs** (2026-12-24), in
   [the history](history.md#final-sign-outs-done-on-2026-12-24).
-- **Now: Rust 1.100**, under way, [below](#rust-1100).
+- **Done: Rust 1.100** (2026-12-24), in [the history](history.md#rust-1100-done-on-2026-12-24).
+- **Next: Documentation under the method's new rules**, not started,
+  [below](#documentation-under-the-methods-new-rules).
 - **Then Stage 5**, the move to uwui, from the design of the last milestone
   ([ROADMAP](ROADMAP.md#stage-5--on-uwui)), and the stages after it in the
   [ROADMAP's order](ROADMAP.md#4-stages).
@@ -32,36 +34,6 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
 Each milestone below starts by reading its findings in the
 [audit](audits/2026-11-17-architecture.md); its conventions a newcomer would question are put to the
 owner at its start, then written in an ADR.
-
-## Rust 1.100
-
-Under way since 2026-12-24 ([ADR-0055](adr/0055-rust-1-100-after-final-sign-outs.md)).
-
-- **Goal.** The desktop shell, the Nix package and the Android shell build Opium with Rust 1.100,
-  moved together, and nothing the user has gets worse.
-- **Delivers.**
-  - `flake.lock` moved to a nixpkgs and a rust-overlay that both provide Rust 1.100, and
-    `flake.nix` taking it from each.
-  - What the new compiler, clippy or Cargo refuses fixed at its cause; Cargo's warnings of unused
-    dependencies read, and each one removed or given a place in the [debt](debt.md).
-  - What reads Cargo's build folder, whose layout changes, found and mended, the stage 1 audit's
-    [harness](audits/2026-11-10-stage-1/correctness/nan_volume_harness/build.sh) first.
-- **Not in it.** A minimum age for new dependencies, allocators and profile-guided optimization,
-  each to be weighed apart.
-- **Done when.** `rustc -V` says 1.100 in both shells and in the package's build;
-  `scripts/check.sh`, `scripts/check.sh android` and `nix build` pass; the fuzzing shell, which the
-  same lock moves, still builds its targets; the harness runs; CI is green. If either platform
-  cannot pass, the pins stay as they were.
-- **How to test.** Those commands; then the packaged app and the release build run on a
-  [throwaway profile](../CONTRIBUTING.md#a-throwaway-profile).
-- **Measured.** The start-up, the rest and the size of the release build, by both compilers on the
-  same machine; the figures from before 2026-12-18 come from another one and are no "before".
-- **Added on the way**, at the owner's request: Weston's tools removed, the headless runs made in the
-  owner's Yuna ([how](../CONTRIBUTING.md#a-headless-compositor)).
-- **Where it stands** (2026-12-24). Every check of *Done when* passes on the owner's machine, and the
-  [figures](measurements.md#rust-199-against-1100-rust-1100-2026-12-24) show no loss. Left: CI, whose
-  `check` job compiles clippy and rustfmt until the lock moves again
-  ([debt](debt.md#not-waiting-for-a-stage)), on the closing review's fixes.
 
 ## Documentation under the method's new rules
 
