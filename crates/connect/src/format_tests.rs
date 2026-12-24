@@ -120,7 +120,7 @@ fn what_a_newer_build_wrote_is_written_back() {
     newer["paired"][0]["device"]["name"] = "Tab".into();
     newer["paired"][0]["device"]["kind"] = "Phone".into();
     assert!(read() == newer, "connect.json lost something");
-    // With it goes the laptop it introduced (ADR-0059).
+    // With it goes the laptop it introduced (ADR-0077).
     assert_eq!(store.forget(tablet, 2), [tablet, "00000000000000cc"]);
     let _ = std::fs::remove_dir_all(&dir);
 }

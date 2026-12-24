@@ -11,6 +11,21 @@ cited live in [`scripts/measure/`](../scripts/measure/), each described at its h
 ([CONTRIBUTING.md](../CONTRIBUTING.md#measuring)), but `weston.sh`, the headless Weston of the
 figures before 2026-12-24, removed for [Yuna](../CONTRIBUTING.md#a-headless-compositor).
 
+## The digests over sorted keys, *Connect's versions* (2026-12-24)
+
+What comparing the shared state costs once a digest no longer depends on the order of an object's keys.
+A program of its own, release build, over 100,000 songs in one playlist shaped as Opium's are; on the
+machine [below](#rust-199-against-1100-rust-1100-2026-12-24), other projects using 4 to 5 of its 16 threads.
+Three runs of three rounds each; the median and the spread.
+
+| Way | Time |
+|---|---|
+| Before: the JSON as written | 109 ms, 104 to 113 |
+| Each song's keys sorted through a `serde_json::Value` | 411 ms, 375 to 424 |
+| **Kept**: the fields hashed as they are written, their hashes sorted (`synced::digest`) | 167 ms, 149 to 175 |
+
+A device computes them when it connects to another. The program was not kept.
+
 ## Every file's version read at start, *The files' formats and versions* (2026-12-24)
 
 What the milestone had to leave no worse: the start up to the first useful frame. Release builds of

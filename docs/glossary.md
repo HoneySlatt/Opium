@@ -55,6 +55,9 @@ desktop, the first frame of Songs with its rows from the cached library, at the 
 arrival (a fade of 0.28 s in Stock), as M1.14's measuring mode marks it (`measure.rs`). Start-up
 is timed to the end of its work.
 
+**Greeting.** The first thing each of two devices says as they connect, in clear: the versions of Opium
+Connect it speaks, who it is and what it wants (`connect::greeting`, [ADR-0090](adr/0090-connects-versions.md)).
+
 **Guest.** Someone on the local network who joins the queue by a code, without pairing and without
 seeing the owner's data; planned at Stage 8, its trust decided by an ADR first
 ([ADR-0076](adr/0076-opium-connect-at-home-and-away.md)).
@@ -71,6 +74,9 @@ and seals them (`connect::lend`, [ADR-0080](adr/0080-downloads-sealed-for-thirty
 beside Stock and Spotify ([ADR-0071](adr/0071-themes-and-the-interface.md)). On
 uwui, it is built on uwui's official Material 3 Expressive theme, the music player's parts in
 Opium ([ADR-0071](adr/0071-themes-and-the-interface.md)).
+
+**Mark (of a forgotten device).** Its id and when it was forgotten, which the user's devices pass on to
+each other so that each forgets it ([ADR-0091](adr/0091-how-the-news-of-a-forgotten-device-travels.md)).
 
 **Measuring mode.** The desktop window recording its frames and running a scripted scenario on its
 own (`OPIUM_MEASURE`), so that uwui is held to the same figures; M1.14's, removed with egui

@@ -10,6 +10,26 @@ The milestones built while Opium waits for its port in uwui's first stage, chose
 [ADR-0051](adr/0051-what-opium-builds-while-it-waits-for-uwui.md); those left are in
 [the PLAN](PLAN.md), under [ADR-0086](adr/0086-the-five-milestones-left-built-while-opium-waits.md).
 
+### Connect's versions (done on 2026-12-24)
+
+Audit DON-3, DON-4, SEC-4 and DON-9. Two devices one version apart pair and sync, and each says which one
+is behind; a device forgotten on one is forgotten on all
+([ADR-0090](adr/0090-connects-versions.md), [ADR-0091](adr/0091-how-the-news-of-a-forgotten-device-travels.md)).
+
+- First, tests holding every message as the build before said it (`crates/connect/formats/`).
+- The owner's decisions: version 2 does not talk with version 1, so the desktop and the phone are updated
+  together this once; a version is accepted for a year after it is replaced, and always the one before;
+  ADR-0077's rule on ties is kept, with its limit.
+- The greetings are bound to the encryption: one changed on the way, or said again, fails.
+- A message that does not read whole is read item by item, and the merge is tested in random orders.
+- Digests no longer depend on the order of keys, so a part holding an unknown object is no longer sent
+  again at each meeting. [Their cost](measurements.md#the-digests-over-sorted-keys-connects-versions-2026-12-24).
+- Found on the way: a song borrowed away from home never came whole, its end lost as the lender hung up.
+- A connection with a device just forgotten ends at once, and so does a song being lent to it.
+- Challenged before the code, the design changed on five points, among them the replayed greeting and the
+  device that was off when the news was given.
+- Not checked: two real devices, and away from home through a relay.
+
 ### The files' formats and versions (done on 2026-12-24)
 
 Audit DON-1, DON-2, DON-5, DON-6, DON-8, the files' part of DON-7 and the manifest's of DON-11. Every

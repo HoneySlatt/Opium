@@ -35,7 +35,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
     second for each ahead of it (ADR-0052 promised a second at most); not measured;
   - the phone's browser sign-ins note the count of sign-outs as the token arrives, not as the page
     opens, which only the frozen `ui/` could say;
-  - a device forgotten before this milestone keeps the devices it introduced;
+  - a device forgotten before that milestone keeps, where it was forgotten, the devices it introduced;
   - the phone's log of the devices forgotten with one goes nowhere: the phone has no log yet (the
     PLAN's *Errors and the log*);
   - not checked: a sign-out while the desktop's browser sign-in is still open, whose browser may
@@ -217,7 +217,8 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   without an *Errors* section; `rfc3339` written twice.
 - **Tests**: the phone's JVM tests cover only the vault's reads, the desktop's themes, the
   downloads' orders, the names it keeps and the files taken as its own;
-  `connect`'s two tests of 100,000 songs take one to three minutes in a debug build; Navidrome's
+  `connect`'s two tests of 100,000 songs take one to three minutes in a debug build; borrowing is
+  tested through iroh on one machine only, without a relay; Navidrome's
   test of the year fails on a clock behind 2026; the player's engine, Apple Music's live radio reader and `opium-ffi`
   untested; SoundCloud's bounded retries untested; Connect's tests listen on port 47820 of the local
   network while they run; no test in release mode; Miri never runs; most parsers of untrusted input
@@ -262,8 +263,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   licence can take; which FFmpeg the packages link is decided at Stage 2.
 
 - **Found by the [architecture audit](audits/2026-11-16-architecture.md#before-the-first-release)**,
-  before 0.1.0 makes them permanent. Taken up by the PLAN: Connect's versions (A2) in *Connect's
-  versions*; error kinds and the log (A5, A6) in *Errors and the log*. Left for Stage 2: the desktop's id set in the code and
+  before 0.1.0 makes them permanent. Taken up by the PLAN: error kinds and the log (A5, A6) in *Errors and the log*. Left for Stage 2: the desktop's id set in the code and
   the packages ([ADR-0049](adr/0049-the-apps-names-and-its-desktop-id.md), A4); the code of conduct
   and SPDX headers (A7); CONTRIBUTING split between what every contributor needs and the owner's
   machine (D3); what a contributor proves with fakes and what the owner checks (D6).
@@ -273,8 +273,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   stage:
   - in the PLAN: Kotlin's cancellations that never reach Rust (SEC-6), weighed in *Final sign-outs*
     and left to *The shared layer's design*: a sign-out voids their effects, but their work runs on
-    to its end; whole messages dropped, the version's three places, forgetting local only, the
-    merge's tests by example (DON-3, DON-4, SEC-4, DON-9) in *Connect's versions*; silent writes,
+    to its end; silent writes,
     sentences for errors, nothing logged on the phone (ERR-1 to ERR-3) in *Errors and the log*; no
     application layer and services' abilities by matches (ARC-1, ARC-2) in *The shared layer's
     design*;
@@ -301,6 +300,16 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   bounded queue with backpressure would bound it.
 - **A session from before the queue had a limit** (`session.json`) goes whole in one part, over
   Connect's cap if it is long, until the next handoff replaces it.
+
+- **A forgotten device can leave one behind**: a device that two others introduced stays paired when the
+  forgotten one lost the tie, 31 % of the cases with three devices and 45 % with four in a simulation;
+  and any paired device's word is taken ([ADR-0091](adr/0091-how-the-news-of-a-forgotten-device-travels.md)).
+  With the guest's trust.
+- **A device of a kind this build does not know** is shown as a computer, and may be asked for a song it
+  does not lend.
+- **A part of the shared state that a build does not know** is kept on its disk, neither merged nor
+  passed on: two newer devices share it only when they meet
+  ([ADR-0087](adr/0087-the-files-formats-and-versions.md)).
 
 - **Away from home cannot be turned off** while a device is paired: the desktop always asks for
   it, and the phone while on screen and for 60 s after; Settings only changes the relay. Whether it

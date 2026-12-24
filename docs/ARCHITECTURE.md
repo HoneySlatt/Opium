@@ -96,15 +96,17 @@ recovery](#limits-and-recovery).
   Each change carries a stamp (`synced::Stamp`: milliseconds on a clock that never goes back,
   `max(now, last + 1)`, and the device's id; the plays from before the devices shared their history
   count from 1 up, below any real one; the later stamp wins, the device's id breaks a tie).
-  Devices compare digests (`synced::Digest`, FNV-1a over each part's JSON) before sending what
-  differs. On disk: `shared.json` (the device's id and its copy, but for the playlists),
+  Devices compare digests (`synced::Digest`, one for each part and each playlist, whatever the order
+  of an object's keys) before sending what differs. On disk: `shared.json` (the device's id and its copy, but for the playlists),
   `playlists.json`, and the playlists' chosen covers under `covers/`. A row of a service this build
   does not know, or a field, is kept, merged and sent on, and not shown
   ([ADR-0088](adr/0088-what-an-older-opium-keeps-and-going-back-to-it.md)); a file that does not read is
   put aside as `<name>.bad`, then `.bad.1`, `.bad.2`…, never written over.
 - **`crates/connect`**: Opium Connect: finding, pairing, encrypted connections, control, handoffs,
   sharing `synced`'s state, lending songs; on the local network and through iroh
-  ([ADR-0076](adr/0076-opium-connect-at-home-and-away.md)). Its `ffi` feature exposes it to Kotlin.
+  ([ADR-0076](adr/0076-opium-connect-at-home-and-away.md)). `greeting` settles the version two devices
+  speak, `reading` reads a message item by item when it does not read whole, `store` keeps the paired
+  devices and the marks of those forgotten. Its `ffi` feature exposes it to Kotlin.
 - **`crates/downloads`**: the sealed format, the store and its manifest (one put aside is read back
   at the next opening, but for its subscriptions' confirmations), the download queue, and
   (feature `keyring`) the key in the desktop's keyring
@@ -225,8 +227,10 @@ has no wake: while music plays, `logic()` asks for a frame every 250 ms to read 
 
 The node (`connect::Node`, on a one-thread tokio runtime of its own) listens on TCP 47820,
 announces itself and browses over mDNS, and redials paired devices; away from home it uses iroh.
-A connection proves pairing through Noise with the pairing key. On connecting, two devices
-exchange digests, then whatever of `synced::Shared` differs, which the sender cuts into messages of
+A connection opens with a *greeting* from each side, in clear, which settles the version they speak and
+which the encryption then protects ([ADR-0090](adr/0090-connects-versions.md)). It proves pairing
+through Noise with the pairing key. Two devices connected first tell each other the devices forgotten
+([ADR-0091](adr/0091-how-the-news-of-a-forgotten-device-travels.md)), then exchange digests, then whatever of `synced::Shared` differs, which the sender cuts into messages of
 at most 4 MiB (`Shared::into_parts`,
 [ADR-0079](adr/0079-the-shared-state-merged-and-sent-in-parts.md)); afterwards each change made by
 `synced::Kept` goes out as it is made. What another device sends is written to disk once it stops
@@ -344,7 +348,8 @@ where the code falls short of them is in the [known debt](debt.md).
   downloaded** belong to `downloads::queue`, in memory only.
 - **The profile** belongs to the instance that holds its lock
   ([ADR-0081](adr/0081-one-instance-per-profile.md)).
-- **Opium Connect's node** owns its one-thread runtime and its connections.
+- **Opium Connect's node** owns its one-thread runtime and its connections. Its lock on the paired
+  devices is taken before the one on the devices seen, never after.
 - **A file kept whole** is written only through `opium_core::files::write_whole`; one that says its
   version and is no cache or sign-in, through `opium_core::kept::write`, which copies an older
   version aside first and never writes over a newer one.
@@ -360,7 +365,8 @@ where the code falls short of them is in the [known debt](debt.md).
   last part.
 - **Only grows**: the day each file joined the library, kept for a file not found, as a drive
   unplugged looks like songs deleted (about 93 bytes a song); in the shared state, when each new song was first seen (`seen`) and the marks of
-  playlists deleted and of songs taken out of one, never pruned. `shared.json`, which holds the
+  playlists deleted and of songs taken out of one, never pruned; in `connect.json`, the marks of the
+  devices forgotten and the keys of those that went with one. `shared.json`, which holds the
   first, is written whole and flushed at each song played, a cost not measured
   (audit [DON-11](audits/2026-11-17-architecture.md#data-formats-compatibility)).
 - **Lost at exit**: the songs still waiting to be downloaded, with no word to the user
@@ -371,7 +377,9 @@ where the code falls short of them is in the [known debt](debt.md).
 - **After a crash**: partial files are swept at start; a file that does not read is put aside as
   `<name>.bad` (`manifest.corrupt.json` for the downloads' manifest, whose songs still on disk
   return to the list at the next opening; it is then renamed `manifest.read-back.json`), never written over; the exit watch ends a hung exit ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md)).
-- **Versions**: two devices talk only if their Connect `VERSION` is the same. Each kept file says
+- **Versions**: two devices speak the latest Connect version both accept (`greeting::SPOKEN`), or
+  hang up, the log of each naming the one behind; what a message holds that this build cannot read is
+  left out, the rest taken in ([ADR-0090](adr/0090-connects-versions.md)). Each kept file says
   its own ([the files](#the-files-opium-keeps)); an older one is read and converted at its next
   write, a cache at another version is read again from its service.
 
@@ -381,8 +389,8 @@ What makes a realistic change costly today. Each is weighed in the
 [architecture audit of 2026-11-16](audits/2026-11-16-architecture.md).
 
 - **A new service** adds a variant to `ProviderKind`, named in some 560 lines of 59 Rust files and 150 lines of 23 Kotlin
-  files. An older device keeps its songs, and passes them on, without showing them; Connect's other
-  messages, such as a command that names one, it cannot read.
+  files. An older device keeps its songs, and passes them on, without showing them; a queue
+  handed over is cut at the first song it cannot read, and a command that names one is left out.
 - **A new interface** (uwui, `opium-headless`, the `opium` command) finds the interface's logic
   inside `app-desktop/src/app.rs`, mixed with egui, and the phone's inside its Compose screens; the
   desktop's backend and `opium-ffi` orchestrate the services each their own way.

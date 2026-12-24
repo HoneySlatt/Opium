@@ -675,7 +675,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// SEC-4, ADR-0059: forgetting a device forgets here the chain of
+    /// SEC-4, ADR-0077: forgetting a device forgets here the chain of
     /// devices it introduced, but not one paired with the code, nor one
     /// another device introduced; none of those forgotten comes back
     /// through a later introduction.

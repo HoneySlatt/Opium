@@ -13,7 +13,7 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
   fixes, in [the history](history.md#stage-1--under-the-method-done-on-2026-11-12).
 - **Opium waits for its port in uwui's first stage**, after SlimeEngine's Stage 6d. Meanwhile it
   fixes a loss of data, a crash, a security flaw or a service that stops working, and builds the
-  five milestones below, in their order ([ADR-0086](adr/0086-the-five-milestones-left-built-while-opium-waits.md)).
+  milestones below, in their order ([ADR-0086](adr/0086-the-five-milestones-left-built-while-opium-waits.md)).
 - **Done: Kotlin's CI** (2026-11-18), in [the history](history.md#kotlins-ci-done-on-2026-11-18).
 - **Done: Final sign-outs** (2026-12-24), in
   [the history](history.md#final-sign-outs-done-on-2026-12-24).
@@ -23,7 +23,11 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
 - **Done: The files' formats and versions** (2026-12-24), in
   [the history](history.md#the-files-formats-and-versions-done-on-2026-12-24); the new desktop and APK
   installed together that day, and found working by the owner.
-- **Next: Connect's versions**, [below](#connects-versions).
+- **Done: Connect's versions** (2026-12-24), in
+  [the history](history.md#connects-versions-done-on-2026-12-24). **By hand, with the owner**, still to
+  do: the new desktop and APK installed together, as neither talks with the build before; history and
+  playlists checked on both.
+- **Next: Errors and the log**, [below](#errors-and-the-log).
 - **Then Stage 5**, the move to uwui, from the design of the last milestone
   ([ROADMAP](ROADMAP.md#stage-5--on-uwui)), and the stages after it in the
   [ROADMAP's order](ROADMAP.md#4-stages).
@@ -36,22 +40,6 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
 Each milestone below starts by reading its findings in the
 [audit](audits/2026-11-17-architecture.md); its conventions a newcomer would question are put to the
 owner at its start, then written in an ADR.
-
-## Connect's versions
-
-Not started. Audit DON-3, DON-4, SEC-4.
-
-- **Goal.** Two devices one version apart pair and sync, and the older knows it should update; a
-  forgotten device is forgotten everywhere.
-- **Delivers.** A range of versions in the hello, the common highest used; both hellos' hash in the
-  Noise prologue, the ALPN and the prologue's tag fixed; a lowest version accepted; a message's items
-  read one by one when the whole fails; digests over sorted keys, as an unknown object kept is
-  written back in another order and its part then sent again at each meeting; the forgetting of
-  [ADR-0077](adr/0077-a-forgotten-device-and-those-it-introduced.md).
-- **Done when.** A test of two versions of the wire pairs and syncs; an edited hello fails the
-  handshake; one unknown item leaves the rest of its message merged; three devices forget one.
-- **By hand, with the owner.** The new desktop and APK installed together; history and playlists
-  checked on both.
 
 ## Errors and the log
 
