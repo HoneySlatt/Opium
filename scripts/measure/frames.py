@@ -11,7 +11,9 @@ record and closes itself. Meanwhile its memory is read from /proc every 0.25 s. 
 not ended after 400 s is ended by SIGTERM to its own pid, and counts as failed, record or not. `--again` runs
 nothing: it sums up again the files that earlier runs left in <out-dir>, keeping the load average
 read when they ended (the system's, over 1, 5 and 15 minutes, the measured app's work included),
-or none if no earlier summary is there.
+or none if no earlier summary is there. The load other programs put on the machine before and
+during each run is in its memory file (load.py); a disturbed run is said on standard error and in
+the summary's `disturbed`, and its figures stay with the others.
 
 For every run, in <out-dir>: the record (<scenario>-<n>.csv), the memory with the time the program
 was started (<scenario>-<n>-mem.json) and the app's standard error (<scenario>-<n>.log); then
@@ -46,6 +48,9 @@ import subprocess
 import sys
 import threading
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # `python3 -I` leaves it out
+import load as machine_load  # noqa: E402
 
 again = sys.argv[1] == "--again"
 if again:
@@ -84,12 +89,14 @@ def measure(run):
     if os.path.exists(record):
         os.remove(record)
     samples, stop = [], threading.Event()
+    recorder = machine_load.before_the_run()
     with open(os.path.join(out, f"{scenario}-{run}.log"), "w") as log:
         started = time.time()
         app = subprocess.Popen(
             ["unshare", "--user", "--map-current-user", "--net", run_sh, profile,
              f"OPIUM_MEASURE={scenario}", f"OPIUM_MEASURE_OUT={record}"],
             stdout=subprocess.DEVNULL, stderr=log)
+        recorder.running(app.pid)
         watcher = threading.Thread(target=watch_memory, args=(app.pid, samples, stop), daemon=True)
         watcher.start()
         timed_out = False
@@ -102,7 +109,8 @@ def measure(run):
         stop.set()
         watcher.join()
     with open(os.path.join(out, f"{scenario}-{run}-mem.json"), "w") as mem:
-        json.dump({"started": started, "timed_out": timed_out, "samples": samples}, mem)
+        json.dump({"started": started, "timed_out": timed_out, "samples": samples,
+                   "load": recorder.summary()}, mem)
 
 
 def read_record(path):
@@ -247,6 +255,10 @@ def sum_up(run):
         reasons.append("ended by SIGTERM after 400 s")
     if reasons:
         print(f"run {run}: left out: {'; '.join(reasons)}", file=sys.stderr)
+    # Runs from before 2026-12-24 recorded no load.
+    disturbed = memory.get("load", {}).get("disturbed")
+    if disturbed:
+        machine_load.say(memory["load"], f"run {run}")
     useful = next((i for i, f in enumerate(frames) if f["phase"] == "useful"), None)
     if useful is None:
         print(f"run {run}: no first useful frame (ended: {facts.get('ended')})", file=sys.stderr)
@@ -258,6 +270,7 @@ def sum_up(run):
     return {
         "run": run,
         "failed": "; ".join(reasons) or None,
+        "disturbed": disturbed,
         "facts": facts,
         "start_ms": round((first["start"] + (first["cpu_ms"] or 0) / 1e3 - started) * 1e3, 1),
         "useful_cpu_ms": first["cpu_ms"],
@@ -295,7 +308,7 @@ for result in results:
             every.setdefault(name, {"cpu": [], "interval": []})
             every[name]["cpu"] += phase["cpu"]
             every[name]["interval"] += phase["interval"]
-    print(json.dumps({k: result.get(k) for k in ("run", "failed", "start_ms", "useful_cpu_ms",
+    print(json.dumps({k: result.get(k) for k in ("run", "failed", "disturbed", "start_ms", "useful_cpu_ms",
                                                  "after_useful_ms", "memory_mib")}))
     for name, phase in result["phases"].items():
         print(f"  {name}: {json.dumps(phase)}")

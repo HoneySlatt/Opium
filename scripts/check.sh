@@ -105,9 +105,12 @@ cargo clippy -p apple-music --all-targets --features fuzzing --locked -- -D warn
 step "build and tests"
 cargo test --workspace --locked
 
-# frames.py judges which runs' figures stand (a scroll that stopped short is left out).
+# frames.py judges which runs' figures stand (a scroll that stopped short is left out), load.py which
+# ones other programs disturbed, startup.py reads the compositors' event streams.
 step "the measuring scripts' tests"
-python3 -I scripts/measure/test_frames.py
+for tests in frames load startup; do
+    python3 -I "scripts/measure/test_$tests.py"
+done
 
 step "documentation"
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked

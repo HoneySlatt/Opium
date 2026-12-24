@@ -6,7 +6,9 @@
 # For each pair (3 by default): 30 s of power.py with no Opium running; then the release build
 # started through run.sh on $WAYLAND_DISPLAY, 30 s to settle, 30 s of power.py beside sample.py,
 # and the run ended with SIGTERM to its own pid. A difference within the sensor's noise (about
-# ±2 W on the owner's desktop) reads as none. Refuses to start if an Opium already runs.
+# ±2 W on the owner's desktop) reads as none. The load other programs put on the machine is recorded
+# before each pair (load-<pair>.json) and beside the open half (sample.py), and a disturbed one said
+# on standard error (load.py). Refuses to start if an Opium already runs.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 profile=$1 out=$2 pairs=${3:-3}
@@ -16,6 +18,7 @@ for i in $(seq "$pairs"); do
         echo "an Opium already runs: whose? (CONTRIBUTING.md, \"The owner's own window\")" >&2
         exit 1
     fi
+    python3 -I "$here/load.py" 3 > "$out/load-$i.json"
     python3 -I "$here/power.py" 30 "$out/power-closed-$i.json"
     "$here/run.sh" "$profile" > "$out/run-power-$i.log" 2>&1 &
     pid=$!

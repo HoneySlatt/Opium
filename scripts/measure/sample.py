@@ -5,11 +5,15 @@ usage: scripts/measure/sample.py <pid> <seconds> <out.json>
 
 A wake-up is a context switch, voluntary or not, read from /proc/<pid>/task/*/status each second;
 CPU time is utime + stime from /proc/<pid>/stat. The JSON keeps the per-second totals, the
-switches of each thread name per second, each thread name's totals and the memory at the end; the
-summary printed gives the rate, its median and extremes, and each waking thread. The quality bar's
-"at rest" rows are measured with it (docs/ROADMAP.md).
+switches of each thread name per second, each thread name's totals, the memory at the end, and under
+"load" the machine and what other programs did meanwhile (load.py); the summary printed gives the
+rate, its median and extremes, and each waking thread. The quality bar's "at rest" rows are measured
+with it (docs/ROADMAP.md).
 """
 import json, os, sys, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # `python3 -I` leaves it out
+import load  # noqa: E402
 
 pid, secs, out = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
 HZ = os.sysconf("SC_CLK_TCK")
@@ -52,6 +56,8 @@ def mem():
     return {k: st[k].strip() for k in ("VmRSS", "RssAnon", "RssFile", "RssShmem", "VmHWM", "Threads")}
 
 
+recorder = load.Recorder()
+recorder.running(pid)
 prev = read_tasks()
 cpu0 = proc_cpu()
 t0 = time.monotonic()
@@ -97,6 +103,7 @@ res = {
     "per_second_by_name": per_second_by_name,
     "by_name": dict(sorted(by_name.items(), key=lambda kv: -(kv[1]["vol"] + kv[1]["nonvol"]))),
     "mem_end": mem(),
+    "load": recorder.summary(),
 }
 json.dump(res, open(out, "w"), indent=1)
 ps = sorted(per_second)
@@ -108,3 +115,4 @@ for n, e in res["by_name"].items():
         col = sorted(sec.get(n, 0) for sec in per_second_by_name)
         print(f"  {n:22s} x{e['threads']:<3d} {w/elapsed:7.2f}/s  median {col[len(col)//2]}/s max {col[-1]}  (vol {e['vol']}, nonvol {e['nonvol']}, cpu {e['cpu_ticks']} ticks)")
 print(" ", res["mem_end"])
+load.say(res["load"])
