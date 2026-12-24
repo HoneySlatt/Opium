@@ -1,7 +1,8 @@
 # 0087. The files' formats and versions
 
 - Status: Accepted; supersedes in part [0086](0086-the-five-milestones-left-built-while-opium-waits.md)
-  (the formats' conventions)
+  (the formats' conventions); superseded in part by [0088](0088-what-an-older-opium-keeps-and-going-back-to-it.md)
+  (what an older build keeps, and going back to one)
 - Date: 2026-12-24
 
 ## Context

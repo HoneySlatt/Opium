@@ -80,7 +80,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   handing its files over (`main.rs`, frozen).
 - **The window's thread waits on the shared state** at 100,000 songs: the writer serializes every
   playlist under the state's lock (up to 77 ms measured), and each sync's part makes the window
-  read every playlist again (46 ms), up to 19 times for a playlist of 100,000 songs, which W3's fix
+  read every playlist again (91 ms), up to 19 times for a playlist of 100,000 songs, which W3's fix
   made reachable; the same holds when a playlist's cover is asked of the shared state.
 - **The settings are saved on the window's thread** (`Settings::save`, frozen callers), flushed to
   disk with their folder since M1.15: a few milliseconds a change on a slow disk.
@@ -141,8 +141,19 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 
 ## Waiting for Stage 7, the library
 
-- **A downloads' folder whose manifest was once put aside** never sweeps a leftover sealed file
-  again: a sealed file that neither manifest names stays on the disk.
+- **A downloads' folder whose manifest was once put aside, or an older copy put back**, never sweeps a
+  leftover sealed file again: a sealed file that no manifest names stays on the disk. A leftover newer
+  than the manifest passes for such a copy
+  ([ADR-0088](adr/0088-what-an-older-opium-keeps-and-going-back-to-it.md)).
+- **What an older build still loses of a newer one's**: a whole number past 64 bits, in a field it does
+  not know, becomes a fraction; a codec it does not know, in a row made of a song whose other rows it
+  no longer holds, is written `{"Other": name}`, which a build that knows the codec should read as it;
+  what was said of a play goes when the song is played again; a song copied from one playlist to
+  another keeps only what the history and the last session say of it.
+- **A playlist holding only songs of a service this build does not know** looks empty; deleting it
+  deletes them on every device.
+- **A file whose `version` is no longer its first key**, sorted by some tool, is taken for version 1.
+  Once a file reaches version 2, it would be written over with no copy.
 - **Copies of an older version outlive what the user clears**: the recent searches cleared on the
   phone stay in `recently-searched.json.v1`, as ADR-0087 has Opium delete no copy. To settle with the
   owner before the first release, as before `shared.json` or `playlists.json` change version: their

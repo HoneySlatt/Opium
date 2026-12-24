@@ -31,6 +31,22 @@ No start is shown slower. The work grows by 1.4 %: the versions, and the day eac
 from a file of its own. Not measured: a service's lists, read again once by the first start after the update, as
 nothing was signed in; the phone's start.
 
+**A library of 100,000 songs**, all in one playlist and all downloaded: files of 3, 78 and 83 MB, release builds.
+*After* is the build with [ADR-0088](adr/0088-what-an-older-opium-keeps-and-going-back-to-it.md)'s fixes. **Disturbed**
+as above, at a load of 16 to 25: the least of 10 runs before, of 5 after, which two sittings gave.
+
+| Measure | Before | After |
+|---|---|---|
+| Shared state opened, on the app's start | 19 ms | 25 ms |
+| Its playlists loaded, off the window's thread | 375 ms | 444 ms |
+| A song played, on the window's thread | 3.3 ms | 4.3 ms |
+| Digest of the whole / one playlist read | 87 / 62 ms | 97 / 91 ms |
+| Memory of the shared state alone | 217 MB | 236 MB |
+| Downloads opened; highest memory | 278 ms; 174 MB | 329 ms; 182 MB |
+
+This is what keeping the unknown costs: each row is read in a way that sets aside the fields it does not know. The
+saves are lost in the disk's noise.
+
 ## Rust 1.99 against 1.100, *Rust 1.100* (2026-12-24)
 
 What the update had to leave no worse: start-up, rest and the program's size. **A new machine**: AMD

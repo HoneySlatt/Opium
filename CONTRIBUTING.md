@@ -93,7 +93,9 @@ without the others, nothing is cached, the files are not opened, or there are no
 Each file, its owner and its version are in the
 [architecture](docs/ARCHITECTURE.md#the-files-opium-keeps). A profile a newer Opium wrote is refused
 at start, the reason on standard error, and nothing in it is written: go back to that build, or put
-back the copies it made; a sign-in has none, delete its file and sign in again ([ADR-0087](docs/adr/0087-the-files-formats-and-versions.md)).
+back the copies it made. A sign-in has none: delete its file and sign in again. A device forgotten
+since the copy is paired again: forget it again
+([ADR-0088](docs/adr/0088-what-an-older-opium-keeps-and-going-back-to-it.md)).
 
 ## Commands
 

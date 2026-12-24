@@ -99,7 +99,8 @@ recovery](#limits-and-recovery).
   Devices compare digests (`synced::Digest`, FNV-1a over each part's JSON) before sending what
   differs. On disk: `shared.json` (the device's id and its copy, but for the playlists),
   `playlists.json`, and the playlists' chosen covers under `covers/`. A row of a service this build
-  does not know, or a field, is kept, merged and sent on, and not shown; a file that does not read is
+  does not know, or a field, is kept, merged and sent on, and not shown
+  ([ADR-0088](adr/0088-what-an-older-opium-keeps-and-going-back-to-it.md)); a file that does not read is
   put aside as `<name>.bad`, then `.bad.1`, `.bad.2`…, never written over.
 - **`crates/connect`**: Opium Connect: finding, pairing, encrypted connections, control, handoffs,
   sharing `synced`'s state, lending songs; on the local network and through iroh
@@ -271,7 +272,7 @@ again without losing anything of the user's.
 | Config: `settings.toml` | The settings | `desktop::settings` | No | 1 |
 | Config: `shared.json` | What the devices keep in common, but the playlists; this device's id | `synced` | No | 1 |
 | Config: `playlists.json` | Opium's own playlists | `synced` | No | 1 |
-| Config: `covers/` | The playlists' chosen covers | `synced` | No | none: pictures |
+| Config: `covers/` | The playlists' chosen covers, as files | `synced` | Yes, from `playlists.json` | none: pictures |
 | Config: `connect.json` | This device's key and the paired devices | `connect` | No | 1 |
 | Config: `files-added.json` | The day each file joined the library | `local` | No | 1 |
 | Config: `apple-seen.json` | When Apple's songs were first seen | `apple-music` | No | 2 |
@@ -306,7 +307,8 @@ renamed over it.
 | Cache: covers, the car's covers, covers' colours | Pictures and colours | `playback/`, `ui/`, Coil | Yes | none |
 
 Beside them stand the copies Opium makes and never deletes: `<name>.v<version>` before a file
-changes version, `<name>.bad` (`manifest.corrupt.json` for the downloads) when one does not read; a
+changes version, `<name>.bad` (`manifest.corrupt.json`, then `manifest.read-back.json`, for the
+downloads) when one does not read; a
 sign-in that does not read is asked for again. Both apps still read `history.json` and
 `session.json`, which `shared.json` replaced, and the phone the sign-in in `apple-token`, moved to
 its vault.
@@ -367,7 +369,7 @@ where the code falls short of them is in the [known debt](debt.md).
   deadline ([debt](debt.md)).
 - **After a crash**: partial files are swept at start; a file that does not read is put aside as
   `<name>.bad` (`manifest.corrupt.json` for the downloads' manifest, whose songs still on disk
-  return to the list at the next opening), never written over; the exit watch ends a hung exit ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md)).
+  return to the list at the next opening; it is then renamed `manifest.read-back.json`), never written over; the exit watch ends a hung exit ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md)).
 - **Versions**: two devices talk only if their Connect `VERSION` is the same. Each kept file says
   its own ([the files](#the-files-opium-keeps)); an older one is read and converted at its next
   write, a cache at another version is read again from its service.

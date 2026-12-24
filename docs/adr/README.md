@@ -115,4 +115,5 @@ How the numbers came to be:
 | [0084](0084-the-lyrics-word-by-word-from-apple-music-alone.md) | Lyrics: word by word from Apple Music alone, the song's own source first, LRCLIB alone by default | Accepted; supersedes 0074 |
 | [0085](0085-opium-paused-until-uwuis-first-stage.md) | Opium paused until uwui's first stage | Superseded by 0086; supersedes 0051 |
 | [0086](0086-the-five-milestones-left-built-while-opium-waits.md) | The five milestones left built while Opium waits for uwui | Accepted; supersedes 0085; superseded in part by 0087 |
-| [0087](0087-the-files-formats-and-versions.md) | The files' formats and versions | Accepted; supersedes in part 0086 |
+| [0087](0087-the-files-formats-and-versions.md) | The files' formats and versions | Accepted; supersedes in part 0086; superseded in part by 0088 |
+| [0088](0088-what-an-older-opium-keeps-and-going-back-to-it.md) | What an older Opium keeps, and going back to one | Accepted; supersedes in part 0087 |

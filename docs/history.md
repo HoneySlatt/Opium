@@ -23,6 +23,9 @@ build nor to an older one ([ADR-0087](adr/0087-the-files-formats-and-versions.md
 - The shared state's rows, the downloads' entries and the pairings have types of their own
   (`opium_core::kept`): a song of an unknown service, a field or a value goes through an older build,
   to its disk and to the other devices, unchanged. The services' names are spelt in the code.
+- The closing review then found what an older build still dropped or replaced, and what going back to one
+  cost; fixed before this build is the older one
+  ([ADR-0088](adr/0088-what-an-older-opium-keeps-and-going-back-to-it.md)).
 - A downloads' manifest put aside is read back at the next opening; removing many songs saves it once.
 - The day each file joined the library moved from the cache to `files-added.json`.
 - The phone plays, tags and reads the lyrics of a file of its own only: a `content://` id stamped by
