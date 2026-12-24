@@ -192,7 +192,7 @@ Each scenario is a realistic change or failure, its criterion, and how it is che
 | Offline | Sealed downloads, DRM songs tied to a subscription confirmed in 30 days ([ADR-0080](adr/0080-downloads-sealed-for-thirty-days.md)) |
 | Lyrics | The song's own source, then LRCLIB, other sites opt-in ([ADR-0074](adr/0074-the-lyrics.md)) |
 | Quality bar | Tiers and budgets ([ADR-0067](adr/0067-the-quality-bar.md)) |
-| Desktop window | Frozen until the move to uwui, but for data loss, crashes, security flaws and M1.14's instruments; agents drive it through uwui then ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)) |
+| Desktop window | Frozen until the move to uwui, but for data loss, crashes, security flaws, M1.14's instruments and mechanical changes that show nothing new; agents drive it through uwui then ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)) |
 | The phone's benchmarks | Macrobenchmark with Perfetto, from Stage 5 ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)) |
 | The phone's screens | uwui, without condition, fixed until it matches Compose; Compose frozen until uwui replaces it, screen by screen; the Kotlin system layer goes on ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md), [ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)) |
 

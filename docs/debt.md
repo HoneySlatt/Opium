@@ -7,6 +7,10 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 
 ## Not waiting for a stage
 
+- **The ROADMAP's high tier names the owner's former computer** (Ryzen 7 5800X), replaced on
+  2026-12-18 by a Ryzen 7 7800X3D and an RX 9070 XT: whether the bar moves to it is the owner's to
+  decide. It also says that the window draws through OpenGL, where in a headless Yuna it drew
+  through Vulkan (2026-12-24, not checked on the owner's display).
 - **The code's comments name superseded ADRs** (ADR-0014, ADR-0017, ADR-0044…): the milestone that
   gave each topic one ADR changed no code. Each opens on the one in force, by its status; a change
   that touches such a comment names that one.

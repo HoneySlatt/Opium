@@ -31,9 +31,11 @@ when nothing is due, and destroys the instance at shutdown. It is written from
 [its specification](../specs/widevine-host.md).
 
 **Sessions are temporary and nothing persists**: no distinctive identifier, no persistent state, no
-file storage given to the CDM, `SessionType::kTemporary`. No licence is kept: one is asked for each time a
-song is played; when, and how fast, is in [ADR-0052](0052-apples-licences-paced-in-one-place.md) and
-[ADR-0060](0060-what-a-fetch-is-for-said-by-the-frozen-window.md). When a paused song's session closes is in
+file storage given to the CDM, `SessionType::kTemporary`. No licence is
+kept: one is asked for each time a song is opened. Apple Music's are paced, and a song read ahead
+because the pointer rests on it asks for its own only once it is played
+([ADR-0052](0052-apples-licences-paced-in-one-place.md),
+[ADR-0060](0060-what-a-fetch-is-for-said-by-the-frozen-window.md)). When a paused song's session closes is in
 [ADR-0041](0041-a-paused-protected-songs-session-closes-after-a-long-pause.md).
 
 **On Android the crate is a stub**: the phone's own MediaDrm decrypts, inside ExoPlayer

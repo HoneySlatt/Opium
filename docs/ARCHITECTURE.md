@@ -313,8 +313,8 @@ where the code falls short of them is in the [known debt](debt.md).
 What makes a realistic change costly today. Each is weighed in the
 [architecture audit of 2026-11-16](audits/2026-11-16-architecture.md).
 
-- **A new service** adds a variant to `ProviderKind`, named in some 550 lines of 50 Rust files and 151
-  lines of 23 Kotlin files; older devices cannot read a message that names it.
+- **A new service** adds a variant to `ProviderKind`, named in some 560 lines of 59 Rust files and 150 lines of 23 Kotlin
+  files; older devices cannot read a message that names it.
 - **A new interface** (uwui, `opium-headless`, the `opium` command) finds the interface's logic
   inside `app-desktop/src/app.rs`, mixed with egui, and the phone's inside its Compose screens; the
   desktop's backend and `opium-ffi` orchestrate the services each their own way.

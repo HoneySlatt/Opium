@@ -31,8 +31,8 @@ how to file an issue. No code of the app changed.
 - The measuring scripts read Niri and Yuna where they read Umbriel, and record the machine and the
   load of other programs; a disturbed run says so.
 
-Every measuring script but the phone's and the CDM's was run once in a headless Yuna, on a
-throwaway profile, the machine loaded by another session; no figure is kept. On
+`startup.py`, `rest.sh` (so `sample.py` and `memwatch.py`), `frames.py` and `power-compare.sh` were
+each run in a headless Yuna, on throwaway profiles, the machine loaded by another session; no figure is kept. On
 the owner's desktop, Niri's events were read but `startup.py … map` was not run.
 
 ### Rust 1.100 (done on 2026-12-24)

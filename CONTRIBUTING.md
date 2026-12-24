@@ -26,7 +26,7 @@ but the app may find no graphics driver and stop with `FailedToCreateSurfaceForA
    ```
 
 3. **Check**: `scripts/check.sh` runs all that CI runs for the desktop; its first run builds
-   everything, which takes GitHub's machines about 25 minutes and up to 16 GB of disk ([the
+   everything, which takes GitHub's machines about 25 minutes; keep a few tens of GB of disk free ([the
    commands](#commands)). The phone's is [apart](#the-phones-build).
 4. **Run it on a [throwaway profile](#a-throwaway-profile)**, never on your own: no sign-in, no
    network, nothing of yours read or written. A few music files copied into a folder, named as
