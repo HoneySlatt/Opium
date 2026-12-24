@@ -3,10 +3,40 @@
 How the code is organised now, for a developer who has never seen it. Decisions and their reasons
 are in [`adr/`](adr/README.md); the contracts of each item are in the code's documentation.
 
+## In one page
+
 Opium is two programs over one Rust core: a desktop app for Linux, drawn with egui, and an Android
 app in Kotlin with Jetpack Compose, which calls the core through UniFFI
 ([ADR-0075](adr/0075-the-android-app.md)). Everything is one Cargo workspace
 (`Cargo.toml`, edition 2024, GPL-3.0-or-later) and one Gradle project (`android/`).
+
+**The parts**, each layer using only those above it in the table, but where
+[Dependencies](#dependencies) says otherwise:
+
+| Layer | Crates | What it does |
+|---|---|---|
+| Model | `opium-core` | What a song, an album, a service and a queue are; no network, no window |
+| Tools | `cenc`, `widevine`, `browser-signin`, `lyrics` | Protected files, the browser's CDM, the sign-in through a browser, the lyrics sites |
+| Services | `apple-music`, `soundcloud`, `navidrome`, `local`, joined by `services` | Each implements `opium_core::Provider`; `services` makes them one library |
+| Kept and shared | `downloads`, `synced`, `connect` | Sealed downloads, what the user's devices share, and how they talk |
+| Desktop | `player`, `motion`, `desktop`, then `app-desktop`, the window | The sound through PipeWire, the workings without a toolkit, the drawing |
+| Phone | `opium-ffi`, then `android/` | The core exported to Kotlin; Kotlin plays, keeps the secrets and draws |
+
+**The main flows**, each told in full [below](#main-flows):
+
+- **Start**: the desktop takes its profile's lock, opens the window, then connects each service
+  and shows the library as last read before reading it again.
+- **A song**: a click asks the backend for the song; its service makes it playable; the player
+  decodes it and gives it to PipeWire at its own rate. On the phone, ExoPlayer plays it.
+- **A reply**: nothing the window asks for makes it wait; the answer comes on a channel and wakes
+  it.
+- **Opium Connect**: paired devices compare what they share, then send each other what differs.
+- **A download**: fetched as for playing, sealed on disk, and opened again only by the player.
+
+**What holds everywhere**: only `app-desktop` names the toolkit; a service never knows another; the
+window's thread never waits; protected audio is never kept in the clear. The rest is in
+[Invariants and ownership](#invariants-and-ownership) and
+[Limits and recovery](#limits-and-recovery).
 
 ## Parts
 
@@ -20,7 +50,8 @@ app in Kotlin with Jetpack Compose, which calls the core through UniFFI
   cover palettes and colour maths, `Growing`, a reader of a file still downloading, and `files`:
   `write_whole`, the one way the apps write a file they keep whole (whole or not at all, flushed but
   for caches; the downloaded songs are streamed, the tag writes keep their own journal, and the
-  phone's Kotlin writes its vault and themes itself), `put_aside` for a file that does not read, and `sweep_partials`. No network, no UI. Its `ffi` feature derives the types for UniFFI.
+  phone's Kotlin writes its vault and themes itself), `put_aside` for a file that does not read, and
+  `sweep_partials`. No network, no UI. Its `ffi` feature derives the types for UniFFI.
 - **`crates/apple-music`**: Apple Music through its web player's private API: the developer
   token from the web player (`auth.rs`), the sign-in (`signin`), library, catalog, search, radio,
   lyrics, animated covers, a station's next songs (`station.rs`), and playback through
@@ -82,12 +113,12 @@ app in Kotlin with Jetpack Compose, which calls the core through UniFFI
   ([ADR-0019](adr/0019-the-workings-apart-from-the-drawing.md)): `backend` (the services and the
   player's sources on a tokio runtime, `Request`/`Reply`, and `backend/downloading.rs`), `settings`,
   `cache` (the library as last read), `covers` (covers on disk, their signing and fetch queue),
-  `folders` (the config, cache and data folders, as XDG says), `instance` (the lock that keeps one
-  Opium per profile, [ADR-0081](adr/0081-one-instance-per-profile.md)), `mpris` (media controls, and handing files to the running
-  instance, [ADR-0081](adr/0081-one-instance-per-profile.md)),
+  `folders` (the config, cache and data folders, as XDG says), `instance` (the file lock that keeps
+  one Opium per profile) and `mpris` (media controls, and what a second start hands to the running
+  one, over the session bus; [ADR-0081](adr/0081-one-instance-per-profile.md) for both),
   `devices` (Opium Connect on the desktop), `soundcloud_browser`, `palette`, `exit`
-  ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md)). It knows no toolkit: it wakes the window through
-  `desktop::Wake`.
+  ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md)). It knows no toolkit: it wakes the
+  window through `desktop::Wake`.
 - **`crates/app-desktop`** (binary `opium`): the window, drawn with egui on eframe
   ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)): `main.rs` (core dumps off, the instance's lock, the window),
   `app.rs` (the interface's state and much of its logic, about 6 300 lines), `ui/` (one module per
@@ -141,8 +172,9 @@ Rules that keep it so:
 ### Start-up of the desktop app
 
 1. `main` turns core dumps off ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md))
-   and takes the profile's lock (`desktop::instance`, [ADR-0081](adr/0081-one-instance-per-profile.md)): held by a running Opium, it
-   hands that one the files named on the command line, or raises it, through the session bus, and
+   and takes the profile's lock (`desktop::instance`, a lock on a file,
+   [ADR-0081](adr/0081-one-instance-per-profile.md)): held by a running Opium, it hands that one the
+   files named on the command line, or raises it, over the session bus (`desktop::mpris`), and
    exits. Then it sweeps the partial files a crash left (`backend::sweep_partials`).
 2. eframe opens the window; `App::new` loads the settings, resolves the theme, opens the shared
    state (`synced::Kept`), starts Opium Connect (`devices::Devices::start`), starts the backend
@@ -186,18 +218,19 @@ has no wake: while music plays, `logic()` asks for a frame every 250 ms to read 
 The node (`connect::Node`, on a one-thread tokio runtime of its own) listens on TCP 47820,
 announces itself and browses over mDNS, and redials paired devices; away from home it uses iroh.
 A connection proves pairing through Noise with the pairing key. On connecting, two devices
-exchange digests, then whatever of `synced::Shared` differs, cut into messages of at most 4 MiB
-(`Shared::into_parts`, [ADR-0079](adr/0079-the-shared-state-merged-and-sent-in-parts.md)); afterwards each
-change made by `synced::Kept` goes out as it is made. What another device sends is written to disk
-once it stops coming, within 5 s. A list played or queued on another device is cut to what its
-queue keeps. Events (a device seen, a command, a change received) come
-back to the window through a channel and its `Wake`. A handoff carries the queue (`Handoff`) to
-the device that takes over.
+exchange digests, then whatever of `synced::Shared` differs, which the sender cuts into messages of
+at most 4 MiB (`Shared::into_parts`,
+[ADR-0079](adr/0079-the-shared-state-merged-and-sent-in-parts.md)); afterwards each change made by
+`synced::Kept` goes out as it is made. What another device sends is written to disk once it stops
+coming, within 5 s. A list played or queued on another device is cut to what its queue keeps.
+Events (a device seen, a command, a change received) come back to the window through a channel and
+its `Wake`. A handoff carries the queue (`Handoff`) to the device that takes over.
 
 ### A download, sealed and played back
 
-1. Download from a menu: the song joins the queue of `downloads::queue`, which fetches one song at a
-   time through the app's `Fetcher` (on the desktop, as playing would, the CDM decrypting).
+1. Download from a menu: the song joins the queue of `downloads::queue`, which keeps one song at a
+   time through the app's `Fetcher` (on the desktop, as playing would, the CDM decrypting), the next
+   one's fetch (its licence, its first bytes) under way meanwhile.
 2. The bytes are written through `sealed::Writer` into a `.part` file of an opaque name, then kept:
    the manifest is written aside and renamed into place.
 3. Played back: the backend finds the song in the store (`Downloads::open`), `Store::judge` checks its standing
@@ -224,6 +257,13 @@ where the code falls short of them is in the [known debt](debt.md).
 
 - **The services** belong to the backend's thread and its tokio runtime on the desktop, to the
   core's `Session` on the phone. The window and Kotlin only send requests to them.
+- **What plays, and what the interface shows**, belong to the apps, each in its own way. On the
+  desktop the window's `App` (`app-desktop/src/app.rs`) owns the play queue, the `Player`, the media
+  controls, Opium Connect's `Devices`, the settings, the lists as shown and the retries, all on its
+  own thread; it only holds a handle to the backend. On the phone the Kotlin system layer does:
+  `playback/` the queue and ExoPlayer, `data/` the lists, the settings and the vault. No layer is
+  shared between them (audit [ARC-1](audits/2026-11-17-architecture.md#the-applications-layer)):
+  *The shared layer's design* in the [PLAN](PLAN.md#the-shared-layers-design) decides one.
 - **A sign-out** is counted in `services::SignOuts`, one count per service, shared by the
   desktop's backend and `opium-ffi`. Work notes the count as it starts (a `Fence`) and checks it,
   under the count's lock, before installing a service, writing a token, credentials or a cache,
@@ -236,8 +276,8 @@ where the code falls short of them is in the [known debt](debt.md).
 - **The CDM** belongs to its one thread, `cdm`; everything else sends it requests.
 - **The shared state** belongs to `synced::Kept`, behind its lock; its merge ignores order and
   repetition, and a deletion is final (`crates/synced/src/tests.rs`).
-- **The downloads' store** owns its manifest and takes its own lock; the queue fetches one song at a
-  time.
+- **The downloads' store** owns its manifest and takes its own lock. **The songs waiting to be
+  downloaded** belong to `downloads::queue`, in memory only.
 - **The profile** belongs to the instance that holds its lock
   ([ADR-0081](adr/0081-one-instance-per-profile.md)).
 - **Opium Connect's node** owns its one-thread runtime and its connections.
@@ -245,9 +285,18 @@ where the code falls short of them is in the [known debt](debt.md).
 
 ## Limits and recovery
 
-- **Bounded**: the history keeps 100 songs (`KEPT` in `crates/synced/src/history.rs`); a Connect message is at most
-  4 MiB; the downloads' queue fetches one song at a time; what another device sends is written to
-  disk within 5 s of its last part.
+- **Bounded**: the history keeps 100 songs (`KEPT` in `crates/synced/src/history.rs`); a Connect
+  device sends the shared state in messages of at most 4 MiB, and takes in one of at most 32 MiB
+  once encrypted, 64 KiB before (`crates/connect/src/wire.rs`); the downloads' queue keeps one song
+  at a time, one more being fetched; what another device sends is written to disk within 5 s of its
+  last part.
+- **Only grows**: in the shared state, when each new song was first seen (`seen`) and the deletion
+  marks of playlists, never pruned. `shared.json`, which holds the first, is written whole and
+  flushed at each song played. The downloads' manifest is written whole once for each song removed, so removing many
+  writes it as many times. Neither cost is measured
+  (audit [DON-11](audits/2026-11-17-architecture.md#data-formats-compatibility)).
+- **Lost at exit**: the songs still waiting to be downloaded, with no word to the user
+  (audit [ARC-5](audits/2026-11-17-architecture.md#the-applications-layer)).
 - **Not bounded yet**: Connect's sender queues a whole sync before writing it; one thread per cover
   file; a failed service retried every minute; a connect kept alive by a server with no overall
   deadline ([debt](debt.md)).
@@ -269,8 +318,9 @@ What makes a realistic change costly today. Each is weighed in the
   inside `app-desktop/src/app.rs`, mixed with egui, and the phone's inside its Compose screens; the
   desktop's backend and `opium-ffi` orchestrate the services each their own way.
 - **Another platform** replaces code that is Linux-only today: PipeWire in `player`, D-Bus in
-  `desktop::mpris` and `desktop::instance`, the Secret Service in `downloads`, XDG folders in
-  `desktop::folders`.
+  `desktop::mpris`, the Secret Service in `downloads`, XDG folders in `desktop::folders`, and
+  smaller pieces across the crates
+  (audit [PLT-1](audits/2026-11-17-architecture.md#platforms)).
 
 ## Where to start reading
 

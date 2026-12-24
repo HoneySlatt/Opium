@@ -7,7 +7,7 @@ where it is decided or built.
 uwui's declaration, with its parameters, its family and its permission; the `opium` command runs
 the same ones. Nothing answers an agent that the user has not accepted, and a change to an account
 at a service is confirmed in the window each time
-([ADR-0067](adr/0067-the-quality-bar.md)).
+([ADR-0072](adr/0072-actions-for-users-agents-and-the-opium-command.md)).
 
 **Away from home.** Paired devices that are not on the same network, reaching each other through
 iroh, straight or through a relay ([ADR-0076](adr/0076-opium-connect-at-home-and-away.md)).
@@ -18,7 +18,7 @@ SoundCloud's ([ADR-0007](adr/0007-one-library-and-the-best-copy.md), `opium_core
 
 **Blank window.** A program that only clears its window and presents it, measured in the same run
 as Opium so that Opium's *own cost*, what it adds above that window, is known (SlimeEngine's
-ADR-0213, [ADR-0071](adr/0071-themes-and-the-interface.md)).
+ADR-0213, [ADR-0067](adr/0067-the-quality-bar.md)).
 
 **Browser seam.** The way every change to SoundCloud (a like, a follow, a playlist edit) is sent:
 through a `soundcloud::Browser` that sends it as the user's browser would, so that SoundCloud's bot
@@ -89,9 +89,8 @@ every paired device (`ProviderKind::Opium`, [ADR-0079](adr/0079-the-shared-state
 
 **Optional piece.** A part of Opium that a build can leave out whole, as a Cargo feature, planned at
 Stage 2: each online service, the Widevine layer, and seven more pieces that talk beyond Opium,
-which [ADR-0068](adr/0068-what-opium-is-to-become.md) and
-[ADR-0068](adr/0068-what-opium-is-to-become.md) list. *Native* parts are always built,
-perhaps off by default ([ADR-0068](adr/0068-what-opium-is-to-become.md)).
+which [ADR-0068](adr/0068-what-opium-is-to-become.md) lists. *Native* parts are always built,
+perhaps off by default.
 
 **Own cost.** What a program adds above a *blank window* on the same machine: memory, start,
 processor, power, a frame's time, the package's size (SlimeEngine's ADR-0213).
@@ -145,9 +144,9 @@ Opium plays from the song's enhanced HLS ([ADR-0062](adr/0062-apple-music-throug
 **Specification.** A file of [`docs/specs/`](specs/README.md) saying what a part of Opium must do
 (formats, requests, steps, errors) apart from its code: the only input of a clean-room rewrite.
 
-**Standby.** Opium's wait, from M1.6, for SlimeEngine's Stage 6d, with no work on it meanwhile
-([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)); ended for Stage 1's last
-milestones on 2026-11-07 ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)).
+**Standby.** Opium's wait, from M1.6, for SlimeEngine's Stage 6d, with no work on it meanwhile;
+ended for Stage 1's last milestones on 2026-11-07
+([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)).
 
 **Station.** A radio station: live (on air now), an episode (a show that aired, from its start), or
 a station of songs that the service picks one after the other (`opium_core::model::Station`).

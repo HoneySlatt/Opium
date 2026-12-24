@@ -1,14 +1,10 @@
 # Roadmap
 
 > **Decided by the owner on 2026-11-04**, when the project came under its method; its quality bar on
-> 2026-11-05, and its order the same day
-> ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md),
-> [ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)); the move to MIT OR
-> Apache-2.0 the same day too ([ADR-0061](adr/0061-the-licence-and-the-code-from-kopuz.md)),
-> given up on 2026-11-06 for the GPL
-> ([ADR-0061](adr/0061-the-licence-and-the-code-from-kopuz.md)); what Opium is to
-> become, its stages 6 to 10, on 2026-11-06 too ([ADR-0068](adr/0068-what-opium-is-to-become.md));
-> what uwui's decisions of 2026-11-07 change for Opium, the same day
+> 2026-11-05 ([ADR-0067](adr/0067-the-quality-bar.md)), and its order the same day
+> ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)); its licence kept on
+> 2026-11-06 ([ADR-0061](adr/0061-the-licence-and-the-code-from-kopuz.md)); what Opium is to
+> become, its stages 6 to 10, the same day, and what uwui's decisions change for it on 2026-11-07
 > ([ADR-0068](adr/0068-what-opium-is-to-become.md)). Living document. It
 > defines direction, ordering and exit criteria. It is not a task list: the current plan lives in
 > `docs/PLAN.md`, and decisions live in `docs/adr/`. Stages will be merged, reduced, reordered or
@@ -62,21 +58,17 @@ lyrics equally.
 
 ## Quality bar
 
-> **Decided by the owner on 2026-11-05** ([ADR-0067](adr/0067-the-quality-bar.md)), its tiers,
-> accessibility, translation and library size amended on 2026-11-06
-> ([ADR-0067](adr/0067-the-quality-bar.md)), uwui's bars for applications added on
-> 2026-11-07, their figures set at Stage 5
-> ([ADR-0067](adr/0067-the-quality-bar.md)). Taken from the method's
+> **Decided by the owner on 2026-11-05**, completed on 2026-11-06 (tiers, accessibility,
+> translation, library size) and 2026-11-07 (uwui's bars for applications, their figures set at
+> Stage 5) ([ADR-0067](adr/0067-the-quality-bar.md)). Taken from the method's
 > default bars for every project, for interfaces and desktop applications and for mobile
 > applications, adapted to Opium; the sound row comes from the bar for audio. "Today" gives what was
 > measured on 2026-11-05 on the high desktop tier, or says plainly that it was not measured. The
 > figures themselves live in [`measurements.md`](measurements.md). No budget is yet anchored on a
-> figure measured from a reference app, Spotify's battery on the phone aside. The desktop window is
-> frozen until the move to uwui, the owner's UI framework
-> ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)): the rows checked "with uwui" are
-> worked on then. The phone's Compose screens are frozen until uwui replaces them
-> ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)): its interface rows are
-> worked on then, on uwui.
+> figure measured from a reference app, Spotify's battery on the phone aside. The desktop window and
+> the phone's Compose screens are frozen until uwui, the owner's UI framework, replaces them
+> ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)): the rows checked "with
+> uwui" and the phone's interface rows are worked on then.
 
 Rivals, in two families, measured from outside on the owner's desktop and Pixel, each figure with
 its rival's version, the client measured and its date; the best on each line sets the bar
@@ -183,16 +175,16 @@ Each scenario is a realistic change or failure, its criterion, and how it is che
 | Native or optional | The device's files and LRCLIB native; each online service, the Widevine layer and seven pieces that talk beyond Opium optional; everything else native, the actions for users' agents included, the sound's treatments, bit-perfect USB, the guest and the notification when the song changes off by default ([ADR-0068](adr/0068-what-opium-is-to-become.md)) |
 | Distribution | Flathub and Nix; a signed APK on GitHub; Flathub and Nix update it on Linux, Obtainium or the user on Android, the app itself on Windows and macOS ([ADR-0068](adr/0068-what-opium-is-to-become.md)) |
 | Translation | The text ready for translation from Stage 5; English and French on the desktop at 0.1.0, on the phone at Stage 3 ([ADR-0068](adr/0068-what-opium-is-to-become.md)) |
-| Licence | GPL-3.0-or-later ([ADR-0061](adr/0061-the-licence-and-the-code-from-kopuz.md)), kept after the code adapted from Kopuz was written again in a clean room, but for part of the browser sign-in ([ADR-0061](adr/0061-the-licence-and-the-code-from-kopuz.md)) |
+| Licence | GPL-3.0-or-later, kept after the code adapted from Kopuz was written again in a clean room, but for part of the browser sign-in ([ADR-0061](adr/0061-the-licence-and-the-code-from-kopuz.md)) |
 | CI's time | One job of checks, the phone's job beside it, the fuzzing weekly; the checks split across jobs only if a warm run passes 20 minutes ([ADR-0042](adr/0042-ci-keeps-one-job-of-checks.md)) |
 | Name | Opium, everywhere, no compatibility with the old names; the desktop's id `io.github.honeyslatt.Opium` from Stage 2 ([ADR-0049](adr/0049-the-apps-names-and-its-desktop-id.md)) |
 | Services | Apple Music, SoundCloud, Navidrome (OpenSubsonic), the device's own files ([ADR-0073](adr/0073-the-services-and-their-sources.md)); Jellyfin and Plex at Stage 9; ListenBrainz, Last.fm, MusicBrainz, the Cover Art Archive, Discord, Wikipedia and Wikidata, each off by default ([ADR-0068](adr/0068-what-opium-is-to-become.md)) |
 | One library | The best copy of each song: files, server, Apple Music, SoundCloud ([ADR-0007](adr/0007-one-library-and-the-best-copy.md)) |
 | Apple Music | Through its web player, after Kopuz ([ADR-0062](adr/0062-apple-music-through-its-web-player.md)) |
 | Sign-in | In the user's browser, on a profile of Opium's own ([ADR-0003](adr/0003-sign-in-through-the-users-browser.md)) |
-| DRM | The browser's Widevine CDM through a shim on the desktop, MediaDrm on the phone ([ADR-0063](adr/0063-the-widevine-cdm-borrowed-and-driven-from-one-thread.md)); from M1.11 a thin C++ layer, the host's logic in Rust on one thread ([ADR-0063](adr/0063-the-widevine-cdm-borrowed-and-driven-from-one-thread.md)) |
+| DRM | The browser's Widevine CDM on the desktop, through a thin C++ layer, the host's logic in Rust on one thread; MediaDrm on the phone ([ADR-0063](adr/0063-the-widevine-cdm-borrowed-and-driven-from-one-thread.md)) |
 | Desktop audio | PipeWire only, at each track's rate ([ADR-0005](adr/0005-pipewire-at-each-tracks-own-rate.md)) |
-| Desktop UI | egui, until the move to uwui in uwui's first stage ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)); GPUI abandoned ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md), [ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)) |
+| Desktop UI | egui, until the move to uwui in uwui's first stage ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)); GPUI abandoned ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)) |
 | Phone | Kotlin and Compose over the Rust core through UniFFI; ExoPlayer plays; Android 14 and later, arm64, the lowest Android decided again at Stage 3 ([ADR-0075](adr/0075-the-android-app.md)) |
 | Themes | TOML files choosing component variants; Stock, Spotify, M3E built in, the Spotify theme renamed before a public release; on uwui, M3E built on uwui's official Material 3 Expressive theme, the music player's parts in Opium, and Stock with glass ([ADR-0071](adr/0071-themes-and-the-interface.md)) |
 | Users' agents | Opium's actions declared once, on uwui's declaration, shared by users' agents and the `opium` command; nothing answers an agent the user has not accepted; any change to an account at a service confirmed in the window each time; no secret given ([ADR-0072](adr/0072-actions-for-users-agents-and-the-opium-command.md)) |
@@ -270,9 +262,8 @@ flaws and broken services it found are fixed (M1.15).
 
 **Goal.** The desktop window drawn by uwui, the owner's UI framework, egui gone. Opium is one of the
 programs uwui's first stage ports, after SlimeEngine's Stage 6d, before uwui's API is declared
-stable ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)). Stage 1 is
-finished first; Opium then waits for the port, and this stage comes right after Stage 1
-([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)).
+stable. Stage 1 is finished first; Opium then waits for the port, and this stage comes right after
+Stage 1 ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)).
 
 - First, the one layer of state and actions in Rust, free of any toolkit, for the desktop, the
   phone, `opium-headless`, the `opium` command and users' agents, where `app.rs`, the phone's Kotlin
