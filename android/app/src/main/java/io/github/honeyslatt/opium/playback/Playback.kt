@@ -1013,8 +1013,11 @@ class Playback(private val context: Context, private val core: Core, private val
         }
     }
 
-    /** A song as the player plays it, with what the lock screen shows. */
-    private suspend fun playable(track: Track, generation: Int): MediaSource {
+    /**
+     * A song as the player plays it, with what the lock screen shows; `copy`: one of the phone's
+     * library, found for another device's file.
+     */
+    private suspend fun playable(track: Track, generation: Int, copy: Boolean = false): MediaSource {
         val item = MediaItem.Builder()
             .setMediaId("${track.id.provider}:${track.id.id}")
             .setMediaMetadata(
@@ -1027,15 +1030,16 @@ class Playback(private val context: Context, private val core: Core, private val
             )
         if (track.id.id in stations) return liveSource(core.session.liveStation(track.id), item)
         // Another device's file (in a playlist of Opium's): a copy the phone has plays.
-        if (track.id.provider == ProviderKind.LOCAL && !track.id.id.startsWith("content://")) {
-            val all = (context.applicationContext as io.github.honeyslatt.opium.OpiumApp).library.lists.value.songs.items
+        val app = context.applicationContext as io.github.honeyslatt.opium.OpiumApp
+        if (track.id.provider == ProviderKind.LOCAL && !copy && !app.localFiles.own(track)) {
+            val all = app.library.lists.value.songs.items
             // The whole library goes to the core to be looked through: not on
             // the screen's thread, as everywhere else it is.
-            val copy = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 val songs = all.filter { !(it.id.provider == ProviderKind.LOCAL && !it.id.id.startsWith("content://")) }
                 io.github.honeyslatt.opium.core.copyOf(track, songs)
             } ?: error("this song's file is on another device")
-            return playable(copy, generation)
+            return playable(found, generation, copy = true)
         }
         // Downloaded: from the phone, before any service is asked.
         val id = "${track.id.provider}:${track.id.id}"

@@ -144,8 +144,8 @@ class Library(private val core: Core, private val scope: CoroutineScope) {
         showing -= provider
         // Signed out or turned off: read whole when it is back.
         core.libraryRead(provider, 0)
-        shown.keys.filter { it.endsWith("-${provider.name}.json") }.forEach { shown.remove(it)?.cancel() }
-        loaded.removeAll { it.endsWith("-${provider.name}.json") }
+        shown.keys.filter { it.endsWith("-${provider.keptName}.json") }.forEach { shown.remove(it)?.cancel() }
+        loaded.removeAll { it.endsWith("-${provider.keptName}.json") }
         recentKept -= provider
         recentShown -= provider
         recentFresh -= provider
@@ -246,7 +246,7 @@ class Library(private val core: Core, private val scope: CoroutineScope) {
     private val recentShown = mutableSetOf<ProviderKind>()
     private val recentFresh = mutableSetOf<ProviderKind>()
 
-    private fun recentFile(provider: ProviderKind) = File(core.kept, "recently-added-${provider.name}.json").path
+    private fun recentFile(provider: ProviderKind) = File(core.kept, "recently-added-${provider.keptName}.json").path
 
     /**
      * `provider`'s Recently Added as kept last time, at once, while it
@@ -404,7 +404,7 @@ class Library(private val core: Core, private val scope: CoroutineScope) {
         page: suspend (String?) -> Pair<List<T>, String?>,
         set: ((Listing<T>) -> Listing<T>) -> Unit,
     ) {
-        val file = File(core.kept, "$name-${provider.name}.json").path
+        val file = File(core.kept, "$name-${provider.keptName}.json").path
         if (ask) set { it.asked(provider) }
         loading(provider) { signOuts ->
             // Shown once, whether the service answers yet or not.

@@ -39,7 +39,20 @@ class Core(context: Context) {
 
     /** On mobile data (or another network that counts what it carries) now. */
     val metered: Boolean get() = connectivity.isActiveNetworkMetered
-    val session = Session().apply { keepIn(context.filesDir.path) }
+
+    /**
+     * Before anything of the app's is read or written: the core refuses files a newer Opium wrote
+     * (an older app put over a newer one from a computer), and the app stops there, its files as
+     * they were, why in Android's log (ADR-0087).
+     */
+    val session = Session().apply {
+        try {
+            keepIn(context.filesDir.path)
+        } catch (e: OpiumException) {
+            android.util.Log.e("opium", "Opium can't start: ${e.message}")
+            throw e
+        }
+    }
     private val prefs = context.getSharedPreferences("opium", Context.MODE_PRIVATE)
     /** The sign-ins, and the downloads' key. */
     val vault = Vault(context)
@@ -98,7 +111,7 @@ class Core(context: Context) {
     fun signedIn(kind: ProviderKind) = vault.has(kind.vaultName)
 
     /** Settings → a service → Use: off keeps the sign-in. */
-    fun enabled(kind: ProviderKind) = prefs.getBoolean("enabled-${kind.name}", true)
+    fun enabled(kind: ProviderKind) = prefs.getBoolean("enabled-${kind.keptName}", true)
 
     /** The first launch's screen, until one service is connected and Continue is tapped. */
     var welcomed: Boolean
@@ -120,9 +133,9 @@ class Core(context: Context) {
     }
 
     /** When `kind`'s library was last read whole, 0 if not lately. */
-    fun libraryReadAt(kind: ProviderKind) = prefs.getLong("library-read-${kind.name}", 0)
+    fun libraryReadAt(kind: ProviderKind) = prefs.getLong("library-read-${kind.keptName}", 0)
 
-    fun libraryRead(kind: ProviderKind, at: Long) = prefs.edit().putLong("library-read-${kind.name}", at).apply()
+    fun libraryRead(kind: ProviderKind, at: Long) = prefs.edit().putLong("library-read-${kind.keptName}", at).apply()
 
     /** By service, failed tries in a row and when the last was. */
     private val tries = mutableMapOf<ProviderKind, Pair<Int, Long>>()
@@ -150,7 +163,7 @@ class Core(context: Context) {
     }
 
     suspend fun setEnabled(kind: ProviderKind, on: Boolean) {
-        prefs.edit().putBoolean("enabled-${kind.name}", on).apply()
+        prefs.edit().putBoolean("enabled-${kind.keptName}", on).apply()
         if (on) {
             if (signedIn(kind)) connect(kind)
         } else {
@@ -189,7 +202,7 @@ class Core(context: Context) {
         session.signOut(kind)
         if (kind == ProviderKind.APPLE_MUSIC) _appleProfile.value = null
         vault.delete(kind.vaultName)
-        kept.listFiles { f -> f.name.endsWith("-${kind.name}.json") }?.forEach { it.delete() }
+        kept.listFiles { f -> f.name.endsWith("-${kind.keptName}.json") }?.forEach { it.delete() }
         signedOut(kind)
         connections.getValue(kind).value = Connection.Off
     }
@@ -257,7 +270,7 @@ class Core(context: Context) {
         if (got is Connection.Connected) {
             val kept = whileSignedIn(kind, signOuts) { vault.write(kind.vaultName, credentials) } ?: return signedOutMeanwhile(kind)
             kept.onFailure { return notKept(kind, it) }
-            prefs.edit().putBoolean("enabled-${kind.name}", true).apply()
+            prefs.edit().putBoolean("enabled-${kind.keptName}", true).apply()
             // A session on its own API too, for the changes that need one
             // (a playlist's cover); kept with the rest, never the password.
             runCatching { openNavidromeSession(password) }

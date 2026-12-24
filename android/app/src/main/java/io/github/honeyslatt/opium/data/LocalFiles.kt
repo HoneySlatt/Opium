@@ -221,8 +221,39 @@ class LocalFiles(private val context: Context, private val core: Core, private v
         return files to counts.map { it.key to it.value }
     }
 
+    /** The files opened from other apps since the app started. */
+    private val openedHere = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * Whether `track` is a file of this phone's, rather than another device's in a playlist or a
+     * queue of Opium's: another phone's address may be some other song's here (see [sameSong]).
+     * The address of another app's file opens only where the user gave leave, so on one phone.
+     */
+    suspend fun own(track: io.github.honeyslatt.opium.core.model.Track): Boolean {
+        val id = track.id.id
+        if (track.id.provider != ProviderKind.LOCAL || !id.startsWith("content://")) return false
+        if (!inIndex(id) || id in openedHere) return true
+        return withContext(Dispatchers.IO) { runCatching { indexed(id) }.getOrNull()?.let { sameSong(track, it) } ?: false }
+    }
+
+    private fun indexed(id: String): Indexed? {
+        val columns = arrayOf(
+            MediaStore.Audio.Media.TITLE,
+            MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Audio.Media.ARTIST,
+            MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.DURATION,
+        )
+        return context.contentResolver.query(Uri.parse(id), columns, null, null, null)?.use { c ->
+            if (!c.moveToFirst()) return null
+            val text = { i: Int -> c.getString(i)?.trim()?.takeIf { it.isNotEmpty() && it != MediaStore.UNKNOWN_STRING } }
+            Indexed(text(0) ?: text(1)?.substringBeforeLast('.'), text(2), text(3), c.getLong(4))
+        }
+    }
+
     /** The tags written in a file of the phone's, as the Info sheet shows them. */
     suspend fun tags(track: io.github.honeyslatt.opium.core.model.Track): io.github.honeyslatt.opium.core.FileTags? = withContext(Dispatchers.IO) {
+        if (!own(track)) return@withContext null
         runCatching {
             context.contentResolver.openFileDescriptor(Uri.parse(track.id.id), "r")?.let { io.github.honeyslatt.opium.core.readFileTags(it.detachFd()) }
         }.getOrNull()
@@ -230,7 +261,7 @@ class LocalFiles(private val context: Context, private val core: Core, private v
 
     /** The lyrics in a file of the phone's tags, if any. */
     suspend fun lyrics(track: io.github.honeyslatt.opium.core.model.Track): io.github.honeyslatt.opium.core.model.Lyrics? = withContext(Dispatchers.IO) {
-        if (!track.id.id.startsWith("content://")) return@withContext null
+        if (!own(track)) return@withContext null
         runCatching {
             context.contentResolver.openFileDescriptor(Uri.parse(track.id.id), "r")?.let { io.github.honeyslatt.opium.core.fileLyrics(it.detachFd(), track.title) }
         }.getOrNull()
@@ -252,6 +283,8 @@ class LocalFiles(private val context: Context, private val core: Core, private v
         val failed = tracks.mapNotNull { track ->
             runCatching {
                 if (!inIndex(track.id.id)) error("the file isn't in Android's music index")
+                // Never another song's tags changed for those of another phone's.
+                if (!own(track)) error("the file is on another device, or changed since")
                 undoUnfinished(only = track.id.id)?.let { error("an earlier change cut short couldn't be undone: $it") }
                 val fd = context.contentResolver.openFileDescriptor(Uri.parse(track.id.id), "rw") ?: error("the file couldn't be opened")
                 io.github.honeyslatt.opium.core.writeFileTags(fd.detachFd(), edit, tagWork, track.id.id)
@@ -268,6 +301,7 @@ class LocalFiles(private val context: Context, private val core: Core, private v
                 if (it.moveToFirst()) it.getString(0) else null
             }
         }.getOrNull()
+        openedHere += uri.toString()
         val tags = android.media.MediaMetadataRetriever()
         val read = { key: Int -> runCatching { tags.extractMetadata(key) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() } }
         runCatching { tags.setDataSource(context, uri) }

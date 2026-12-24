@@ -1,11 +1,14 @@
 //! The Rust core as the Android app sees it, through UniFFI: Kotlin calls
 //! these as suspending functions and objects.
 
+use std::path::Path;
 use std::sync::{Arc, RwLock};
 
 use apple_music::{AppleMusic, Protected};
 use navidrome::Navidrome;
 use opium_core::Provider;
+use opium_core::files::{Mode, write_whole};
+use opium_core::kept;
 use opium_core::model::{
     Album, AlbumExtras, Artist, ArtistDetail, Collection, Cursor, FavouriteKind, ItemId, Lyrics,
     Playlist, ProviderKind, SearchResults, Shelf, SongLinks, Track,
@@ -15,6 +18,7 @@ use services::Services;
 uniffi::setup_scaffolding!();
 
 mod downloading;
+mod lists;
 
 /// A music file of the phone, as its media index tells of it.
 #[derive(uniffi::Record)]
@@ -318,8 +322,19 @@ impl Session {
     /// removed from `dir`, from its folder of the library's lists
     /// (`library`) and from that of the playlists' covers
     /// ([`opium_core::files::sweep_partials`]).
-    pub fn keep_in(&self, dir: String) {
+    ///
+    /// # Errors
+    ///
+    /// A newer Opium wrote one of the app's files, at a version this one
+    /// doesn't read: nothing was changed, and the app must stop there,
+    /// before it writes anything ([ADR-0087]).
+    ///
+    /// [ADR-0087]: ../../../docs/adr/0087-the-files-formats-and-versions.md
+    pub fn keep_in(&self, dir: String) -> Result<(), OpiumError> {
         let dir = std::path::PathBuf::from(dir);
+        lists::refuse_newer(&dir).map_err(|newer| OpiumError::Failed {
+            reason: newer.to_string(),
+        })?;
         for folder in [
             dir.join(KEPT_LISTS),
             dir.join(synced::COVERS_FOLDER),
@@ -328,6 +343,7 @@ impl Session {
             opium_core::files::sweep_partials(&folder);
         }
         *self.dir.write().unwrap_or_else(|e| e.into_inner()) = Some(dir);
+        Ok(())
     }
 
     /// Opium's own playlists, as `connect` keeps them, answered with the
@@ -1396,24 +1412,23 @@ pub fn artists_left_out(artists: Vec<Artist>) -> Vec<u32> {
 /// not here, its partial files would stay.
 const KEPT_LISTS: &str = "library";
 
-/// A list kept in the app's files, written whole or not at all as `mode`
-/// says ([`write_whole`](opium_core::files::write_whole)), however many
-/// keep one list at once. The library's lists as last read, shown at once
-/// at the next launch while the services are asked again, are a cache, read
-/// again from the services when lost
-/// ([`Mode::Cache`](opium_core::files::Mode::Cache)).
-fn keep<T: serde::Serialize>(path: &str, items: &[T], mode: opium_core::files::Mode) {
-    let Ok(bytes) = serde_json::to_vec(items) else {
+/// A list of the library's as last read, kept in the app's files whole or not
+/// at all ([`write_whole`](opium_core::files::write_whole)), however many
+/// keep one at once: shown at once at the next launch while the services are
+/// asked again, a cache, read again from them when lost, or when another
+/// version wrote it ([`from_cache`]).
+fn keep<T: serde::Serialize>(path: &str, items: &[T]) {
+    let Ok(bytes) = kept::cached(&items) else {
         return;
     };
-    let _ = opium_core::files::write_whole(std::path::Path::new(path), &bytes, mode);
+    let _ = write_whole(Path::new(path), &bytes, Mode::Cache);
 }
 
-/// What was kept at `path`: nothing if nothing readable was.
+/// The list kept at `path`: nothing if nothing readable was.
 fn kept<T: serde::de::DeserializeOwned>(path: &str) -> Vec<T> {
     std::fs::read_to_string(path)
         .ok()
-        .and_then(|text| serde_json::from_str(&navidrome::scrub_kept(&text)).ok())
+        .and_then(|text| kept::from_cache(&navidrome::scrub_kept(&text)))
         .unwrap_or_default()
 }
 
@@ -1442,18 +1457,6 @@ pub struct RecentlySearched {
     pub library: bool,
 }
 
-/// Keep at `path` the user's recent searches: theirs, not a cache, so put
-/// on disk as they are kept.
-#[uniffi::export]
-pub fn keep_searched(path: String, items: Vec<RecentlySearched>) {
-    keep(&path, &items, opium_core::files::Mode::Default);
-}
-
-#[uniffi::export]
-pub fn kept_searched(path: String) -> Vec<RecentlySearched> {
-    kept(&path)
-}
-
 /// Which of `others` are copies of `album` on other services, by their
 /// title and artist: their indices.
 #[uniffi::export]
@@ -1477,6 +1480,14 @@ pub fn whole_album(copies: Vec<Vec<Track>>) -> Vec<Track> {
     opium_core::dedupe::album_tracks(&slices)
 }
 
+/// The songs played, as kept before the devices shared them, the last first.
+fn history_before(path: &str) -> Vec<Track> {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&navidrome::scrub_kept(&text)).ok())
+        .unwrap_or_default()
+}
+
 /// What played when the app last closed, as kept before the devices shared
 /// it, if anything did.
 fn kept_session(path: String) -> Option<connect::Handoff> {
@@ -1485,7 +1496,7 @@ fn kept_session(path: String) -> Option<connect::Handoff> {
 
 #[uniffi::export]
 pub fn keep_tracks(path: String, items: Vec<Track>) {
-    keep(&path, &items, opium_core::files::Mode::Cache);
+    keep(&path, &items);
 }
 
 #[uniffi::export]
@@ -1495,7 +1506,7 @@ pub fn kept_tracks(path: String) -> Vec<Track> {
 
 #[uniffi::export]
 pub fn keep_albums(path: String, items: Vec<Album>) {
-    keep(&path, &items, opium_core::files::Mode::Cache);
+    keep(&path, &items);
 }
 
 #[uniffi::export]
@@ -1505,7 +1516,7 @@ pub fn kept_albums(path: String) -> Vec<Album> {
 
 #[uniffi::export]
 pub fn keep_artists(path: String, items: Vec<Artist>) {
-    keep(&path, &items, opium_core::files::Mode::Cache);
+    keep(&path, &items);
 }
 
 #[uniffi::export]
@@ -1515,7 +1526,7 @@ pub fn kept_artists(path: String) -> Vec<Artist> {
 
 #[uniffi::export]
 pub fn keep_collections(path: String, items: Vec<Collection>) {
-    keep(&path, &items, opium_core::files::Mode::Cache);
+    keep(&path, &items);
 }
 
 #[uniffi::export]
@@ -1525,7 +1536,7 @@ pub fn kept_collections(path: String) -> Vec<Collection> {
 
 #[uniffi::export]
 pub fn keep_playlists(path: String, items: Vec<Playlist>) {
-    keep(&path, &items, opium_core::files::Mode::Cache);
+    keep(&path, &items);
 }
 
 #[uniffi::export]
@@ -1624,7 +1635,7 @@ impl Connect {
         listener: Arc<dyn ConnectListener>,
     ) -> Arc<Self> {
         let dir = std::path::Path::new(&dir);
-        let kept = synced::Kept::open(dir, || self::kept(&history));
+        let kept = synced::Kept::open(dir, || history_before(&history));
         if kept.session().is_none() {
             let at = std::fs::metadata(&session)
                 .and_then(|m| m.modified())
@@ -2284,7 +2295,7 @@ mod tests {
         // Of two lengths, so that one written into the other's file would not read.
         let long: Vec<String> = (0..2000).map(|i| format!("song {i}")).collect();
         let short = vec!["one song".to_owned()];
-        keep(&path, &short, opium_core::files::Mode::Cache);
+        keep(&path, &short);
         let writing = std::sync::atomic::AtomicUsize::new(2);
         let mut torn = 0;
         std::thread::scope(|scope| {
@@ -2292,7 +2303,7 @@ mod tests {
                 let (path, writing) = (&path, &writing);
                 scope.spawn(move || {
                     for _ in 0..200 {
-                        keep(path, list, opium_core::files::Mode::Cache);
+                        keep(path, list);
                     }
                     writing.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
                 });
@@ -2336,7 +2347,9 @@ mod tests {
             std::fs::create_dir_all(file.parent().unwrap()).unwrap();
             std::fs::write(file, "x").unwrap();
         }
-        Session::new().keep_in(dir.to_string_lossy().into_owned());
+        Session::new()
+            .keep_in(dir.to_string_lossy().into_owned())
+            .unwrap();
         let gone: Vec<bool> = left.iter().map(|file| !file.exists()).collect();
         let stayed: Vec<bool> = kept.iter().map(|file| file.exists()).collect();
         std::fs::remove_dir_all(&dir).unwrap();

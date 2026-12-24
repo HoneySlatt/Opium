@@ -203,15 +203,16 @@ class Downloads(private val context: Context, private val core: Core, private va
 
     /** A playlist downloaded: its songs kept beside the library's lists, for its page offline. */
     fun keepPlaylist(id: ItemId, tracks: List<Track>) {
-        scope.launch(Dispatchers.IO) { io.github.honeyslatt.opium.core.keepTracks(playlistFile(id), tracks) }
+        scope.launch(Dispatchers.IO) { io.github.honeyslatt.opium.core.keepDownloadedPlaylist(playlistFile(id), tracks) }
     }
 
     /** A downloaded playlist's songs as kept; none if it wasn't. */
     suspend fun keptPlaylist(id: ItemId): List<Track> =
-        withContext(Dispatchers.IO) { io.github.honeyslatt.opium.core.keptTracks(playlistFile(id)) }
+        withContext(Dispatchers.IO) { io.github.honeyslatt.opium.core.keptDownloadedPlaylist(playlistFile(id)) }
 
+    // The core knows these files, and `dir`, by their names: `crates/opium-ffi/src/lists.rs`.
     private fun playlistFile(id: ItemId) =
-        File(core.kept, "downloaded-playlist-${id.provider.name}-${id.id.hashCode().toUInt()}.json").path
+        File(core.kept, "downloaded-playlist-${id.provider.keptName}-${id.id.hashCode().toUInt()}.json").path
 
     /**
      * Signed out of `provider`: its downloads waiting or under way are called off, and its protected

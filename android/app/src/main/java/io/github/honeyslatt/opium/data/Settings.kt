@@ -24,15 +24,14 @@ class Settings(context: Context) {
     private val originals = flag("soundcloud-originals", true)
     private val spatialState = flag("spatial-audio", true)
     private val browseState = mutableStateOf(
-        prefs.getString("browse-source", null)?.let { runCatching { io.github.honeyslatt.opium.core.model.ProviderKind.valueOf(it) }.getOrNull() },
+        prefs.getString("browse-source", null)?.let(::serviceKept),
     )
     private val qualityState = mutableStateOf(
         runCatching { MotionQuality.valueOf(prefs.getString("animated-quality", null) ?: "") }.getOrDefault(MotionQuality.Automatic),
     )
     private val sitesState = mutableStateOf(
         prefs.getString("lyrics-sites", null)
-            ?.split(',')
-            ?.mapNotNull { runCatching { LyricsSite.valueOf(it) }.getOrNull() }
+            ?.let(::sitesKept)
             ?.takeIf { it.toSet() == LyricsSite.entries.toSet() }
             ?: listOf(LyricsSite.LRCLIB, LyricsSite.NET_EASE, LyricsSite.KU_GOU),
     )
@@ -61,15 +60,14 @@ class Settings(context: Context) {
     var lyricsSites: List<LyricsSite>
         get() = sitesState.value
         set(v) {
-            prefs.edit().putString("lyrics-sites", v.joinToString(",") { it.name }).apply()
+            prefs.edit().putString("lyrics-sites", v.joinToString(",") { it.keptName }).apply()
             sitesState.value = v
             shareSettings()
         }
 
     private val sitesOnState = mutableStateOf(
         prefs.getString("lyrics-sites-on", null)
-            ?.split(',')
-            ?.mapNotNull { runCatching { LyricsSite.valueOf(it) }.getOrNull() }
+            ?.let(::sitesKept)
             ?.toSet()
             ?: setOf(LyricsSite.LRCLIB),
     )
@@ -81,7 +79,7 @@ class Settings(context: Context) {
     var lyricsSitesOn: Set<LyricsSite>
         get() = sitesOnState.value
         set(v) {
-            prefs.edit().putString("lyrics-sites-on", v.joinToString(",") { it.name }).apply()
+            prefs.edit().putString("lyrics-sites-on", v.joinToString(",") { it.keptName }).apply()
             sitesOnState.value = v
             shareSettings()
         }
@@ -112,7 +110,7 @@ class Settings(context: Context) {
     var browseSource: io.github.honeyslatt.opium.core.model.ProviderKind?
         get() = browseState.value
         set(v) {
-            prefs.edit().putString("browse-source", v?.name).apply()
+            prefs.edit().putString("browse-source", v?.keptName).apply()
             browseState.value = v
         }
 
@@ -181,11 +179,11 @@ class Settings(context: Context) {
         val sites = { text: String -> text.split(',').mapNotNull { n -> LyricsSite.entries.firstOrNull { it.shared == n } } }
         shared["lyrics-sites"]?.let(sites)?.takeIf { it.toSet() == LyricsSite.entries.toSet() && it != sitesState.value }?.let {
             sitesState.value = it
-            edit.putString("lyrics-sites", it.joinToString(",") { s -> s.name })
+            edit.putString("lyrics-sites", it.joinToString(",") { s -> s.keptName })
         }
         shared["lyrics-sites-on"]?.let(sites)?.toSet()?.takeIf { it != sitesOnState.value }?.let {
             sitesOnState.value = it
-            edit.putString("lyrics-sites-on", it.joinToString(",") { s -> s.name })
+            edit.putString("lyrics-sites-on", it.joinToString(",") { s -> s.keptName })
         }
         // Taken at the next start.
         shared["relay"]?.let { edit.putString("relay", it) }
