@@ -141,13 +141,10 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 
 ## Waiting for Stage 7, the library
 
-- **The downloads' manifest stays at version 1** with M1.15's two new fields, so that an older build
-  reads it: that build drops them at its first save and may then sweep the sealed files they kept
-  (a downgrade after a manifest was set aside); and a folder once found so never sweeps a leftover
-  sealed file again.
-- **Formats without a version**: the shared state's, the pairings', the caches' and the settings'
-  (since M1.15 the settings keep the keys they do not know, written back unchanged); taken up now
-  by the PLAN's [files' formats and versions](PLAN.md#the-files-formats-and-versions).
+- **A downloads' folder whose manifest was once put aside** never sweeps a leftover sealed file
+  again: a sealed file that neither manifest names stays on the disk.
+- **Builds from before 2026-12-24** check no version: given a newer profile, they lose what they do
+  not know ([ADR-0087](adr/0087-the-files-formats-and-versions.md)). None was released.
 - **Paging**: Apple's page-by-page reader ends quietly a list whose next page does not move on,
   where the reader of whole lists says so with an error; SoundCloud's and Navidrome's end quietly
   too; a server that ignores Navidrome's offset sends the same page for ever; Apple's lists
@@ -245,9 +242,8 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   licence can take; which FFmpeg the packages link is decided at Stage 2.
 
 - **Found by the [architecture audit](audits/2026-11-16-architecture.md#before-the-first-release)**,
-  before 0.1.0 makes them permanent. Taken up by the PLAN: Connect's versions and the unknown
-  service (A2, A3) in *Connect's versions* and *The files' formats and versions*; error kinds and
-  the log (A5, A6) in *Errors and the log*. Left for Stage 2: the desktop's id set in the code and
+  before 0.1.0 makes them permanent. Taken up by the PLAN: Connect's versions (A2) in *Connect's
+  versions*; error kinds and the log (A5, A6) in *Errors and the log*. Left for Stage 2: the desktop's id set in the code and
   the packages ([ADR-0049](adr/0049-the-apps-names-and-its-desktop-id.md), A4); the code of conduct
   and SPDX headers (A7); CONTRIBUTING split between what every contributor needs and the owner's
   machine (D3); what a contributor proves with fakes and what the owner checks (D6).
@@ -257,10 +253,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   stage:
   - in the PLAN: Kotlin's cancellations that never reach Rust (SEC-6), weighed in *Final sign-outs*
     and left to *The shared layer's design*: a sign-out voids their effects, but their work runs on
-    to its end; downgrades that delete, `Track` as four contracts, unknown fields lost, the files'
-    dates in a cache, the manifest rewritten per removal (DON-1, DON-2, DON-5, DON-6, DON-8, DON-11)
-    and a `content://` id from another phone played as this one's (DON-7) in *The files' formats and
-    versions*; whole messages dropped, the version's three places, forgetting local only, the
+    to its end; whole messages dropped, the version's three places, forgetting local only, the
     merge's tests by example (DON-3, DON-4, SEC-4, DON-9) in *Connect's versions*; silent writes,
     sentences for errors, nothing logged on the phone (ERR-1 to ERR-3) in *Errors and the log*; no
     application layer and services' abilities by matches (ARC-1, ARC-2) in *The shared layer's

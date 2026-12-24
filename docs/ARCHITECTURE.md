@@ -52,7 +52,10 @@ recovery](#limits-and-recovery).
   `write_whole`, the one way the apps write a file they keep whole (whole or not at all, flushed but
   for caches; the downloaded songs are streamed, the tag writes keep their own journal, and the
   phone's Kotlin writes its vault and themes itself), `put_aside` for a file that does not read, and
-  `sweep_partials`. No network, no UI. Its `ffi` feature derives the types for UniFFI.
+  `sweep_partials`. `kept` holds what every kept file shares: its version read, a newer one refused,
+  the copy made before a file changes version, and the rows (a song, an id, a session) that carry
+  what this build does not know ([ADR-0087](adr/0087-the-files-formats-and-versions.md)). No
+  network, no UI. Its `ffi` feature derives the types for UniFFI.
 - **`crates/apple-music`**: Apple Music through its web player's private API: the developer
   token from the web player (`auth.rs`), the sign-in (`signin`), library, catalog, search, radio,
   lyrics, animated covers, a station's next songs (`station.rs`), and playback through
@@ -68,7 +71,8 @@ recovery](#limits-and-recovery).
 - **`crates/local`**: the device's own music files as a service: scanning and watching folders, tags
   read and written (`lofty`), always on a copy, renamed over the file on the desktop and written
   over it on the phone with the original kept aside (`tag_writes.rs`), covers, `.lrc` lyrics. On the
-  phone, Android's media index fills it instead of a scan.
+  phone, Android's media index fills it instead of a scan. On the desktop, the day each file joined
+  the library is in a file of its own (`added.rs`), as no scan finds it again.
 - **`crates/lyrics`**: LRCLIB, NetEase Cloud Music and KuGou, and the LRC format
   ([ADR-0084](adr/0084-the-lyrics-word-by-word-from-apple-music-alone.md)).
 - **`crates/services`**: the services and files as one: an item goes to its own service, a search
@@ -94,12 +98,14 @@ recovery](#limits-and-recovery).
   count from 1 up, below any real one; the later stamp wins, the device's id breaks a tie).
   Devices compare digests (`synced::Digest`, FNV-1a over each part's JSON) before sending what
   differs. On disk: `shared.json` (the device's id and its copy, but for the playlists),
-  `playlists.json`, and the playlists' chosen covers under `covers/`; a file that does not read is
+  `playlists.json`, and the playlists' chosen covers under `covers/`. A row of a service this build
+  does not know, or a field, is kept, merged and sent on, and not shown; a file that does not read is
   put aside as `<name>.bad`, then `.bad.1`, `.bad.2`…, never written over.
 - **`crates/connect`**: Opium Connect: finding, pairing, encrypted connections, control, handoffs,
   sharing `synced`'s state, lending songs; on the local network and through iroh
   ([ADR-0076](adr/0076-opium-connect-at-home-and-away.md)). Its `ffi` feature exposes it to Kotlin.
-- **`crates/downloads`**: the sealed format, the store and its manifest, the download queue, and
+- **`crates/downloads`**: the sealed format, the store and its manifest (one put aside is read back
+  at the next opening, but for its subscriptions' confirmations), the download queue, and
   (feature `keyring`) the key in the desktop's keyring
   ([ADR-0080](adr/0080-downloads-sealed-for-thirty-days.md)).
 
@@ -251,6 +257,51 @@ SoundCloud's from their addresses; the phone's files from Android's media index.
 same `downloads` crate through `opium-ffi`, sealed with a key the vault keeps; Apple's and
 SoundCloud's encrypted songs are borrowed from the paired computer (`connect::lend`).
 
+## The files Opium keeps
+
+A *version* is the first key of a structured file; without one, a file is at version 1. When it goes
+up, what a newer profile meets and which files carry none are decided in
+[ADR-0087](adr/0087-the-files-formats-and-versions.md). *Rebuilt* says whether Opium can make the file
+again without losing anything of the user's.
+
+**On the computer**, in the [three folders](../CONTRIBUTING.md#environment):
+
+| File | Holds | Owner | Rebuilt | Version |
+|---|---|---|---|---|
+| config: `settings.toml` | The settings | `desktop::settings` | No | 1 |
+| `shared.json` | What the devices keep in common, but the playlists; this device's id | `synced` | No | 1 |
+| `playlists.json` | Opium's own playlists | `synced` | No | 1 |
+| `covers/` | The playlists' chosen covers | `synced` | No | none: pictures |
+| `connect.json` | This device's key and the paired devices | `connect` | No | 1 |
+| `files-added.json` | The day each file joined the library | `local` | No | 1 |
+| `apple-seen.json` | When Apple's songs were first seen | `apple-music` | No | 2 |
+| `soundcloud/tokens.json`, `navidrome/credentials.json` | Sign-ins | `desktop::backend` | By signing in | 1 |
+| `apple-music/media-user-token`, `soundcloud/datadome` | Sign-ins | `desktop::backend` | By signing in | none: a raw value |
+| `themes/*.toml`, `theme.toml` | The user's themes, the desktop's | The user, the desktop | No | none: written outside Opium |
+| cache: `library/*.json` | The library as last read | `desktop::cache` | Yes | 1 |
+| `local/index.json` | The files' tags | `local` | Yes | 1 |
+| covers, animated covers | Pictures and videos | `desktop::covers`, `local` | Yes | none |
+| `exit.log` | The exits that hung | `desktop::exit` | No use after | none: text |
+| data: `downloads/manifest.json` | What is downloaded | `downloads` | No | 1 |
+| `downloads/*.sealed` | The songs | `downloads` | By downloading | Its own, in its header |
+
+**On the phone**, in the app's private folder:
+
+| File | Holds | Owner | Rebuilt | Version |
+|---|---|---|---|---|
+| `shared.json`, `playlists.json`, `covers/`, `connect.json`, `apple-seen.json`, `downloads/` | As on the computer | The same crates | As above | As above |
+| `recently-searched.json` | The recent searches | `opium-ffi` | No | 2 |
+| `library/downloaded-playlist-*.json` | A downloaded playlist's songs, read offline | `opium-ffi` | Online only | 2 |
+| Other `library/*.json` | The library as last read | `opium-ffi` | Yes | 1 |
+| `vault/` | Sign-ins and the downloads' key, sealed | `data/Vault.kt` | By signing in | none: raw values |
+| `themes/*.toml` | The user's themes | `data/` | No | none: written outside Opium |
+| Android's preferences, "opium" | The settings | `data/` | No | none: Android's, key by key |
+| `tag-writes/`, out of Android's backup | A tag's write under way, and the original | `local::tag_writes` | No | In its first line |
+
+Beside them stand the copies Opium makes and never deletes: `<name>.v<version>` before a file
+changes version, `<name>.bad` (`manifest.corrupt.json` for the downloads) when one does not read.
+Both apps still read `history.json` and `session.json`, which `shared.json` replaced.
+
 ## Invariants and ownership
 
 Who owns what, as the code is now. The rules are in [`AGENTS.md`](../AGENTS.md#architecture-rules);
@@ -282,7 +333,11 @@ where the code falls short of them is in the [known debt](debt.md).
 - **The profile** belongs to the instance that holds its lock
   ([ADR-0081](adr/0081-one-instance-per-profile.md)).
 - **Opium Connect's node** owns its one-thread runtime and its connections.
-- **A file kept whole** is written only through `opium_core::files::write_whole`.
+- **A file kept whole** is written only through `opium_core::files::write_whole`; one that says its
+  version and is no cache or sign-in, through `opium_core::kept::write`, which copies an older
+  version aside first and never writes over a newer one.
+- **A profile a newer Opium wrote** is refused before anything is written in it: on the desktop by
+  `desktop::instance`, once it holds the lock; on the phone by `opium-ffi`'s `Session::keep_in`.
 
 ## Limits and recovery
 
@@ -293,8 +348,7 @@ where the code falls short of them is in the [known debt](debt.md).
   last part.
 - **Only grows**: in the shared state, when each new song was first seen (`seen`) and the marks of
   playlists deleted and of songs taken out of one, never pruned. `shared.json`, which holds the
-  first, is written whole and flushed at each song played. The downloads' manifest is written whole
-  once for each song removed, so removing many writes it as many times. Neither cost is measured
+  first, is written whole and flushed at each song played, a cost not measured
   (audit [DON-11](audits/2026-11-17-architecture.md#data-formats-compatibility)).
 - **Lost at exit**: the songs still waiting to be downloaded, with no word to the user
   (audit [ARC-5](audits/2026-11-17-architecture.md#the-applications-layer)).
@@ -302,11 +356,11 @@ where the code falls short of them is in the [known debt](debt.md).
   file; a failed service retried every minute; a connect kept alive by a server with no overall
   deadline ([debt](debt.md)).
 - **After a crash**: partial files are swept at start; a file that does not read is put aside as
-  `<name>.bad` (`manifest.corrupt.json` for the downloads' manifest), never written over; the exit
-  watch ends a hung exit ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md)).
-- **Versions**: two devices talk only if their Connect `VERSION` is the same; the downloads'
-  manifest is at version 1; the shared state, the pairings, the caches and the settings carry none
-  ([debt](debt.md#waiting-for-stage-7-the-library)).
+  `<name>.bad` (`manifest.corrupt.json` for the downloads' manifest, whose songs still on disk
+  return to the list at the next opening), never written over; the exit watch ends a hung exit ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md)).
+- **Versions**: two devices talk only if their Connect `VERSION` is the same. Each kept file says
+  its own ([the files](#the-files-opium-keeps)); an older one is read and converted at its next
+  write, a cache at another version is read again from its service.
 
 ## Evolution constraints
 
@@ -314,7 +368,8 @@ What makes a realistic change costly today. Each is weighed in the
 [architecture audit of 2026-11-16](audits/2026-11-16-architecture.md).
 
 - **A new service** adds a variant to `ProviderKind`, named in some 560 lines of 59 Rust files and 150 lines of 23 Kotlin
-  files; older devices cannot read a message that names it.
+  files. An older device keeps its songs, and passes them on, without showing them; Connect's other
+  messages, such as a command that names one, it cannot read.
 - **A new interface** (uwui, `opium-headless`, the `opium` command) finds the interface's logic
   inside `app-desktop/src/app.rs`, mixed with egui, and the phone's inside its Compose screens; the
   desktop's backend and `opium-ffi` orchestrate the services each their own way.

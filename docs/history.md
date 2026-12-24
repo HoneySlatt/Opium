@@ -10,6 +10,24 @@ The milestones built while Opium waits for its port in uwui's first stage, chose
 [ADR-0051](adr/0051-what-opium-builds-while-it-waits-for-uwui.md); those left are in
 [the PLAN](PLAN.md), under [ADR-0086](adr/0086-the-five-milestones-left-built-while-opium-waits.md).
 
+### The files' formats and versions (done on 2026-12-24)
+
+Audit DON-1, DON-2, DON-5, DON-6, DON-8, the files' part of DON-7 and the manifest's of DON-11. Every
+file Opium keeps reads its older versions, keeps what it does not know, and is lost neither to a newer
+build nor to an older one ([ADR-0087](adr/0087-the-files-formats-and-versions.md); the list is in the
+[architecture](ARCHITECTURE.md#the-files-opium-keeps)).
+
+- First, tests holding the JSON of the build before, in each crate's `formats/`; then a version in each
+  file, a copy beside before a conversion, and a newer profile refused at start with nothing written:
+  the desktop ends before its window, the phone's app stops, the reason in the log.
+- The shared state's rows, the downloads' entries and the pairings have types of their own
+  (`opium_core::kept`): a song of an unknown service, a field or a value goes through an older build,
+  to its disk and to the other devices, unchanged. The services' names are spelt in the code.
+- A downloads' manifest put aside is read back at the next opening; removing many songs saves it once.
+- The day each file joined the library moved from the cache to `files-added.json`.
+- The phone plays, tags and reads the lyrics of a file of its own only: a `content://` id stamped by
+  another phone is checked against Android's index first.
+
 ### Documentation under the method's new rules (done on 2026-12-24)
 
 Each topic is read in one ADR, and a stranger finds how to start, how to report a flaw in private and

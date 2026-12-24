@@ -82,8 +82,9 @@ The app keeps its files in three folders, each following its XDG variable:
 
 - `$XDG_CONFIG_HOME/opium`: settings, themes, sign-ins, the sign-in browsers' profiles,
   `connect.json`, `shared.json`, `playlists.json`, the playlists' chosen covers (`covers/`), Apple's
-  first-seen times (`apple-seen.json`), files that did not read set aside (`*.bad`, `*.bad.1`…),
-  the session, and `instance.lock`, which one instance holds per profile ([ADR-0081](docs/adr/0081-one-instance-per-profile.md)).
+  first-seen times (`apple-seen.json`), the day each of the user's files joined the library
+  (`files-added.json`), files that did not read set aside (`*.bad`, `*.bad.1`…), copies made before a
+  file changed version (`*.v1`…), and `instance.lock`, which one instance holds per profile ([ADR-0081](docs/adr/0081-one-instance-per-profile.md)).
 - `$XDG_CACHE_HOME/opium`: the library as last read, covers, animated covers, the files' index,
   `exit.log`.
 - `$XDG_DATA_HOME/opium`: downloads.
@@ -92,6 +93,11 @@ A variable unset, empty or not an absolute path counts as unset, as the XDG Base
 specification says: `~/.config`, `~/.cache` and `~/.local/share` are used (`desktop::folders`).
 With no usable `HOME` either, there is no folder: without a config folder the app refuses to start;
 without the others, nothing is cached, the files are not opened, or there are no downloads.
+
+Each file, its owner and its version are in the
+[architecture](docs/ARCHITECTURE.md#the-files-opium-keeps). A profile a newer Opium wrote is refused
+at start, the reason on standard error, and nothing in it is written: go back to that build, or put
+back the copies it made ([ADR-0087](docs/adr/0087-the-files-formats-and-versions.md)).
 
 ## Commands
 
@@ -533,7 +539,9 @@ setsid -f <the program pgrep showed> >/dev/null 2>&1   # started again, detached
   `.2`… when that name is taken; standard error names the file used. Its settings that read, or
   the defaults for a file that could not be read, are written in its place at once. A file that
   cannot be moved aside is never written over while the app runs.
-- Keys the build does not know, a newer build's, are kept and written back unchanged.
+- Keys the build does not know, a newer build's, are kept and written back unchanged. `version`, the
+  first key, is the file's, not a setting: leave it as it is. A higher one than the build knows stops
+  the start.
 - A music folder whose name is not UTF-8 is written as a `file://` address, its bytes escaped. A
   build older than M1.15 reads it as a folder of that name, which does not exist, and keeps it.
 - A `volume` that is not a finite number is dropped (full volume), one outside 0 to 1 is held to it.

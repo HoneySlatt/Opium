@@ -20,7 +20,10 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
 - **Done: Rust 1.100** (2026-12-24), in [the history](history.md#rust-1100-done-on-2026-12-24).
 - **Done: Documentation under the method's new rules** (2026-12-24), in
   [the history](history.md#documentation-under-the-methods-new-rules-done-on-2026-12-24).
-- **Next: The files' formats and versions**, [below](#the-files-formats-and-versions).
+- **Done: The files' formats and versions** (2026-12-24), in
+  [the history](history.md#the-files-formats-and-versions-done-on-2026-12-24); the new desktop and APK
+  are still to install, together, with the owner.
+- **Next: Connect's versions**, [below](#connects-versions).
 - **Then Stage 5**, the move to uwui, from the design of the last milestone
   ([ROADMAP](ROADMAP.md#stage-5--on-uwui)), and the stages after it in the
   [ROADMAP's order](ROADMAP.md#4-stages).
@@ -34,27 +37,6 @@ Each milestone below starts by reading its findings in the
 [audit](audits/2026-11-17-architecture.md); its conventions a newcomer would question are put to the
 owner at its start, then written in an ADR.
 
-## The files' formats and versions
-
-Not started. Audit DON-1, DON-2, DON-5, DON-6, DON-8.
-
-- **Goal.** Every file Opium keeps reads its older versions, keeps what it does not know, and is
-  never lost to a newer or an older build.
-- **Delivers.**
-  - The list of every file both apps keep, its owner, whether it can be rebuilt, its version, in
-    `ARCHITECTURE.md`.
-  - Its first commit: the JSON today's build writes, kept as tests.
-  - A version in each file, a migration per step, a backup before a migration writes, a newer profile
-    refused with nothing written ([ADR-0086](adr/0086-the-five-milestones-left-built-while-opium-waits.md)).
-  - Types of their own where data crosses versions (shared state's rows, manifest's entries), keeping
-    unknown services, fields and values; ids spelt explicitly, not by Rust's debug form.
-  - The downloads' manifest put aside read back, and saved once per removal of many; the files'
-    dates of adding kept out of the cache; a `content://` id another phone stamped never played as
-    this one's.
-- **Done when.** Each format is read at each of its versions; an unknown service, field or value
-  passes an older build unchanged; an older build given a newer profile leaves every file as it was.
-- **Measured.** The start-up to the first useful frame, before and after.
-
 ## Connect's versions
 
 Not started. Audit DON-3, DON-4, SEC-4.
@@ -63,7 +45,8 @@ Not started. Audit DON-3, DON-4, SEC-4.
   forgotten device is forgotten everywhere.
 - **Delivers.** A range of versions in the hello, the common highest used; both hellos' hash in the
   Noise prologue, the ALPN and the prologue's tag fixed; a lowest version accepted; a message's items
-  read one by one when the whole fails; the forgetting of
+  read one by one when the whole fails; digests over sorted keys, as an unknown object kept is
+  written back in another order and its part then sent again at each meeting; the forgetting of
   [ADR-0077](adr/0077-a-forgotten-device-and-those-it-introduced.md).
 - **Done when.** A test of two versions of the wire pairs and syncs; an edited hello fails the
   handshake; one unknown item leaves the rest of its message merged; three devices forget one.

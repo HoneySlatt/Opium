@@ -157,10 +157,10 @@ Each scenario is a realistic change or failure, its criterion, and how it is che
 
 | Scenario | Acceptance criterion | Checked by | When |
 |---|---|---|---|
-| A service added (Jellyfin) | The change touches the new crate, `ProviderKind`, `services` and the interface's list of services; older devices keep syncing | Tracing the code; a test that reads a message naming an unknown service | The PLAN's *The files' formats and versions* and *Connect's versions*; again at Stage 9 |
+| A service added (Jellyfin) | The change touches the new crate, `ProviderKind`, `services` and the interface's list of services; older devices keep syncing | Tracing the code; a test that reads a message naming an unknown service | The files, done on 2026-12-24; the messages, in the PLAN's *Connect's versions*; again at Stage 9 |
 | Windows' audio output | `player` gets a second output; no caller outside it changes | Tracing the code | Stage 4 |
 | A phone one version behind the computer | They pair and sync what both know; the older reports that it should update | A test of two versions of the wire | The PLAN's *Connect's versions* |
-| An upgrade, then a downgrade | Every file reads its older versions; an older build refuses a profile a newer one wrote, and writes nothing | Migration tests on test data | The PLAN's *The files' formats and versions* |
+| An upgrade, then a downgrade | Every file reads its older versions; an older build refuses a profile a newer one wrote, and writes nothing | Migration tests on test data | Done on 2026-12-24 ([the files](ARCHITECTURE.md#the-files-opium-keeps)); again at each new version |
 | Hours of play, sync and downloads | Memory, threads and open files return to their start; no queue grows past its bound | A long-run test on a throwaway profile | Stage 5, with the bounds of the [debt](debt.md) |
 | The network cut during a sync or a download | State stays valid; the work resumes or stops, within a bound | Fault-injection tests | Stage 5 for downloads, Stage 8 for Connect |
 
