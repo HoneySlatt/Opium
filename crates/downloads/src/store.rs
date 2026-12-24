@@ -188,7 +188,7 @@ pub struct Store {
 }
 
 fn service(provider: ProviderKind) -> String {
-    format!("{provider:?}")
+    provider.name().to_owned()
 }
 
 /// A folder only the user can open, made if missing.

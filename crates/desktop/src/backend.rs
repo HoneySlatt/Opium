@@ -2842,7 +2842,7 @@ fn out_of_reach_list(provider: ProviderKind, request: &Request, apple_kept: bool
 
 /// Where an album's page is kept, to open offline.
 fn album_kept(id: &ItemId) -> String {
-    format!("album {:?} {}", id.provider, id.id)
+    format!("album {} {}", id.provider.name(), id.id)
 }
 
 /// Keep an album's page as it was read, while `replies`' sign-in lasts.

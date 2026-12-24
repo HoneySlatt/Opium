@@ -17,6 +17,34 @@ pub enum ProviderKind {
     Local,
 }
 
+impl ProviderKind {
+    const ALL: [Self; 5] = [
+        Self::AppleMusic,
+        Self::SoundCloud,
+        Self::Navidrome,
+        Self::Opium,
+        Self::Local,
+    ];
+
+    /// Its name in the files the apps keep, in their names and between
+    /// devices: spelt here, and never to change, whatever the type's own
+    /// names become. As serde writes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::AppleMusic => "AppleMusic",
+            Self::SoundCloud => "SoundCloud",
+            Self::Navidrome => "Navidrome",
+            Self::Opium => "Opium",
+            Self::Local => "Local",
+        }
+    }
+
+    /// The one of that [`name`](Self::name).
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.name() == name)
+    }
+}
+
 /// An item within one provider. The id is opaque: only its provider knows what it means.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]
@@ -36,7 +64,7 @@ impl ItemId {
 
 impl fmt::Display for ItemId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:?}:{}", self.provider, self.id)
+        write!(f, "{}:{}", self.provider.name(), self.id)
     }
 }
 
