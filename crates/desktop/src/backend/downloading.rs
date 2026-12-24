@@ -19,7 +19,7 @@ use super::{Playable, Replies, Reply};
 /// Where the downloads are kept: the user's data, not a cache that may be
 /// cleared. `None` without a data folder.
 fn dir() -> Option<PathBuf> {
-    Some(crate::folders::data()?.join("downloads"))
+    Some(crate::folders::data()?.join(crate::folders::DOWNLOADS))
 }
 
 /// The services as they are now, for the download that comes next.

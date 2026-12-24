@@ -8,6 +8,7 @@ use std::sync::mpsc;
 
 use apple_music::{AppleMusic, AudioStream, LiveStream};
 use navidrome::Navidrome;
+use opium_core::kept::Format;
 use opium_core::model::{
     Album, Artist, ArtistDetail, Collection, Cursor, FavouriteKind, ItemId, Lyrics, Playlist,
     ProviderKind, SearchResults, Shelf, Track,
@@ -633,7 +634,7 @@ fn soundcloud_dir() -> PathBuf {
 }
 
 /// A directory only the user can open, made if missing.
-fn private_dir(dir: &Path) -> std::io::Result<()> {
+pub(crate) fn private_dir(dir: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     std::fs::DirBuilder::new()
         .recursive(true)
@@ -717,14 +718,62 @@ pub fn sweep_partials(_held: &crate::instance::Instance) {
 /// Keep SoundCloud's tokens, readable by the user only.
 fn keep_soundcloud_tokens(tokens: &soundcloud::Tokens) {
     let _ = write_private(
-        &soundcloud_dir().join("tokens.json"),
+        &crate::settings::dir().join(SOUNDCLOUD_TOKENS.file),
         soundcloud_tokens_kept(tokens).as_bytes(),
     );
 }
 
+/// SoundCloud's sign-in, in the config folder, at the version this build
+/// writes.
+const SOUNDCLOUD_TOKENS: Format = Format {
+    file: "soundcloud/tokens.json",
+    version: 1,
+};
+
+/// The Navidrome sign-in (the server, the user and the token), likewise.
+const NAVIDROME_CREDENTIALS: Format = Format {
+    file: "navidrome/credentials.json",
+    version: 1,
+};
+
+/// The files kept in the config folder, at the versions this build writes:
+/// a profile holding a later one is refused ([`crate::instance::take`]).
+pub(crate) const CONFIG_FORMATS: [Format; 8] = [
+    crate::settings::FORMAT,
+    synced::FORMATS[0],
+    synced::FORMATS[1],
+    connect::FORMAT,
+    apple_music::seen::FORMAT,
+    local::FORMAT,
+    SOUNDCLOUD_TOKENS,
+    NAVIDROME_CREDENTIALS,
+];
+
+/// A sign-in as its file holds it: its version, then what it says. Written
+/// by [`write_private`], never copied beside at a new version, as a copy
+/// would outlive the sign-out (ADR-0087).
+#[derive(serde::Serialize)]
+struct SignIn<T> {
+    version: u32,
+    #[serde(flatten)]
+    said: T,
+}
+
 /// `tokens` as `tokens.json` holds them.
 pub(crate) fn soundcloud_tokens_kept(tokens: &soundcloud::Tokens) -> String {
-    serde_json::json!({ "oauth": tokens.oauth, "refresh": tokens.refresh }).to_string()
+    #[derive(serde::Serialize)]
+    struct Said<'a> {
+        oauth: &'a str,
+        refresh: Option<&'a str>,
+    }
+    let signed_in = SignIn {
+        version: SOUNDCLOUD_TOKENS.version,
+        said: Said {
+            oauth: &tokens.oauth,
+            refresh: tokens.refresh.as_deref(),
+        },
+    };
+    serde_json::to_string(&signed_in).unwrap_or_default()
 }
 
 /// What keeps the tokens SoundCloud renews for the sign-in there is now, in
@@ -756,7 +805,9 @@ fn keep_soundcloud_cookie_while_signed_in(
 }
 
 fn kept_soundcloud_tokens() -> Option<soundcloud::Tokens> {
-    soundcloud_tokens_read(&std::fs::read_to_string(soundcloud_dir().join("tokens.json")).ok()?)
+    soundcloud_tokens_read(
+        &std::fs::read_to_string(crate::settings::dir().join(SOUNDCLOUD_TOKENS.file)).ok()?,
+    )
 }
 
 /// The tokens `text`, a `tokens.json`, holds.
@@ -905,13 +956,21 @@ fn navidrome_dir() -> PathBuf {
 
 /// Where the Navidrome sign-in keeps the server, the user and the token.
 fn navidrome_file() -> PathBuf {
-    navidrome_dir().join("credentials.json")
+    crate::settings::dir().join(NAVIDROME_CREDENTIALS.file)
+}
+
+/// `credentials` as `credentials.json` holds them.
+pub(crate) fn navidrome_kept(credentials: &navidrome::Credentials) -> serde_json::Result<Vec<u8>> {
+    serde_json::to_vec(&SignIn {
+        version: NAVIDROME_CREDENTIALS.version,
+        said: credentials,
+    })
 }
 
 /// Keep the server's sign-in, readable by the user only.
 fn keep_navidrome(credentials: &navidrome::Credentials) -> Result<(), String> {
-    let json = serde_json::to_string(credentials).map_err(|e| e.to_string())?;
-    write_private(&navidrome_file(), json.as_bytes()).map_err(|e| e.to_string())
+    let json = navidrome_kept(credentials).map_err(|e| e.to_string())?;
+    write_private(&navidrome_file(), &json).map_err(|e| e.to_string())
 }
 
 /// What keeps the session a connect started now renews: nothing once the
@@ -944,7 +1003,7 @@ fn forget_sign_in(provider: ProviderKind) {
             gone(apple_music_dir().join("browser-profile"));
         }
         ProviderKind::SoundCloud => {
-            gone(soundcloud_dir().join("tokens.json"));
+            gone(crate::settings::dir().join(SOUNDCLOUD_TOKENS.file));
             gone(soundcloud_dir().join("datadome"));
             gone(soundcloud_dir().join("browser-profile"));
         }
@@ -1248,7 +1307,10 @@ async fn connect(seen: Arc<dyn apple_music::SeenElsewhere>) -> Ended {
     };
     let (am, told) = match AppleMusic::connect(token.trim()).await {
         Ok(am) => {
-            am.keep_seen_in(crate::settings::dir().join(apple_music::seen::FORMAT.file), Some(seen));
+            am.keep_seen_in(
+                crate::settings::dir().join(apple_music::seen::FORMAT.file),
+                Some(seen),
+            );
             let told = Reply::Connected {
                 storefront: am.storefront().to_owned(),
             };
@@ -2777,7 +2839,7 @@ where
 fn signed_in(provider: ProviderKind) -> bool {
     match provider {
         ProviderKind::AppleMusic => apple_music_dir().join("media-user-token").exists(),
-        ProviderKind::SoundCloud => soundcloud_dir().join("tokens.json").exists(),
+        ProviderKind::SoundCloud => crate::settings::dir().join(SOUNDCLOUD_TOKENS.file).exists(),
         ProviderKind::Navidrome => navidrome_file().exists(),
         ProviderKind::Local | ProviderKind::Opium => false,
     }

@@ -4,18 +4,24 @@
 
 use std::time::Duration;
 
+use opium_core::kept::{cached, from_cache};
 use opium_core::model::{
     Album, Artist, Artwork, AudioQuality, Codec, Collection, ItemId, Playlist, ProviderKind,
     Station, StationKind, Track,
 };
 
-use crate::backend::{soundcloud_tokens_kept, soundcloud_tokens_read};
+use crate::backend::{navidrome_kept, soundcloud_tokens_kept, soundcloud_tokens_read};
 use crate::settings::{AlbumSort, Appearance, MotionQuality, Repeat, Settings};
 use crate::{SearchScope, Side};
 
 const SETTINGS: &str = include_str!("../formats/settings.v1.toml");
 const LIBRARY: &str = include_str!("../formats/library.v1.json");
 const SOUNDCLOUD_TOKENS: &str = include_str!("../formats/soundcloud-tokens.v1.json");
+
+/// A JSON file's text as this build writes it: its version first, then as the first version did.
+fn versioned(text: &str) -> String {
+    text.replacen('{', r#"{"version":1,"#, 1)
+}
 
 /// A song saying everything a service can say of one.
 fn full() -> Track {
@@ -129,7 +135,18 @@ fn library() -> impl serde::Serialize {
 
 #[test]
 fn the_librarys_lists_are_written_as_their_first_version() {
-    assert_eq!(serde_json::to_string(&library()).unwrap(), LIBRARY);
+    let entry = String::from_utf8(cached(&library()).unwrap()).unwrap();
+    assert_eq!(entry, format!(r#"{{"version":1,"value":{LIBRARY}}}"#));
+    assert_eq!(from_cache::<serde_json::Value>(&entry), {
+        serde_json::from_str(LIBRARY).ok()
+    });
+    // A cache: from before it said its version, or of another, it counts as nothing kept.
+    for other in [
+        LIBRARY.to_owned(),
+        format!(r#"{{"version":2,"value":{LIBRARY}}}"#),
+    ] {
+        assert_eq!(from_cache::<serde_json::Value>(&other), None);
+    }
 }
 
 #[test]
@@ -138,8 +155,21 @@ fn soundclouds_tokens_are_written_and_read_as_their_first_version() {
         oauth: "2-1234-5678-abc".into(),
         refresh: Some("def".into()),
     };
-    assert!(soundcloud_tokens_kept(&tokens) == SOUNDCLOUD_TOKENS);
-    assert!(soundcloud_tokens_read(SOUNDCLOUD_TOKENS) == Some(tokens));
+    let written = soundcloud_tokens_kept(&tokens);
+    assert!(written == versioned(SOUNDCLOUD_TOKENS));
+    for text in [SOUNDCLOUD_TOKENS, &written] {
+        assert!(soundcloud_tokens_read(text).as_ref() == Some(&tokens));
+    }
+}
+
+/// `navidrome`'s own tests hold how the first version wrote them.
+#[test]
+fn navidromes_credentials_are_written_with_their_version_and_read() {
+    let first = include_str!("../../navidrome/formats/credentials.v1.json");
+    let credentials: navidrome::Credentials = serde_json::from_str(first).unwrap();
+    let written = String::from_utf8(navidrome_kept(&credentials).unwrap()).unwrap();
+    assert!(written == versioned(first));
+    assert!(serde_json::from_str::<navidrome::Credentials>(&written).unwrap() == credentials);
 }
 
 /// Settings with every key set.
@@ -185,6 +215,9 @@ fn settings() -> Settings {
 
 #[test]
 fn the_settings_are_written_and_read_as_their_first_version() {
-    assert_eq!(toml::to_string(&settings()).unwrap(), SETTINGS);
+    assert_eq!(
+        settings().text().unwrap(),
+        format!("version = 1\n{SETTINGS}")
+    );
     assert_eq!(toml::from_str::<Settings>(SETTINGS).unwrap(), settings());
 }

@@ -4,7 +4,19 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
+use opium_core::files::Mode;
+use opium_core::kept::{self, Format};
 use serde::{Deserialize, Serialize};
+
+/// The settings' file, at the version this build writes. Its key stands
+/// first, but reads wherever its user put it.
+pub const FORMAT: Format = Format {
+    file: "settings.toml",
+    version: 1,
+};
+
+/// The key the file says its version under: no setting.
+const VERSION_KEY: &str = "version";
 
 /// Where the colours come from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -195,10 +207,11 @@ pub fn dir() -> PathBuf {
 }
 
 fn path() -> PathBuf {
-    dir().join("settings.toml")
+    dir().join(FORMAT.file)
 }
 
-/// The settings files that didn't read and couldn't be put aside: never
+/// The settings files that didn't read and couldn't be put aside, or that a
+/// newer Opium wrote: never
 /// written over while this process runs, so that what they hold is kept.
 static LEFT_IN_PLACE: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
@@ -217,7 +230,9 @@ impl Settings {
     /// U+FFFD. A file that can't be read at all (a permission) is put aside
     /// likewise, and the defaults are written in its place. Either is said on
     /// standard error, with the name used. A file that can't be put aside is
-    /// left as it is, and never written over while the app runs.
+    /// left as it is, and never written over while the app runs. So is a
+    /// newer Opium's, whose profile the app refuses before it loads them
+    /// ([`crate::instance::take`]).
     ///
     /// A volume that isn't finite is dropped (full, as unset), one outside
     /// `0..=1` held to it, so that none other reaches the player.
@@ -226,6 +241,14 @@ impl Settings {
     }
 
     fn load_from(path: &Path) -> Self {
+        let newer = path
+            .parent()
+            .and_then(|dir| kept::refuse_newer(dir, &[FORMAT]).err());
+        if let Some(newer) = newer {
+            eprintln!("settings: {newer}");
+            left_in_place().push(path.to_owned());
+            return Self::default();
+        }
         // What was read, and why the file is to be put aside, if it is.
         let (settings, unread) = match std::fs::read(path) {
             Ok(bytes) => match Self::read_whole(&bytes) {
@@ -242,7 +265,8 @@ impl Settings {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Self::default(), None),
             Err(e) => (Self::default(), Some(format!("can't be read ({e})"))),
         };
-        let settings = settings.with_a_usable_volume();
+        let mut settings = settings.with_a_usable_volume();
+        settings.unknown.remove(VERSION_KEY);
         if let Some(why) = unread
             && put_aside(path, &why)
         {
@@ -280,6 +304,20 @@ impl Settings {
         Self::deserialize(readable).unwrap_or_default()
     }
 
+    /// The file's text: its version, then the settings.
+    pub(crate) fn text(&self) -> Result<String, toml::ser::Error> {
+        #[derive(Serialize)]
+        struct Versioned<'a> {
+            version: u32,
+            #[serde(flatten)]
+            settings: &'a Settings,
+        }
+        toml::to_string(&Versioned {
+            version: FORMAT.version,
+            settings: self,
+        })
+    }
+
     /// Write the settings in the config folder, readable by the user only:
     /// aside, then moved over the last, so that a crash midway leaves that
     /// whole. A save that fails is said on standard error, and so is one
@@ -297,14 +335,18 @@ impl Settings {
             );
             return;
         }
-        let text = match toml::to_string(self) {
+        let text = match self.text() {
             Ok(text) => text,
             Err(e) => {
                 eprintln!("settings: not saved: {e}");
                 return;
             }
         };
-        if let Err(e) = crate::backend::write_private(path, text.as_bytes()) {
+        let written = path
+            .parent()
+            .map_or(Ok(()), crate::backend::private_dir)
+            .and_then(|()| kept::write(path, text.as_bytes(), Mode::Private, FORMAT.version));
+        if let Err(e) = written {
             eprintln!("settings: not saved in {}: {e}", path.display());
         }
     }
@@ -412,6 +454,35 @@ mod tests {
         assert!(text.contains("\"file:///music/caf%E9\""), "{text}");
         assert_eq!(Settings::load_from(&dir.file()), kept);
         assert_eq!(dir.names(), ["settings.toml"], "nothing put aside");
+    }
+
+    /// The file says its version, which is no setting; a user may move the line.
+    #[test]
+    fn the_version_is_no_setting() {
+        let dir = Dir::new("version");
+        std::fs::write(dir.file(), "volume = 0.5\nversion = 1\nnew = 2\n").unwrap();
+        let read = Settings::load_from(&dir.file());
+        assert_eq!(read.volume, Some(0.5));
+        assert_eq!(read.unknown.keys().collect::<Vec<_>>(), ["new"]);
+        read.save_to(&dir.file());
+        let text = std::fs::read_to_string(dir.file()).unwrap();
+        assert!(text.starts_with("version = 1\n"), "{text}");
+        assert_eq!(text.matches("version").count(), 1, "{text}");
+        assert!(text.contains("\nvolume = 0.5\n") && text.ends_with("\nnew = 2\n"));
+        assert_eq!(dir.names(), ["settings.toml"]);
+    }
+
+    /// Loaded all the same, though the app refuses the profile first: never written over.
+    #[test]
+    fn a_newer_opiums_settings_are_left_as_they_are() {
+        let dir = Dir::new("newer");
+        let newer = "version = 2\nvolume = \"loud\"\n";
+        std::fs::write(dir.file(), newer).unwrap();
+        let read = Settings::load_from(&dir.file());
+        assert_eq!(read, Settings::default());
+        read.save_to(&dir.file());
+        assert_eq!(std::fs::read_to_string(dir.file()).unwrap(), newer);
+        assert_eq!(dir.names(), ["settings.toml"]);
     }
 
     /// The form of `local_folders` before a name not in UTF-8 could be kept.

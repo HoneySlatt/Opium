@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use opium_core::files::{Mode, write_whole};
+use opium_core::kept::{cached, from_cache};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -30,7 +31,7 @@ fn file(name: &str) -> Option<PathBuf> {
 /// What was kept under `name`, if anything readable was.
 pub fn read<T: DeserializeOwned>(name: &str) -> Option<T> {
     let text = std::fs::read_to_string(file(name)?).ok()?;
-    serde_json::from_str(&navidrome::scrub_kept(&text)).ok()
+    from_cache(&navidrome::scrub_kept(&text))
 }
 
 /// Keep `value` under `name`, replacing the old one whole or not at all, as
@@ -41,7 +42,7 @@ pub fn write<T: Serialize>(name: &str, value: &T) {
     let (Some(dir), Some(path)) = (dir(), file(name)) else {
         return;
     };
-    let Ok(bytes) = serde_json::to_vec(value) else {
+    let Ok(bytes) = cached(value) else {
         return;
     };
     let _ = std::fs::create_dir_all(&dir).and_then(|()| write_whole(&path, &bytes, Mode::Cache));
@@ -53,7 +54,7 @@ pub fn write<T: Serialize>(name: &str, value: &T) {
 /// sign-outs' lock. `None` when there is nowhere to write, or it failed.
 pub fn write_aside<T: Serialize>(name: &str, value: &T) -> Option<Aside> {
     let (dir, path) = (dir()?, file(name)?);
-    let bytes = serde_json::to_vec(value).ok()?;
+    let bytes = cached(value).ok()?;
     // A name of its own, so that two writers of one entry never meet;
     // numbers after `.part`, which the sweep at start still takes.
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

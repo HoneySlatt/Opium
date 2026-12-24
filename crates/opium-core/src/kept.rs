@@ -15,6 +15,9 @@ use std::fmt;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
 use crate::files::{Mode, write_whole};
 
 pub use rows::{KeptId, KeptSession, KeptTrack, More, Open};
@@ -76,13 +79,22 @@ impl From<Newer> for io::Error {
 ///
 /// [`Newer`], naming the first file at a later version.
 pub fn refuse_newer(dir: &Path, formats: &[Format]) -> Result<(), Newer> {
-    for format in formats {
-        let path = dir.join(format.file);
-        if let Ok(Some(version)) = version_of(&path) {
-            not_newer(&path, version, format.version)?;
-        }
+    formats
+        .iter()
+        .try_for_each(|format| refuse_newer_file(&dir.join(format.file), format.version))
+}
+
+/// As [`refuse_newer`], of the file at `path` alone, whose name isn't known
+/// beforehand; `known` is the latest version this build reads.
+///
+/// # Errors
+///
+/// [`Newer`], when it is at a later one.
+pub fn refuse_newer_file(path: &Path, known: u32) -> Result<(), Newer> {
+    match version_of(path) {
+        Ok(Some(version)) => not_newer(path, version, known),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 /// [`Newer`] when `path`, at `version`, is past the `known` one.
@@ -186,6 +198,38 @@ pub fn write(path: &Path, bytes: &[u8], mode: Mode, version: u32) -> io::Result<
         }
     }
     write_whole(path, bytes, mode)
+}
+
+/// The version of the library's lists the apps keep as a cache, and so of
+/// the types in them ([`crate::model`]): raised when one of those changes in
+/// a way that a list kept before doesn't read, or would read wrong.
+const CACHE: u32 = 1;
+
+#[derive(Serialize, Deserialize)]
+struct Cached<T> {
+    version: u32,
+    value: T,
+}
+
+/// `value` as a cache's file holds it.
+///
+/// # Errors
+///
+/// It can't be told as JSON.
+pub fn cached(value: &impl Serialize) -> serde_json::Result<Vec<u8>> {
+    let version = CACHE;
+    serde_json::to_vec(&Cached { version, value })
+}
+
+/// What `text`, a cache's file, holds; `None` when it is of another version,
+/// or from before they said it, as when it doesn't read: it is read again
+/// from where it came.
+pub fn from_cache<T: DeserializeOwned>(text: &str) -> Option<T> {
+    if json_version(text.as_bytes()) != CACHE {
+        return None;
+    }
+    let cached: Cached<T> = serde_json::from_str(text).ok()?;
+    Some(cached.value)
 }
 
 /// Copy `path`, at `version`, to `<path>.v<version>`, or the first of

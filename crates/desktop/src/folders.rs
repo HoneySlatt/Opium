@@ -31,6 +31,9 @@ pub fn data() -> Option<PathBuf> {
     opium_folder("XDG_DATA_HOME", ".local/share")
 }
 
+/// The downloads' folder, in [`data`].
+pub(crate) const DOWNLOADS: &str = "downloads";
+
 fn opium_folder(variable: &str, under_home: &str) -> Option<PathBuf> {
     let base = base(
         std::env::var_os(variable),
