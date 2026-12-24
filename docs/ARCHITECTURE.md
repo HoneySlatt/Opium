@@ -70,7 +70,7 @@ recovery](#limits-and-recovery).
   over it on the phone with the original kept aside (`tag_writes.rs`), covers, `.lrc` lyrics. On the
   phone, Android's media index fills it instead of a scan.
 - **`crates/lyrics`**: LRCLIB, NetEase Cloud Music and KuGou, and the LRC format
-  ([ADR-0074](adr/0074-the-lyrics.md)).
+  ([ADR-0084](adr/0084-the-lyrics-word-by-word-from-apple-music-alone.md)).
 - **`crates/services`**: the services and files as one: an item goes to its own service, a search
   to all, and what several have shows once; and each service's count of sign-outs (`SignOuts`).
 - **`crates/cenc`**: encrypted fragmented MP4 (ISO BMFF and CENC), written from

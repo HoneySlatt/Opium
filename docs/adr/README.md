@@ -102,7 +102,7 @@ How the numbers came to be:
 | [0071](0071-themes-and-the-interface.md) | Themes that choose a variant of each component, and the interface on uwui | Accepted; supersedes 0011, 0034 and 0037 |
 | [0072](0072-actions-for-users-agents-and-the-opium-command.md) | Actions for users' agents and the `opium` command | Accepted; supersedes 0034, 0037 and 0038 |
 | [0073](0073-the-services-and-their-sources.md) | The services: Apple Music, SoundCloud, Navidrome and the device's own files | Accepted; supersedes 0016 and 0034 |
-| [0074](0074-the-lyrics.md) | Lyrics: the song's own source first, then the sites, LRCLIB alone by default | Accepted; supersedes 0008 and 0034 |
+| [0074](0074-the-lyrics.md) | Lyrics: the song's own source first, then the sites, LRCLIB alone by default | Superseded by 0084; supersedes 0008 and 0034 |
 | [0075](0075-the-android-app.md) | The Android app: Kotlin over the Rust core, through UniFFI | Accepted; supersedes 0009, 0034 and 0038 |
 | [0076](0076-opium-connect-at-home-and-away.md) | Opium Connect: on the local network, and through iroh away from home | Accepted; supersedes 0010, 0015, 0034 and 0040 |
 | [0077](0077-a-forgotten-device-and-those-it-introduced.md) | A forgotten device, and those it introduced, forgotten everywhere | Accepted; supersedes 0053 and 0059 |
@@ -112,3 +112,4 @@ How the numbers came to be:
 | [0081](0081-one-instance-per-profile.md) | One instance per profile, held by a lock and reached through the session bus | Accepted; supersedes 0018 and 0043 |
 | [0082](0082-the-exit-watch-without-a-core-dump.md) | The exit watch, and no core dump unless asked | Accepted; supersedes 0021, 0024, 0039 and 0045 |
 | [0083](0083-the-phones-ci-job-blocks.md) | The phone's CI job blocks, even when a server it downloads from fails | Accepted; supersedes 0036 |
+| [0084](0084-the-lyrics-word-by-word-from-apple-music-alone.md) | Lyrics: word by word from Apple Music alone, the song's own source first, LRCLIB alone by default | Accepted; supersedes 0074 |

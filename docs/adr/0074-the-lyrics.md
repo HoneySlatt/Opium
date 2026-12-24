@@ -1,7 +1,7 @@
 # 0074. Lyrics: the song's own source first, then the sites, LRCLIB alone by default
 
-- Status: Accepted; supersedes [0008](0008-the-lyrics-sources.md) and
-  [0034](0034-what-opium-is-to-become.md)
+- Status: Superseded by [0084](0084-the-lyrics-word-by-word-from-apple-music-alone.md); supersedes
+  [0008](0008-the-lyrics-sources.md) and [0034](0034-what-opium-is-to-become.md)
 - Date: 2026-12-24
 
 ## Context

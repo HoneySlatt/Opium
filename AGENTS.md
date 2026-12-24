@@ -109,7 +109,7 @@ why. Never weaken a check (a skipped test, a raised budget, a silenced lint) wit
   the phone's in its vault.
 - A secret is never printed, logged, put in an error or a kept address; Navidrome's password is
   kept nowhere ([ADR-0078](docs/adr/0078-secrets-and-what-is-kept-on-disk.md)).
-- Lyrics sites besides LRCLIB: opt-in ([ADR-0074](docs/adr/0074-the-lyrics.md)).
+- Lyrics sites besides LRCLIB: opt-in ([ADR-0084](docs/adr/0084-the-lyrics-word-by-word-from-apple-music-alone.md)).
 - Opium Connect hears only devices paired on the local network
   ([ADR-0076](docs/adr/0076-opium-connect-at-home-and-away.md)).
 

@@ -17,8 +17,9 @@ how to file an issue. No code of the app changed.
 - Forty ADRs that amended one another are superseded by 23, ADR-0061 to ADR-0083, one per topic,
   each stating its rule whole; the owner chose to cut the direction's ADRs by topic too. A reviewer
   read each against those it replaces: 22 losses and rewordings, four of them important, put right.
-  It also found the code short of two rules, on the words of the lyrics and on the addresses in
-  errors ([debt](debt.md#not-waiting-for-a-stage)).
+  It also found the code short of two rules: on the addresses in
+  errors ([debt](debt.md#not-waiting-for-a-stage)), and on lyrics word by word, which the owner then
+  kept for Apple Music alone ([ADR-0084](adr/0084-the-lyrics-word-by-word-from-apple-music-alone.md)).
 - `scripts/check.sh docs` also checks the ADRs' index, that no ADR in force is amended by another,
   and the changelog's fragments (`changelog.d/`), tools and rules from the method's templates.
 - `ARCHITECTURE.md` opens with [one page](ARCHITECTURE.md#in-one-page); who owns the state, what

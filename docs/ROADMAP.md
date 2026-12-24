@@ -63,7 +63,7 @@ lyrics equally.
 > Stage 5) ([ADR-0067](adr/0067-the-quality-bar.md)). Taken from the method's
 > default bars for every project, for interfaces and desktop applications and for mobile
 > applications, adapted to Opium; the sound row comes from the bar for audio. "Today" gives what was
-> measured on 2026-11-05 on the high desktop tier, or says plainly that it was not measured. The
+> measured on 2026-11-05 on the owner's computer of the time, or says plainly that it was not measured. The
 > figures themselves live in [`measurements.md`](measurements.md). No budget is yet anchored on a
 > figure measured from a reference app, Spotify's battery on the phone aside. The desktop window and
 > the phone's Compose screens are frozen until uwui, the owner's UI framework, replaces them
@@ -101,13 +101,13 @@ feature works; it only loses detail (animated covers, effects).
 | Tier | Reference machine | Measured |
 |---|---|---|
 | Desktop, lowest | The owner's very modest laptop, the one uwui measures first: an HP Laptop 17-ca2xxx, an AMD Athlon Silver 3050U (2 cores), its integrated Radeon (Vega), 4 GiB on one channel, 3.25 GiB left to programs; its display and storage not yet known ([ADR-0067](adr/0067-the-quality-bar.md)) | Not measured |
-| Desktop, high | The owner's desktop: AMD Ryzen 7 5800X (8 cores), an AMD RX 6800-class GPU (Navi 21) through Mesa's OpenGL, a 4K display at 240 Hz, scale 1.5 | 2026-11-05, [baseline](measurements.md#baseline-of-the-desktop-app-before-any-budget-2026-11-05) |
+| Desktop, high | The owner's desktop since 2026-12-18: AMD Ryzen 7 7800X3D (8 cores), an AMD RX 9070 XT (16 GB), 32 GB of memory, a 4K display at 240 Hz, scale 1.5 | Not yet. The figures under "Today" come from the one before it, a Ryzen 7 5800X and an RX 6800-class GPU ([baseline](measurements.md#baseline-of-the-desktop-app-before-any-budget-2026-11-05), 2026-11-05) |
 | Phone, lowest | uwui's entry-level phone, today an Android 14 phone: 4 GB of memory, a MediaTek Helio G99-class chip, a 90 Hz screen; it changes with the lowest Android, decided at Stage 3 | Not measured |
 | Phone, high | The owner's Pixel on GrapheneOS, 120 Hz | Partly, 2026-11-03, before the rename and before this bar |
 | Without a screen | A Raspberry Pi 5, bought when Stage 8 comes, for `opium-headless` | Not measured |
 
 Unmeasured, never assumed: every lowest tier, Intel and NVIDIA GPUs, Vulkan rendering (the window
-draws through OpenGL), X11. No budget can be checked in CI yet: each needs a display, PipeWire or
+drew through OpenGL when its figures were taken), X11. No budget can be checked in CI yet: each needs a display, PipeWire or
 the phone. Each budget gets a benchmark kept in the repository; one that can run in CI fails
 when it exceeds its budget by more than its noise.
 
@@ -190,7 +190,7 @@ Each scenario is a realistic change or failure, its criterion, and how it is che
 | Users' agents | Opium's actions declared once, on uwui's declaration, shared by users' agents and the `opium` command; nothing answers an agent the user has not accepted; any change to an account at a service confirmed in the window each time; no secret given ([ADR-0072](adr/0072-actions-for-users-agents-and-the-opium-command.md)) |
 | Devices | Opium Connect: mDNS, TCP 47820, SPAKE2, Noise; iroh away from home; state merged field by field ([ADR-0076](adr/0076-opium-connect-at-home-and-away.md), [ADR-0079](adr/0079-the-shared-state-merged-and-sent-in-parts.md)) |
 | Offline | Sealed downloads, DRM songs tied to a subscription confirmed in 30 days ([ADR-0080](adr/0080-downloads-sealed-for-thirty-days.md)) |
-| Lyrics | The song's own source, then LRCLIB, other sites opt-in ([ADR-0074](adr/0074-the-lyrics.md)) |
+| Lyrics | The song's own source, then LRCLIB, other sites opt-in ([ADR-0084](adr/0084-the-lyrics-word-by-word-from-apple-music-alone.md)) |
 | Quality bar | Tiers and budgets ([ADR-0067](adr/0067-the-quality-bar.md)) |
 | Desktop window | Frozen until the move to uwui, but for data loss, crashes, security flaws, M1.14's instruments and mechanical changes that show nothing new; agents drive it through uwui then ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)) |
 | The phone's benchmarks | Macrobenchmark with Perfetto, from Stage 5 ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)) |
@@ -392,8 +392,8 @@ stage's start.
 - The signal path, shown today, naming each treatment, and proving the sound unchanged when
   nothing changes it; each song's quality shown in plain text in the lists, the album pages and the
   song playing, with the copy that plays
-- Lyrics word by word from Navidrome too (its 0.63 and later), as from Apple Music today,
-  translated and transliterated where the service gives it, kept with downloads
+- Lyrics translated and transliterated where the service gives it, kept with downloads; word by word
+  from Apple Music alone ([ADR-0084](adr/0084-the-lyrics-word-by-word-from-apple-music-alone.md))
 - An offline mode turned on by hand; a download shows what part of a collection can be kept
 - On the phone: bit-perfect USB output from Android 14, an explicit option, off by default; a
   home-screen widget, a quick-settings tile

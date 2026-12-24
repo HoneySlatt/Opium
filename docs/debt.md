@@ -7,10 +7,11 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 
 ## Not waiting for a stage
 
-- **The ROADMAP's high tier names the owner's former computer** (Ryzen 7 5800X), replaced on
-  2026-12-18 by a Ryzen 7 7800X3D and an RX 9070 XT: whether the bar moves to it is the owner's to
-  decide. It also says that the window draws through OpenGL, where in a headless Yuna it drew
-  through Vulkan (2026-12-24, not checked on the owner's display).
+- **No baseline of the desktop comes from the high tier's machine**, the owner's since 2026-12-18:
+  those in the [measurements](measurements.md) come from the one before it. The figures uwui must
+  beat are to be taken again under egui on this machine before the port replaces it, with the owner's
+  go for the frame times; and whether the window draws there through OpenGL, as before, or through
+  Vulkan, as it did in a headless Yuna on 2026-12-24, is to be read then.
 - **The code's comments name superseded ADRs** (ADR-0014, ADR-0017, ADR-0044…): the milestone that
   gave each topic one ADR changed no code. Each opens on the one in force, by its status; a change
   that touches such a comment names that one.
@@ -20,9 +21,6 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   [ADR-0078](adr/0078-secrets-and-what-is-kept-on-disk.md) says they do not, and Apple Music's, with
   the words searched (`crates/apple-music/src/lib.rs`, `motion.rs`, `radio.rs`). No user's token was
   found in it. For the PLAN's *Errors and the log*, which strips secrets in one place.
-- **Words timed by the sites and the files are dropped** where
-  [ADR-0074](adr/0074-the-lyrics.md) shows them wherever the source gives them: the sites' were judged
-  too rough. Whether the rule or the code gives way is the owner's to say.
 
 - **CI compiles clippy and rustfmt at every run**, 9 to 10 minutes of the warm `check` job's
   [19, for a budget of 20](measurements.md#rust-199-against-1100-rust-1100-2026-12-24): nixpkgs'
@@ -190,7 +188,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   46 crates in several versions; the phone uses OkHttp without declaring it (`ui/detail/Tint.kt`,
   reached through Media3's and Coil's).
 - **Untested**: the default that keeps lyrics sites other than LRCLIB off
-  ([ADR-0074](adr/0074-the-lyrics.md)), in both apps; the migrations of the session and of
+  ([ADR-0084](adr/0084-the-lyrics-word-by-word-from-apple-music-alone.md)), in both apps; the migrations of the session and of
   the recent playlists.
 - **Tests**, besides the stage 1 audit's (its *Tests* section): `synced`'s tests set a fixed time
   against the real clock; the downloads queue's tests wait on
