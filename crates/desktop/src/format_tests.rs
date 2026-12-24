@@ -210,6 +210,7 @@ fn settings() -> Settings {
         relay: Some("https://relay.example".into()),
         recent_by_date: Some(true),
         unknown: toml::Table::from_iter([("sleep_timer_minutes".into(), 30.into())]),
+        unread: Default::default(),
     }
 }
 

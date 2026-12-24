@@ -114,6 +114,38 @@ pub struct Settings {
     /// back to this one.
     #[serde(flatten)]
     pub unknown: toml::Table,
+    /// What this build doesn't know of the values of its own settings.
+    #[serde(skip)]
+    pub unread: Unread,
+}
+
+/// The values of the settings this build knows that it doesn't read, a newer
+/// build's or a slip, by key: written back as they were, so that a step back
+/// to this build changes no choice it can't show.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Unread {
+    /// Each in place of an unset setting, until the user sets it here.
+    values: toml::Table,
+    /// The entries of a list, whose others are read: they follow those.
+    entries: std::collections::BTreeMap<String, Vec<toml::Value>>,
+}
+
+impl Unread {
+    fn is_empty(&self) -> bool {
+        self.values.is_empty() && self.entries.is_empty()
+    }
+
+    /// Put them back in `table`, the settings as they are to be written.
+    fn put_back(&self, table: &mut toml::Table) {
+        for (key, value) in &self.values {
+            table.entry(key.clone()).or_insert_with(|| value.clone());
+        }
+        for (key, entries) in &self.entries {
+            if let Some(toml::Value::Array(list)) = table.get_mut(key) {
+                list.extend(entries.iter().cloned());
+            }
+        }
+    }
 }
 
 /// How [`Settings::local_folders`] is kept: each folder's name as itself when
@@ -211,8 +243,8 @@ fn path() -> PathBuf {
 }
 
 /// The settings files that didn't read and couldn't be put aside, or that a
-/// newer Opium wrote: never
-/// written over while this process runs, so that what they hold is kept.
+/// newer Opium wrote: never written over while this process runs, so that
+/// what they hold is kept.
 static LEFT_IN_PLACE: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 fn left_in_place() -> MutexGuard<'static, Vec<PathBuf>> {
@@ -222,8 +254,10 @@ fn left_in_place() -> MutexGuard<'static, Vec<PathBuf>> {
 impl Settings {
     /// The settings kept in the config folder; missing ones are the defaults.
     ///
-    /// A file that doesn't read whole (not UTF-8, a value this build doesn't
-    /// know, a typo) is put aside as `settings.toml.bad`, or the first of
+    /// A value this build doesn't know is left out and written back as it was
+    /// ([`Settings::unread`]), and said on standard error.
+    ///
+    /// A file that is no TOML (not UTF-8, a typo) is put aside as `settings.toml.bad`, or the first of
     /// `settings.toml.bad.1`, `.2`… free, and every setting of it that reads
     /// is written in its place at once, so that a run that changes nothing,
     /// or a crash, still leaves them there; a byte that isn't UTF-8 reads as
@@ -252,7 +286,20 @@ impl Settings {
         // What was read, and why the file is to be put aside, if it is.
         let (settings, unread) = match std::fs::read(path) {
             Ok(bytes) => match Self::read_whole(&bytes) {
-                Some(settings) => (settings, None),
+                Some(settings) => {
+                    let (values, entries) = (
+                        settings.unread.values.keys(),
+                        settings.unread.entries.keys(),
+                    );
+                    for key in values.chain(entries) {
+                        eprintln!(
+                            "settings: this Opium doesn't know all that `{key}` says in {}: it \
+                             is kept as it is",
+                            path.display()
+                        );
+                    }
+                    (settings, None)
+                }
                 None => {
                     let text = String::from_utf8_lossy(&bytes);
                     let what_reads = text
@@ -275,10 +322,14 @@ impl Settings {
         settings
     }
 
-    /// Every setting `bytes` hold, if they read whole: UTF-8 TOML whose keys
-    /// all read, or are kept as [`Settings::unknown`].
+    /// Every setting `bytes` hold, if they are UTF-8 TOML: what this build
+    /// doesn't know is kept as [`Settings::unknown`] and
+    /// [`Settings::unread`].
     fn read_whole(bytes: &[u8]) -> Option<Self> {
-        toml::from_str(std::str::from_utf8(bytes).ok()?).ok()
+        let text = std::str::from_utf8(bytes).ok()?;
+        toml::from_str(text)
+            .ok()
+            .or_else(|| Some(Self::what_reads(text.parse().ok()?)))
     }
 
     /// The volume as the player can take it: one that isn't finite (a
@@ -291,17 +342,37 @@ impl Settings {
         self
     }
 
-    /// The settings of `table` that read, each on its own.
+    /// The settings of `table` that read, each on its own, and of a list each
+    /// entry; the others are kept as [`Settings::unread`].
     fn what_reads(table: toml::Table) -> Self {
-        let readable: toml::Table = table
-            .into_iter()
-            .filter(|(key, value)| {
-                let mut alone = toml::Table::new();
-                alone.insert(key.clone(), value.clone());
-                Self::deserialize(alone).is_ok()
-            })
-            .collect();
-        Self::deserialize(readable).unwrap_or_default()
+        let reads = |key: &str, value: toml::Value| {
+            let mut alone = toml::Table::new();
+            alone.insert(key.to_owned(), value);
+            Self::deserialize(alone).is_ok()
+        };
+        let (mut readable, mut unread) = (toml::Table::new(), Unread::default());
+        for (key, value) in table {
+            if reads(&key, value.clone()) {
+                readable.insert(key, value);
+                continue;
+            }
+            match value {
+                toml::Value::Array(list) if reads(&key, toml::Value::Array(Vec::new())) => {
+                    let (known, others) = list
+                        .into_iter()
+                        .partition(|entry| reads(&key, toml::Value::Array(vec![entry.clone()])));
+                    readable.insert(key.clone(), toml::Value::Array(known));
+                    unread.entries.insert(key, others);
+                }
+                value => {
+                    unread.values.insert(key, value);
+                }
+            }
+        }
+        Self {
+            unread,
+            ..Self::deserialize(readable).unwrap_or_default()
+        }
     }
 
     /// The file's text: its version, then the settings.
@@ -312,10 +383,19 @@ impl Settings {
             #[serde(flatten)]
             settings: &'a Settings,
         }
-        toml::to_string(&Versioned {
-            version: FORMAT.version,
-            settings: self,
-        })
+        if self.unread.is_empty() {
+            return toml::to_string(&Versioned {
+                version: FORMAT.version,
+                settings: self,
+            });
+        }
+        let mut table = toml::Table::try_from(self)?;
+        self.unread.put_back(&mut table);
+        let version = FORMAT.version;
+        Ok(format!(
+            "{VERSION_KEY} = {version}\n{}",
+            toml::to_string(&table)?
+        ))
     }
 
     /// Write the settings in the config folder, readable by the user only:
@@ -329,8 +409,8 @@ impl Settings {
     fn save_to(&self, path: &Path) {
         if left_in_place().iter().any(|left| left == path) {
             eprintln!(
-                "settings: not saved, so as not to write over {}, which didn't read and \
-                 couldn't be put aside",
+                "settings: not saved, so as not to write over {}, which a newer \
+                 Opium wrote, or which didn't read and couldn't be put aside",
                 path.display()
             );
             return;
@@ -595,11 +675,8 @@ mod tests {
     #[test]
     fn a_file_put_aside_leaves_what_read_of_it_in_its_place() {
         let dir = Dir::new("in-place");
-        std::fs::write(
-            dir.file(),
-            "volume = 0.3\ntheme = \"Spotify\"\nshuffle = true\nrepeat = \"sometimes\"\n",
-        )
-        .unwrap();
+        let damaged: &[u8] = b"volume = 0.3\ntheme = \"Spotify\"\nshuffle = true\n# caf\xe9\n";
+        std::fs::write(dir.file(), damaged).unwrap();
         let first = Settings::load_from(&dir.file());
         // Nothing saved in between: the app changed nothing, or crashed.
         let second = Settings::load_from(&dir.file());
@@ -635,10 +712,7 @@ mod tests {
     #[test]
     fn each_file_put_aside_keeps_its_own_name() {
         let dir = Dir::new("aside");
-        for damaged in [
-            "volume = 0.3\nrepeat = \"sometimes\"\n",
-            "shuffle = \"maybe\"\n",
-        ] {
+        for damaged in ["volume = 0.3\nvolume = 0.4\n", "shuffle = maybe\n"] {
             std::fs::write(dir.file(), damaged).unwrap();
             Settings::load_from(&dir.file()).save_to(&dir.file());
         }
@@ -648,12 +722,46 @@ mod tests {
         );
         assert_eq!(
             std::fs::read_to_string(dir.0.join("settings.toml.bad")).unwrap(),
-            "volume = 0.3\nrepeat = \"sometimes\"\n"
+            "volume = 0.3\nvolume = 0.4\n"
         );
         assert_eq!(
             std::fs::read_to_string(dir.0.join("settings.toml.bad.1")).unwrap(),
-            "shuffle = \"maybe\"\n"
+            "shuffle = maybe\n"
         );
+    }
+
+    /// What a newer build may say in this build's own settings: written back as it was, the file
+    /// left where it is, though what is known of it applies.
+    #[test]
+    fn a_value_this_build_doesnt_know_is_written_back() {
+        let dir = Dir::new("values");
+        let newer = "version = 1\nservices_off = [\"SoundCloud\", \"Jellyfin\"]\n\
+                     songs_source = \"Jellyfin\"\nrepeat = \"sometimes\"\nvolume = 0.5\n\
+                     [lyrics_on]\nfirst = \"another\"\n";
+        std::fs::write(dir.file(), newer).unwrap();
+        let mut settings = Settings::load_from(&dir.file());
+        assert_eq!(std::fs::read_to_string(dir.file()).unwrap(), newer);
+        let soundcloud = opium_core::model::ProviderKind::SoundCloud;
+        assert_eq!(settings.services_off, [soundcloud]);
+        assert_eq!((settings.songs_source, settings.repeat), (None, None));
+        let read = |settings: &Settings| {
+            settings.save_to(&dir.file());
+            let text = std::fs::read_to_string(dir.file()).unwrap();
+            assert!(text.starts_with("version = 1\n"), "{text}");
+            text.parse::<toml::Table>().unwrap()
+        };
+        let table = read(&settings);
+        for (key, value) in newer.parse::<toml::Table>().unwrap() {
+            assert_eq!(table.get(&key), Some(&value), "{key}");
+        }
+        // The user's own choice since takes a value's place, and leaves a list's others.
+        settings.repeat = Some(Repeat::All);
+        settings.services_off.clear();
+        let table = read(&settings);
+        assert_eq!(table["repeat"], "all".into());
+        assert_eq!(table["services_off"], vec!["Jellyfin"].into());
+        assert_eq!(table["songs_source"], "Jellyfin".into());
+        assert_eq!(dir.names(), ["settings.toml"], "nothing put aside");
     }
 
     #[test]
