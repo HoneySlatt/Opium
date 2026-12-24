@@ -56,6 +56,12 @@ Under way since 2026-12-24 ([ADR-0055](adr/0055-rust-1-100-after-final-sign-outs
   [throwaway profile](../CONTRIBUTING.md#a-throwaway-profile).
 - **Measured.** The start-up, the rest and the size of the release build, by both compilers on the
   same machine; the figures from before 2026-12-18 come from another one and are no "before".
+- **Added on the way**, at the owner's request: Weston's tools removed, the headless runs made in the
+  owner's Yuna ([how](../CONTRIBUTING.md#a-headless-compositor)).
+- **Where it stands** (2026-12-24). Every check of *Done when* passes on the owner's machine, and the
+  [figures](measurements.md#rust-199-against-1100-rust-1100-2026-12-24) show no loss. Left: CI, whose
+  `check` job builds clippy and rustfmt from source until nixpkgs makes 1.100 its default Rust, and
+  the closing review.
 
 ## Documentation under the method's new rules
 

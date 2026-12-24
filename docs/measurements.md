@@ -10,6 +10,34 @@ the desktop runs on a [throwaway profile](../CONTRIBUTING.md#a-throwaway-profile
 cited live in [`scripts/measure/`](../scripts/measure/), each described at its head
 ([CONTRIBUTING.md](../CONTRIBUTING.md#measuring)).
 
+## Rust 1.99 against 1.100, *Rust 1.100* (2026-12-24)
+
+What the update had to leave no worse: start-up, rest and the program's size. **A new machine**: AMD
+Ryzen 7 7800X3D, AMD Radeon RX 9070 XT, 32 GB, Mesa 26.3.2, Linux 7.3.9. The desktop's figures
+below were taken on the one before it (Ryzen 7 5800X, Navi 21): these and those are no before and
+after.
+
+Release builds of the same sources (`80c6079`): by Rust 1.99.0 and the nixpkgs locked until then, by
+Rust 1.100.0 and the new one, so that the whole update is compared, not the compiler alone. Library:
+`library.py`'s 8,500 songs. Nothing signed in, no network, no CDM, in a headless Yuna
+(`agent-headless --gpu --output 2560x1440@240,1`).
+
+**Disturbed**: other projects were being built meanwhile (load average 8 to 10 at the start of each
+measure, 22 at the end of the start-ups). The builds were alternated, or sampled side by side, so
+that both met the same load. The figures show no loss; they do not serve as a baseline.
+
+| Measure | Rust 1.99.0 | Rust 1.100.0 |
+|---|---|---|
+| Warm start to the first frame saved, `startup.py`, 3 times 5 runs each | median 235 ms (136 to 1,437) | median 257 ms (128 to 1,828) |
+| At rest, `sample.py`, 30 s after 15 s to settle, twice: wake-ups a second | 26.9, 30.2 | 23.9, 24.8 |
+| CPU at rest | 0.17, 0.13 % | 0.13, 0.13 % |
+| Resident memory at rest | 210, 217 MiB | 211, 217 MiB |
+| `target/release/opium` | 77,058,256 bytes | 76,782,272 bytes |
+
+The start-ups' medians differ by less than the runs of one build among themselves: no difference is
+shown. Not measured: the sound's path while playing, which needs the owner's speakers, the frames on
+the owner's display, and the phone.
+
 ## CI's `android` job with the Kotlin and the APK, *Kotlin's CI* (2026-11-18)
 
 GitHub's `ubuntu-24.04`, [`ci.yml`](../.github/workflows/ci.yml) at commit `f6d2b1a` (the same
