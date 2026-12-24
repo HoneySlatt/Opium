@@ -9,6 +9,29 @@ milestone delivered, its figures and the decisions taken on the way. The current
 The milestones of [ADR-0051](adr/0051-what-opium-builds-while-it-waits-for-uwui.md), built while
 Opium waits for its port in uwui's first stage; those still to build are in [the PLAN](PLAN.md).
 
+### Final sign-outs (done on 2026-12-24)
+
+Audit SEC-1 to SEC-5. Nothing started before a sign-out takes effect after it, on both apps: a
+connect, a sign-in, a token, credential or cache write, a reply, a subscription confirmation.
+
+- One count of sign-outs per service, in `services`, read by `desktop::backend` and `opium-ffi`:
+  checked where a reply is sent, under the lock of each write, and before a service is installed;
+  Kotlin's writes, the vault and the downloads' confirmation go through it; a service's library
+  loads are called off at its sign-out
+  ([ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md)).
+- A device forgotten here forgets here the chain of devices it introduced, but those paired with
+  the code ([ADR-0059](adr/0059-the-devices-a-forgotten-device-introduced-forgotten-with-it.md)).
+- Every Apple licence of both apps, live stations' included, waits its turn in `AppleMusic`, one a
+  second ([ADR-0052](adr/0052-apples-licences-paced-in-one-place.md)); a warmed song asks for its
+  licence only once played, and the frozen window says what each fetch is for
+  ([ADR-0060](adr/0060-what-a-fetch-is-for-said-by-the-frozen-window.md)).
+
+Tests with a fake service held during a sign-out, on both apps, find no reply, file, token or
+confirmation after it; a fake Apple counts two licences at most over ten skips. The owner signed out
+and in again with Apple Music and SoundCloud on 2026-12-24; Navidrome was not checked by hand. The
+closing review's findings were fixed or left as [debt](debt.md#not-waiting-for-a-stage), where the
+owner also left two tests unwritten.
+
 ### Kotlin's CI (done on 2026-11-18)
 
 Audit CTB-1. CI's `android` job builds the phone's core, its Kotlin bindings, the Kotlin and the

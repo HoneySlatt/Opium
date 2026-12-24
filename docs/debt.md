@@ -13,7 +13,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   `startup.py` and `memwatch.py` record no load from other programs, which a timed measure must.
   Taken up by the PLAN's [documentation milestone](PLAN.md#documentation-under-the-methods-new-rules).
 
-- **Left by *Final sign-outs*** ([its review](PLAN.md#final-sign-outs)):
+- **Left by *Final sign-outs*** ([its review](history.md#final-sign-outs-done-on-2026-12-24)):
   - a lend to the phone under way at a desktop sign-out streams the song to its end;
   - a click's Apple licence waits its turn behind the downloads' and the phone's borrowing, a
     second for each ahead of it (ADR-0052 promised a second at most); not measured;

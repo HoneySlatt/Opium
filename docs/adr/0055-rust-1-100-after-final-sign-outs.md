@@ -16,8 +16,8 @@ performance and build compatibility with Rust 1.100 have yet to be measured or t
 
 ## Decision
 
-**Adopt Rust 1.100 after [Final sign-outs](../PLAN.md#final-sign-outs)** in a dedicated toolchain
-update, once both toolchain sources can provide it. Move the desktop shell, the Nix package and
+**Adopt Rust 1.100 after [Final sign-outs](../history.md#final-sign-outs-done-on-2026-12-24)** in
+a dedicated toolchain update, once both toolchain sources can provide it. Move the desktop shell, the Nix package and
 the Android shell together. Consider a minimum publication age, allocator changes and
 profile-guided optimization separately.
 
