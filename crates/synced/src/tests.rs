@@ -380,6 +380,125 @@ fn playlists_kept_with_the_rest_move_to_their_own_file() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A mark only a newer build knows the meaning of, put on each play, playlist and song of `change`
+/// not taken out: what is said there is kept, merged and passed on like the rest.
+fn with_unknown(change: &Shared, at: u64) -> Shared {
+    let mut said = serde_json::to_value(change).unwrap();
+    let mood = serde_json::json!({"at": {"at": at, "device": "n"}, "value": at % 3});
+    let objects = |value: &mut serde_json::Value, path: &str, mood: &serde_json::Value| {
+        let entries = value.pointer_mut(path).and_then(|v| v.as_object_mut());
+        for entry in entries.into_iter().flatten().map(|(_, entry)| entry) {
+            if entry.get("removed").is_none() && entry.get("deleted").is_none() {
+                entry["mood"] = mood.clone();
+            }
+        }
+    };
+    objects(&mut said, "/history/played", &mood);
+    objects(&mut said, "/playlists/lists", &mood);
+    for list in ["p", "q"] {
+        objects(&mut said, &format!("/playlists/lists/{list}/songs"), &mood);
+    }
+    serde_json::from_value(said).unwrap()
+}
+
+/// DON-9: whatever three devices do, clears and deletions among it, and whatever a newer build adds
+/// to it, every order the changes come in, some twice, gives the same copy.
+#[test]
+fn changes_come_to_the_same_in_any_order_and_however_often() {
+    use rand::rngs::StdRng;
+    use rand::seq::{IndexedRandom, SliceRandom};
+    use rand::{RngExt, SeedableRng};
+    for seed in 0..60 {
+        let mut rng = StdRng::seed_from_u64(seed);
+        let mut devices = [device("a"), device("b"), device("c")];
+        let mut changes: Vec<Shared> = Vec::new();
+        for step in 0..60u64 {
+            // The clocks are up to a second apart, and many changes fall at one time.
+            let now = 10_000 + (step / 6 + rng.random_range(0..2)) * 1000;
+            let device = &mut devices[rng.random_range(0..3)];
+            let list = *["p", "q"].choose(&mut rng).unwrap();
+            let song = vec![track(rng.random_range(0..8))];
+            let entries: Vec<String> = device
+                .shared
+                .playlists
+                .get(list)
+                .map(|p| p.songs.into_iter().map(|s| s.entry).collect())
+                .unwrap_or_default();
+            let entry = entries.choose(&mut rng).cloned().unwrap_or_default();
+            let (change, _) = match rng.random_range(0..20) {
+                0..5 => device.played(track(rng.random_range(0..8)), now),
+                5 => device.clear_history(now),
+                6..8 => device.create_playlist(list, format!("{step}"), String::new(), song, now),
+                8 => device.edit_playlist(list, format!("{step}"), "d".into(), now),
+                9 => device.cover_playlist(list, Some("/9j/".into()), now),
+                10..14 => device.add_to_playlist(list, song, now),
+                14..16 => device.remove_from_playlist(list, &[entry]),
+                16..19 => device.move_in_playlist(list, &entry, rng.random_range(0..4), now),
+                _ if rng.random_bool(0.3) => device.delete_playlist(list, now),
+                _ => continue,
+            };
+            changes.push(change.clone());
+            if rng.random_bool(0.3) {
+                let newer = with_unknown(&change, now);
+                device.merge(newer.clone());
+                changes.push(newer);
+            }
+            // Two devices meet, or one alone hears the other.
+            let copy = devices[rng.random_range(0..3)].shared.clone();
+            if rng.random_bool(0.2) {
+                devices[rng.random_range(0..3)].merge(copy);
+            }
+        }
+        let mut copies: Vec<Shared> = devices.into_iter().map(|d| d.shared).collect();
+        for copy in &mut copies {
+            changes.iter().for_each(|c| {
+                copy.merge(c.clone());
+            });
+        }
+        for _ in 0..4 {
+            changes.shuffle(&mut rng);
+            let mut copy = Shared::default();
+            for change in &changes {
+                copy.merge(change.clone());
+                if rng.random_bool(0.2) {
+                    copy.merge(change.clone());
+                }
+            }
+            copies.push(copy);
+        }
+        for copy in &copies {
+            assert_eq!(copy.digest(), copies[0].digest(), "seed {seed}");
+            assert!(*copy == copies[0], "seed {seed}");
+        }
+    }
+}
+
+/// A part changed on one device is sent alone; one the other device doesn't name, as its build
+/// doesn't know it, isn't sent at each meeting for nothing.
+#[test]
+fn a_part_goes_alone_and_only_to_a_device_that_knows_it() {
+    let (mut a, mut b) = (device("a"), device("b"));
+    a.played(track(1), 1000);
+    a.create_playlist("p", "Mix".into(), String::new(), vec![track(2)], 1100);
+    meet(&mut a, &mut b);
+    let at = a.stamp(1200);
+    a.merge(Shared {
+        settings: [("lyrics".into(), Latest::new(at, "on".into()))].into(),
+        ..Shared::default()
+    });
+    let mut theirs = b.shared.digest();
+    let sent = a.shared.unlike(&theirs);
+    assert!(!sent.settings.is_empty());
+    let alone = Shared {
+        settings: sent.settings.clone(),
+        ..Shared::default()
+    };
+    assert_eq!(sent, alone, "nothing but the settings");
+    theirs.parts.remove("settings");
+    theirs.parts.insert("lyrics-of-tomorrow".into(), 7);
+    assert!(a.shared.unlike(&theirs).is_empty());
+}
+
 #[test]
 fn devices_meeting_send_each_other_only_what_differs() {
     let (mut a, mut b) = (device("a"), device("b"));

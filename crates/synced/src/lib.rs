@@ -10,6 +10,7 @@
 //! are all in it, the latest name given wins, and what is deleted or
 //! cleared stays so, however late a device hears of it.
 
+mod digest;
 mod history;
 mod place;
 mod playlists;
@@ -26,6 +27,8 @@ use opium_core::model::Track;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
+pub use digest::Digest;
+use digest::digest;
 pub use history::History;
 pub use playlists::{Playlist, PlaylistSong, Playlists};
 
@@ -204,35 +207,6 @@ struct Rest<'a> {
     settings: &'a BTreeMap<String, Latest<String>>,
 }
 
-/// A copy in short: two devices whose digests are alike have it alike, and
-/// those meeting send each other only the parts whose digests differ
-/// rather than all of it.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct Digest {
-    rest: u64,
-    /// Each playlist's, by id.
-    playlists: BTreeMap<String, u64>,
-}
-
-/// `value`'s digest, the same on every device: FNV-1a over its JSON.
-fn digest(value: &impl Serialize) -> u64 {
-    struct Fnv(u64);
-    impl std::io::Write for Fnv {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            for b in bytes {
-                self.0 = (self.0 ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
-            }
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    let mut fnv = Fnv(0xcbf2_9ce4_8422_2325);
-    let _ = serde_json::to_writer(&mut fnv, value);
-    fnv.0
-}
-
 /// As many playlists as Add to Playlist shows as the last ones.
 pub const USED: usize = 3;
 
@@ -267,7 +241,7 @@ impl Shared {
         (playlists, history || session || seen || used || settings)
     }
 
-    /// All but the playlists, as kept and digested apart from them.
+    /// All but the playlists, as kept apart from them.
     fn rest(&self) -> Rest<'_> {
         Rest {
             history: &self.history,
@@ -279,29 +253,37 @@ impl Shared {
     }
 
     pub fn digest(&self) -> Digest {
+        let parts = [
+            ("history", digest(&self.history)),
+            ("session", digest(&self.session)),
+            ("seen", digest(&self.seen)),
+            ("used", digest(&self.used)),
+            ("settings", digest(&self.settings)),
+        ];
         Digest {
-            rest: digest(&self.rest()),
+            parts: parts.map(|(name, d)| (name.to_owned(), d)).into(),
             playlists: self.playlists.digests(),
         }
     }
 
     /// What of this copy isn't as `theirs` says another device has it:
-    /// what to send it, the rest being alike.
+    /// what to send it, the rest being alike. A part it doesn't name is one
+    /// its build doesn't know, and would be sent at each meeting for nothing.
     pub fn unlike(&self, theirs: &Digest) -> Shared {
-        let mut unlike = if digest(&self.rest()) == theirs.rest {
-            Shared::default()
-        } else {
-            Shared {
-                history: self.history.clone(),
-                playlists: Playlists::default(),
-                session: self.session.clone(),
-                seen: self.seen.clone(),
-                used: self.used.clone(),
-                settings: self.settings.clone(),
+        fn part<T: Clone + Default + Serialize>(theirs: &Digest, name: &str, mine: &T) -> T {
+            match theirs.parts.get(name) {
+                Some(theirs) if *theirs != digest(mine) => mine.clone(),
+                _ => T::default(),
             }
-        };
-        unlike.playlists = self.playlists.unlike(&theirs.playlists);
-        unlike
+        }
+        Shared {
+            history: part(theirs, "history", &self.history),
+            playlists: self.playlists.unlike(&theirs.playlists),
+            session: part(theirs, "session", &self.session),
+            seen: part(theirs, "seen", &self.seen),
+            used: part(theirs, "used", &self.used),
+            settings: part(theirs, "settings", &self.settings),
+        }
     }
 
     fn newest(&self) -> u64 {
