@@ -2,14 +2,14 @@
 
 > **Decided by the owner on 2026-11-04**, when the project came under its method; its quality bar on
 > 2026-11-05, and its order the same day
-> ([ADR-0029](adr/0029-opium-waits-for-slime-ui-then-moves-first.md),
-> [ADR-0031](adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)); the move to MIT OR
-> Apache-2.0 the same day too ([ADR-0030](adr/0030-the-kopuz-code-rewritten-in-a-clean-room.md)),
+> ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md),
+> [ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)); the move to MIT OR
+> Apache-2.0 the same day too ([ADR-0061](adr/0061-the-licence-and-the-code-from-kopuz.md)),
 > given up on 2026-11-06 for the GPL
-> ([ADR-0032](adr/0032-the-gpl-kept-and-kopuzs-code-still-written-again.md)); what Opium is to
-> become, its stages 6 to 10, on 2026-11-06 too ([ADR-0034](adr/0034-what-opium-is-to-become.md));
+> ([ADR-0061](adr/0061-the-licence-and-the-code-from-kopuz.md)); what Opium is to
+> become, its stages 6 to 10, on 2026-11-06 too ([ADR-0068](adr/0068-what-opium-is-to-become.md));
 > what uwui's decisions of 2026-11-07 change for Opium, the same day
-> ([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)). Living document. It
+> ([ADR-0068](adr/0068-what-opium-is-to-become.md)). Living document. It
 > defines direction, ordering and exit criteria. It is not a task list: the current plan lives in
 > `docs/PLAN.md`, and decisions live in `docs/adr/`. Stages will be merged, reduced, reordered or
 > dropped as the project evolves; each such change is recorded in an ADR.
@@ -19,12 +19,12 @@
 Opium is one music player for the computer and the phone, over every service its user has: Apple
 Music, SoundCloud, their own Navidrome server and their own files, in one library, one search and
 the same pages ([ADR-0007](adr/0007-one-library-and-the-best-copy.md),
-[ADR-0016](adr/0016-the-services.md)). It looks and moves like the best players do, Apple Music's
-and Spotify's, in looks its user can change ([ADR-0011](adr/0011-themes-as-toml-files-of-component-variants.md)).
+[ADR-0073](adr/0073-the-services-and-their-sources.md)). It looks and moves like the best players do, Apple Music's
+and Spotify's, in looks its user can change ([ADR-0071](adr/0071-themes-and-the-interface.md)).
 
 It is for the general public: made first for its owner, built so that anyone can install and
 understand it, on Linux, Windows, later macOS, and Android, with a player without a screen for a
-room ([ADR-0034](adr/0034-what-opium-is-to-become.md)). It plays music only. It has no account of
+room ([ADR-0068](adr/0068-what-opium-is-to-become.md)). It plays music only. It has no account of
 its own and no telemetry. It serves albums heard whole, discovery, playlists in the background and
 lyrics equally.
 
@@ -34,12 +34,11 @@ lyrics equally.
   unchanged where the platform allows it, while other programs keep playing
   ([ADR-0005](adr/0005-pipewire-at-each-tracks-own-rate.md));
 - the computer and the phone as one: the same history and playlists, each controlling the other,
-  at home and away ([ADR-0010](adr/0010-opium-connect-on-the-local-network.md),
-  [ADR-0014](adr/0014-shared-state-merged-field-by-field.md), [ADR-0015](adr/0015-away-from-home-through-iroh.md));
+  at home and away ([ADR-0076](adr/0076-opium-connect-at-home-and-away.md), [ADR-0079](adr/0079-the-shared-state-merged-and-sent-in-parts.md));
 - the lowest draw of power: nothing drawn at rest, battery measured on the phone;
 - a library of 100,000 songs as quick as a small one, on the lowest machine too;
 - honest with the services and with the user: what a licence allows, nothing more
-  ([ADR-0017](adr/0017-downloads-sealed-and-tied-to-the-subscription.md)).
+  ([ADR-0080](adr/0080-downloads-sealed-for-thirty-days.md)).
 
 ## 2. Principles
 
@@ -50,7 +49,7 @@ lyrics equally.
 3. **Nothing drawn at rest**, on the desktop as on the phone.
 4. **Other programs' sound keeps playing.** No output mode silences them, with one exception: the
    phone's bit-perfect USB output, an explicit option, off by default, that warns it silences them
-   ([ADR-0034](adr/0034-what-opium-is-to-become.md)).
+   ([ADR-0070](adr/0070-the-sound-unchanged-by-default.md)).
 5. **Honest towards the services**: verified against the real service, sources cited, their DRM
    and their bot guards met, never broken.
 6. **The user's data is safe**: secrets private, files written whole, downloads never lost by an
@@ -59,29 +58,29 @@ lyrics equally.
 8. **No telemetry, no account of Opium's**: an outside service beyond the user's music services is
    off until the user turns it on, but for LRCLIB, and for iroh's relays (n0's, or the user's own)
    and n0's address lookup, used from the start
-   ([ADR-0034](adr/0034-what-opium-is-to-become.md)).
+   ([ADR-0068](adr/0068-what-opium-is-to-become.md)).
 
 ## Quality bar
 
-> **Decided by the owner on 2026-11-05** ([ADR-0025](adr/0025-the-quality-bar.md)), its tiers,
+> **Decided by the owner on 2026-11-05** ([ADR-0067](adr/0067-the-quality-bar.md)), its tiers,
 > accessibility, translation and library size amended on 2026-11-06
-> ([ADR-0034](adr/0034-what-opium-is-to-become.md)), uwui's bars for applications added on
+> ([ADR-0067](adr/0067-the-quality-bar.md)), uwui's bars for applications added on
 > 2026-11-07, their figures set at Stage 5
-> ([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)). Taken from the method's
+> ([ADR-0067](adr/0067-the-quality-bar.md)). Taken from the method's
 > default bars for every project, for interfaces and desktop applications and for mobile
 > applications, adapted to Opium; the sound row comes from the bar for audio. "Today" gives what was
 > measured on 2026-11-05 on the high desktop tier, or says plainly that it was not measured. The
 > figures themselves live in [`measurements.md`](measurements.md). No budget is yet anchored on a
 > figure measured from a reference app, Spotify's battery on the phone aside. The desktop window is
 > frozen until the move to uwui, the owner's UI framework
-> ([ADR-0026](adr/0026-the-egui-window-frozen-until-the-move.md)): the rows checked "with uwui" are
+> ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)): the rows checked "with uwui" are
 > worked on then. The phone's Compose screens are frozen until uwui replaces them
-> ([ADR-0031](adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)): its interface rows are
+> ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)): its interface rows are
 > worked on then, on uwui.
 
 Rivals, in two families, measured from outside on the owner's desktop and Pixel, each figure with
 its rival's version, the client measured and its date; the best on each line sets the bar
-([ADR-0038](adr/0038-opium-measured-against-the-market.md)):
+([ADR-0067](adr/0067-the-quality-bar.md)):
 
 - **Resources and sound**, against native players: on the desktop DeaDBeeF, Strawberry, Elisa,
   Audacious, Amberol, Supersonic and foobar2000 (under Wine, or on Windows at Stage 4, never in a
@@ -109,7 +108,7 @@ feature works; it only loses detail (animated covers, effects).
 
 | Tier | Reference machine | Measured |
 |---|---|---|
-| Desktop, lowest | The owner's very modest laptop, the one uwui measures first: an HP Laptop 17-ca2xxx, an AMD Athlon Silver 3050U (2 cores), its integrated Radeon (Vega), 4 GiB on one channel, 3.25 GiB left to programs; its display and storage not yet known ([ADR-0034](adr/0034-what-opium-is-to-become.md)) | Not measured |
+| Desktop, lowest | The owner's very modest laptop, the one uwui measures first: an HP Laptop 17-ca2xxx, an AMD Athlon Silver 3050U (2 cores), its integrated Radeon (Vega), 4 GiB on one channel, 3.25 GiB left to programs; its display and storage not yet known ([ADR-0067](adr/0067-the-quality-bar.md)) | Not measured |
 | Desktop, high | The owner's desktop: AMD Ryzen 7 5800X (8 cores), an AMD RX 6800-class GPU (Navi 21) through Mesa's OpenGL, a 4K display at 240 Hz, scale 1.5 | 2026-11-05, [baseline](measurements.md#baseline-of-the-desktop-app-before-any-budget-2026-11-05) |
 | Phone, lowest | uwui's entry-level phone, today an Android 14 phone: 4 GB of memory, a MediaTek Helio G99-class chip, a 90 Hz screen; it changes with the lowest Android, decided at Stage 3 | Not measured |
 | Phone, high | The owner's Pixel on GrapheneOS, 120 Hz | Partly, 2026-11-03, before the rename and before this bar |
@@ -125,33 +124,33 @@ when it exceeds its budget by more than its noise.
 | Desktop at rest: paused, window shown or hidden | No frame drawn, no CPU time, 0 wake-ups per second of Opium's own: Opium Connect wakes only when the network speaks to it. Today: 7.4 wake-ups a second online, 27 to 33 offline, none on the window's threads ([at rest](measurements.md#1-at-rest-cpu-time-and-wake-ups)) | `scripts/measure/rest.sh`: `sample.py` and `top` | By hand, at each milestone touching the window or the workings |
 | Desktop playing, window hidden or without the focus | No frame drawn; wake-ups only from the audio path. Today: not measured (it needs sound) | As above | By hand, as above |
 | Desktop playing, window shown, nothing else moving | A frame only when the progress moves a pixel or the time a second. Today: a frame every 250 ms ([known debt](debt.md)); its cost not measured (it needs sound) | As above, and the frames counted | With uwui: the window's side; the player's wake now |
-| Start-up to the first useful frame (the library from its cache) | Warm ≤ 100 ms on the high tier; cold no worse than today; at least as quick as the best native ([ADR-0038](adr/0038-opium-measured-against-the-market.md)). Today: warm 152 ms to the first useful frame, on a generated library of 8,500 songs ([M1.14](measurements.md#the-desktop-window-under-egui)); cold not measured (it needs root) | `scripts/measure/frames.py`, the first useful frame marked by the measuring mode; uwui the same way | With uwui |
-| Desktop memory, at rest and scrolling Songs over the whole library with its covers | At rest ≤ 150 MiB resident; scrolling the whole library, no more than today's peak (400 MiB); resident and video memory together at least as frugal as the best native, as the rivals' rule above says ([ADR-0038](adr/0038-opium-measured-against-the-market.md)). Today: about 370 MiB at rest on the owner's profile ([memory](measurements.md#4-memory)); on the generated library 199 to 232 MiB after start, 249 MiB at most scrolling Songs over it, a 395 MiB peak with the Albums grid ([M1.14](measurements.md#the-desktop-window-under-egui)) | `scripts/measure/frames.py` (`VmRSS`, `VmHWM`); `scripts/measure/memwatch.py`; `heaptrack` | By hand; the window's share with uwui |
+| Start-up to the first useful frame (the library from its cache) | Warm ≤ 100 ms on the high tier; cold no worse than today; at least as quick as the best native ([ADR-0067](adr/0067-the-quality-bar.md)). Today: warm 152 ms to the first useful frame, on a generated library of 8,500 songs ([M1.14](measurements.md#the-desktop-window-under-egui)); cold not measured (it needs root) | `scripts/measure/frames.py`, the first useful frame marked by the measuring mode; uwui the same way | With uwui |
+| Desktop memory, at rest and scrolling Songs over the whole library with its covers | At rest ≤ 150 MiB resident; scrolling the whole library, no more than today's peak (400 MiB); resident and video memory together at least as frugal as the best native, as the rivals' rule above says ([ADR-0067](adr/0067-the-quality-bar.md)). Today: about 370 MiB at rest on the owner's profile ([memory](measurements.md#4-memory)); on the generated library 199 to 232 MiB after start, 249 MiB at most scrolling Songs over it, a 395 MiB peak with the Albums grid ([M1.14](measurements.md#the-desktop-window-under-egui)) | `scripts/measure/frames.py` (`VmRSS`, `VmHWM`); `scripts/measure/memwatch.py`; `heaptrack` | By hand; the window's share with uwui |
 | Desktop power, at rest and while scrolling | At rest no measurable GPU power and no wake-up; playing, the work of the rows above and no more; CPU judged by its time and wake-ups. Today: 0 W at rest ([power](measurements.md#5-gpu-power-at-rest)); scrolling not measurable before uwui | `scripts/measure/power-compare.sh` (`power1_average`); RAPL or `powertop` run by the owner (root) | By hand; scrolling with uwui |
-| Scrolling and animations | At each tier's display rate, 240 Hz at 4K and scale 1.5 on the high tier, 60 Hz on the lowest: 99.9 % of refreshes get a new frame, a late frame is never more than one refresh late, none is missed when a page first shows; each frame's work at the 99.9th percentile within a share of the frame set at Stage 5; measured in scripted phases of a stated length ([ADR-0038](adr/0038-opium-measured-against-the-market.md)). Today, missed: 10 frames late in 85,433 scrolling, none in the drawer and Now Playing; frames over 8.33 ms, up to 57 ms, when Songs or the Albums grid first shows; the intervals' 99th percentile 4.32 to 5.67 ms, the frames' CPU 99th percentile 0.8 to 2.2 ms in every moving phase, their GPU time not measured ([M1.14](measurements.md#the-desktop-window-under-egui)) | Under egui, M1.14's measuring mode and `scripts/measure/frames.py`; then uwui's frame statistics and MCP server | With uwui; by hand, on the owner's display |
+| Scrolling and animations | At each tier's display rate, 240 Hz at 4K and scale 1.5 on the high tier, 60 Hz on the lowest: 99.9 % of refreshes get a new frame, a late frame is never more than one refresh late, none is missed when a page first shows; each frame's work at the 99.9th percentile within a share of the frame set at Stage 5; measured in scripted phases of a stated length ([ADR-0067](adr/0067-the-quality-bar.md)). Today, missed: 10 frames late in 85,433 scrolling, none in the drawer and Now Playing; frames over 8.33 ms, up to 57 ms, when Songs or the Albums grid first shows; the intervals' 99th percentile 4.32 to 5.67 ms, the frames' CPU 99th percentile 0.8 to 2.2 ms in every moving phase, their GPU time not measured ([M1.14](measurements.md#the-desktop-window-under-egui)) | Under egui, M1.14's measuring mode and `scripts/measure/frames.py`; then uwui's frame statistics and MCP server | With uwui; by hand, on the owner's display |
 | Input to visible response | Within one frame where the work allows | The same trace, with input from the MCP server | With uwui: unmeasurable before |
-| Time to sound and to a page | 2.5 times faster than the best giant on what depends on Opium alone: a file's or a cached song's first sound, the next song, a seek, a page opened, a search of the library on the device; on the network, next to nothing above the round trips Opium cannot avoid, measured and logged ([ADR-0038](adr/0038-opium-measured-against-the-market.md)). Today: not measured | Opium's own trace; PipeWire's node state and Android's track-start events, no sound kept; the giants timed by hand on a test account | With uwui; the giants by hand |
-| Handoff between devices | The music resumes within 10 ms of where it was left, with at most 50 ms of silence or overlap; Bluetooth bounded apart; a protected song's licence fetched by the target before ([ADR-0038](adr/0038-opium-measured-against-the-market.md)). Today: not measured | Both devices' output timestamps, on wired outputs or outputs of known latency, the clocks' error stated; no sound captured | At Stage 8 |
-| Input to photon | From an input to the light that changes on the screen; its figure set at Stage 5 ([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)). Today: not measured, no sensor | A light sensor on the screen, which the owner buys (SlimeEngine's ADR-0215) | With uwui, by hand |
+| Time to sound and to a page | 2.5 times faster than the best giant on what depends on Opium alone: a file's or a cached song's first sound, the next song, a seek, a page opened, a search of the library on the device; on the network, next to nothing above the round trips Opium cannot avoid, measured and logged ([ADR-0067](adr/0067-the-quality-bar.md)). Today: not measured | Opium's own trace; PipeWire's node state and Android's track-start events, no sound kept; the giants timed by hand on a test account | With uwui; the giants by hand |
+| Handoff between devices | The music resumes within 10 ms of where it was left, with at most 50 ms of silence or overlap; Bluetooth bounded apart; a protected song's licence fetched by the target before ([ADR-0067](adr/0067-the-quality-bar.md)). Today: not measured | Both devices' output timestamps, on wired outputs or outputs of known latency, the clocks' error stated; no sound captured | At Stage 8 |
+| Input to photon | From an input to the light that changes on the screen; its figure set at Stage 5 ([ADR-0067](adr/0067-the-quality-bar.md)). Today: not measured, no sensor | A light sensor on the screen, which the owner buys (SlimeEngine's ADR-0215) | With uwui, by hand |
 | Own cost | What Opium adds above a *blank window*, a program that only clears its window and presents it: memory, start, processor, power, a frame's time, the package's size; its figure set at Stage 5, beside uwui's lead of a third of the best rival's own cost (SlimeEngine's ADR-0213). Today: not measured | The blank window measured in the same run as Opium | With uwui |
 | The window's thread | Never waits on a disk or the network. Today: not audited | Reading the code; a trace of the thread once instrumented | With uwui |
 | Images | Decoded off the window's thread, in a cache bounded in memory that frees the GPU's. Today: one thread per cover file, unbounded ([known debt](debt.md)) | Reading the code; memory under load | With uwui |
 | Rendering | Gradients dithered, colours blended correctly, text crisp and pixel-aligned at scales 1, 1.5 and 2, in each theme | Reference images through the screenshot mode | With uwui; in CI once the window renders without a display |
-| The look in one place | Each theme's colours, durations, springs, radii and blur in one place, shown by a gallery of every component; the owner approves the look from captures made off screen. Today: colours and component variants in the theme files both apps read ([ADR-0011](adr/0011-themes-as-toml-files-of-component-variants.md)); motion and radii in each app's code; no gallery; the screenshot mode captures a window on screen | Captures of the gallery, or the screenshot mode until then | By the owner, with uwui |
-| Judged by people | Blind tests: people compare captures of Opium's screens and of its rivals' without knowing which is which, and listen to its transitions against Apple's AutoMix on the same songs, live, never recorded ([ADR-0038](adr/0038-opium-measured-against-the-market.md)); the test of signature: Opium's themes not recognised as uwui's look more often than chance. Their figures set at Stage 5 ([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)). Today: never run | Captures shown blind, as SlimeEngine's ADR-0215 sets: the owner and relatives first | With uwui, by people |
+| The look in one place | Each theme's colours, durations, springs, radii and blur in one place, shown by a gallery of every component; the owner approves the look from captures made off screen. Today: colours and component variants in the theme files both apps read ([ADR-0071](adr/0071-themes-and-the-interface.md)); motion and radii in each app's code; no gallery; the screenshot mode captures a window on screen | Captures of the gallery, or the screenshot mode until then | By the owner, with uwui |
+| Judged by people | Blind tests: people compare captures of Opium's screens and of its rivals' without knowing which is which, and listen to its transitions against Apple's AutoMix on the same songs, live, never recorded ([ADR-0067](adr/0067-the-quality-bar.md)); the test of signature: Opium's themes not recognised as uwui's look more often than chance. Their figures set at Stage 5 ([ADR-0067](adr/0067-the-quality-bar.md)). Today: never run | Captures shown blind, as SlimeEngine's ADR-0215 sets: the owner and relatives first | With uwui, by people |
 | Accessibility | WCAG 2.2 at level AA, checked: screen readers name every control; the whole app by keyboard, every shortcut remappable; reduced motion and transparency honoured; contrast checked in each theme; uwui's high-contrast theme when the system asks. Today: no control named, no text reaching a screen reader, no focus ring nor Tab order, 50 pairs of colours under AA across the themes, no reduced motion read ([stage 1 audit](audits/2026-11-10-stage-1.md#missed-budgets); [known debt](debt.md)) | Orca; keyboard only; contrast ratios | With uwui |
-| Text ready for translation | Strings in one place per app, no sentence built from pieces, plurals by rule, layouts that hold longer text and right-to-left writing. Today: English only, the strings written in the code of both apps | A pseudo-locale with longer and right-to-left text | From Stage 5, English and French on the desktop at 0.1.0, on the phone at Stage 3 ([ADR-0034](adr/0034-what-opium-is-to-become.md)); right-to-left once such a language is planned |
-| A library of 100,000 songs, 500,000 on the high tier | Every budget above holds with 100,000 songs on every tier, and with 500,000 on the high tier, from files and Navidrome: start-up, memory, scrolling, search, sorting and filtering; the first scan has a budget of its own, apart from the start ([ADR-0038](adr/0038-opium-measured-against-the-market.md)). Today: measured on the owner's library, about 8,500 songs ([baseline](measurements.md#baseline-of-the-desktop-app-before-any-budget-2026-11-05)) | A library generated for it: files and a fake server | With uwui; again at Stage 7 |
+| Text ready for translation | Strings in one place per app, no sentence built from pieces, plurals by rule, layouts that hold longer text and right-to-left writing. Today: English only, the strings written in the code of both apps | A pseudo-locale with longer and right-to-left text | From Stage 5, English and French on the desktop at 0.1.0, on the phone at Stage 3 ([ADR-0068](adr/0068-what-opium-is-to-become.md)); right-to-left once such a language is planned |
+| A library of 100,000 songs, 500,000 on the high tier | Every budget above holds with 100,000 songs on every tier, and with 500,000 on the high tier, from files and Navidrome: start-up, memory, scrolling, search, sorting and filtering; the first scan has a budget of its own, apart from the start ([ADR-0067](adr/0067-the-quality-bar.md)). Today: measured on the owner's library, about 8,500 songs ([baseline](measurements.md#baseline-of-the-desktop-app-before-any-budget-2026-11-05)) | A library generated for it: files and a fake server | With uwui; again at Stage 7 |
 | HDR, wide gamut, variable refresh | Not supported, stated: the interface is drawn in sRGB, and a player's interface gains nothing from HDR; covers, animated ones included, are converted to 8-bit sRGB (`crates/motion`), so HDR or wide-gamut artwork is shown clipped; frames follow the compositor's pace, with no variable-refresh handling of the app's own | — | — |
-| Sound | No underrun while playing, under load (scrolling, a build), even when the graph runs 128-frame periods at 48 kHz, the method's default: Opium asks no latency of its own, so another program can set that quantum; each track at its own rate; other programs heard. On files and Navidrome: no sample of gap or overlap between two tracks of an album, MP3's and AAC's delay and padding read from their tags; the output identical to the file, sample by sample, on the desktop up to 24 bits, at full volume, Opium the only stream, a lossy file against Opium's own reference decode; on the phone, identical only through bit-perfect USB. Protected songs judged by the signal path and PipeWire's graph, never captured ([ADR-0038](adr/0038-opium-measured-against-the-market.md)). Today: not measured (it needs sound) | `pw-top`: its error count and rate; a test graph of PipeWire, never the owner's speakers, comparing the samples | CI where the test graph runs; by hand, at each milestone touching playback |
-| Bad input | Never a crash: parsers of untrusted data fuzzed (the services' answers, MP4 and CENC boxes, HLS playlists, file tags, what paired devices send, themes, settings); `unsafe` under Miri where it can run | `cargo fuzz` in a nightly shell, and mutation tests in `cargo test` ([ADR-0030](adr/0030-the-kopuz-code-rewritten-in-a-clean-room.md)); Miri | CI: the mutation tests at every push, `cargo fuzz` weekly, from M1.10 for MP4, CENC and HLS |
-| Crash report | A crash leaves a report the user can attach to an issue; nothing leaves the machine without the user's consent. Today: only a hung exit leaves `exit.log`, and no core dump unless asked ([ADR-0045](adr/0045-no-core-dump-through-the-core-size-limit.md)); no panic hook in either app | Reading the code; a forced panic on a throwaway profile | By hand, once built |
-| Hours without a crash | The share of hours of use without a crash, counted on the machine and never sent; its figure set at Stage 5 ([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)). Today: not counted | uwui's host's crash reports, written on the machine (SlimeEngine's M6d.7) | With uwui |
+| Sound | No underrun while playing, under load (scrolling, a build), even when the graph runs 128-frame periods at 48 kHz, the method's default: Opium asks no latency of its own, so another program can set that quantum; each track at its own rate; other programs heard. On files and Navidrome: no sample of gap or overlap between two tracks of an album, MP3's and AAC's delay and padding read from their tags; the output identical to the file, sample by sample, on the desktop up to 24 bits, at full volume, Opium the only stream, a lossy file against Opium's own reference decode; on the phone, identical only through bit-perfect USB. Protected songs judged by the signal path and PipeWire's graph, never captured ([ADR-0067](adr/0067-the-quality-bar.md)). Today: not measured (it needs sound) | `pw-top`: its error count and rate; a test graph of PipeWire, never the owner's speakers, comparing the samples | CI where the test graph runs; by hand, at each milestone touching playback |
+| Bad input | Never a crash: parsers of untrusted data fuzzed (the services' answers, MP4 and CENC boxes, HLS playlists, file tags, what paired devices send, themes, settings); `unsafe` under Miri where it can run | `cargo fuzz` in a nightly shell, and mutation tests in `cargo test` ([ADR-0064](adr/0064-the-parsers-of-untrusted-data-fuzzed-two-ways.md)); Miri | CI: the mutation tests at every push, `cargo fuzz` weekly, from M1.10 for MP4, CENC and HLS |
+| Crash report | A crash leaves a report the user can attach to an issue; nothing leaves the machine without the user's consent. Today: only a hung exit leaves `exit.log`, and no core dump unless asked ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md)); no panic hook in either app | Reading the code; a forced panic on a throwaway profile | By hand, once built |
+| Hours without a crash | The share of hours of use without a crash, counted on the machine and never sent; its figure set at Stage 5 ([ADR-0067](adr/0067-the-quality-bar.md)). Today: not counted | uwui's host's crash reports, written on the machine (SlimeEngine's M6d.7) | With uwui |
 | Iteration | A warm CI run, whose cache hit, under 20 minutes; a cold run measured and recorded, without a budget; the full build and tests budgeted once measured. Today: the `check` job 17 to 28 min cold, 7 min 21 s warm, on 2026-11-07 ([measured](measurements.md#the-android-shell-and-cis-android-job-m15-2026-11-07)); the `android` job, beside it and since 2026-11-18 building the Kotlin and the APK, 16 to 21 min cold, 12 min warm ([measured](measurements.md#cis-android-job-with-the-kotlin-and-the-apk-kotlins-ci-2026-11-18)); the full build and tests not measured | CI's durations; `scripts/check.sh` timed | CI, at each run |
-| Compiling | A change of the interface seen, a change of the Rust code running again, the app built from nothing; their figures set at Stage 5 ([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)). Today: not measured | Timed at each milestone that touches them | With uwui |
-| Phone cold start | To the first useful frame, no worse than today; warm ≤ 150 ms. Today: cold 543 ms to the first frame, hot 27.5 ms, on the owner's Pixel 10 under Compose ([M1.14](measurements.md#the-phone-under-compose)); the first useful frame not measured | Macrobenchmark from Stage 5 ([ADR-0027](adr/0027-macrobenchmark-for-the-phones-measurements-at-stage-3.md), [ADR-0031](adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)); until then `adb shell am start -W` (`TotalTime`) and a Perfetto trace | By hand, on the owner's phone; a mid-range phone unmeasured |
-| Phone frame times | As on the desktop, at 120 Hz on the high tier and 90 Hz on the lowest: 99.9 % of refreshes get a new frame, a late frame is never more than one refresh late, none is missed when a screen first shows ([ADR-0038](adr/0038-opium-measured-against-the-market.md)). Today, under Compose: 99th percentile 8 ms scrolling Songs, 7 ms Albums, 19 ms moving between tabs, 1, 0 and 7 janky frames ([M1.14](measurements.md#the-phone-under-compose)) | Macrobenchmark from Stage 5 ([ADR-0027](adr/0027-macrobenchmark-for-the-phones-measurements-at-stage-3.md), [ADR-0031](adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)); until then Perfetto's frame timeline and `adb shell dumpsys gfxinfo io.github.honeyslatt.opium framestats` | By hand, at Stage 3, on uwui against Compose |
-| Phone battery while playing, screen off | By source: files and Navidrome at least as frugal as the best native, the sound offloaded to the chip; protected songs at least as frugal as Apple Music's own Android app on the same song, and as Spotify (under 844 ticks a minute); Connect's keepalives and each treatment of the sound with a budget of their own ([ADR-0038](adr/0038-opium-measured-against-the-market.md)). Today: 1,500 to 1,900 ticks a minute for Apple Music, before the rename ([phone](measurements.md#the-phone-2026-11-03)) | Macrobenchmark from Stage 5 ([ADR-0027](adr/0027-macrobenchmark-for-the-phones-measurements-at-stage-3.md), [ADR-0031](adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)); until then CPU ticks from `/proc/<pid>/stat` over 60 s; Perfetto's power rails first, with a stated margin of noise, and hours on one charge from time to time | By the owner, or with the owner's go, at each milestone touching playback on the phone |
+| Compiling | A change of the interface seen, a change of the Rust code running again, the app built from nothing; their figures set at Stage 5 ([ADR-0067](adr/0067-the-quality-bar.md)). Today: not measured | Timed at each milestone that touches them | With uwui |
+| Phone cold start | To the first useful frame, no worse than today; warm ≤ 150 ms. Today: cold 543 ms to the first frame, hot 27.5 ms, on the owner's Pixel 10 under Compose ([M1.14](measurements.md#the-phone-under-compose)); the first useful frame not measured | Macrobenchmark from Stage 5 ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)); until then `adb shell am start -W` (`TotalTime`) and a Perfetto trace | By hand, on the owner's phone; a mid-range phone unmeasured |
+| Phone frame times | As on the desktop, at 120 Hz on the high tier and 90 Hz on the lowest: 99.9 % of refreshes get a new frame, a late frame is never more than one refresh late, none is missed when a screen first shows ([ADR-0067](adr/0067-the-quality-bar.md)). Today, under Compose: 99th percentile 8 ms scrolling Songs, 7 ms Albums, 19 ms moving between tabs, 1, 0 and 7 janky frames ([M1.14](measurements.md#the-phone-under-compose)) | Macrobenchmark from Stage 5 ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)); until then Perfetto's frame timeline and `adb shell dumpsys gfxinfo io.github.honeyslatt.opium framestats` | By hand, at Stage 3, on uwui against Compose |
+| Phone battery while playing, screen off | By source: files and Navidrome at least as frugal as the best native, the sound offloaded to the chip; protected songs at least as frugal as Apple Music's own Android app on the same song, and as Spotify (under 844 ticks a minute); Connect's keepalives and each treatment of the sound with a budget of their own ([ADR-0067](adr/0067-the-quality-bar.md)). Today: 1,500 to 1,900 ticks a minute for Apple Music, before the rename ([phone](measurements.md#the-phone-2026-11-03)) | Macrobenchmark from Stage 5 ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)); until then CPU ticks from `/proc/<pid>/stat` over 60 s; Perfetto's power rails first, with a stated margin of noise, and hours on one charge from time to time | By the owner, or with the owner's go, at each milestone touching playback on the phone |
 | Phone in the background | No work outside the system's schedulers and the foreground services of playback and downloads; paused, no wake-up of Opium's own. Today: not measured | `/proc/<pid>/status` over adb; a Perfetto trace | By hand |
 | Phone memory, at rest and scrolling | No more than today. Today, under Compose: 273 MiB PSS after a cold start, 380 MiB after scrolling ([M1.14](measurements.md#the-phone-under-compose)) | `adb shell dumpsys meminfo io.github.honeyslatt.opium`, by `scripts/measure/phone.py` | By hand |
 | Phone accessibility | TalkBack names every control; the system's font scale honoured up to its largest, without clipped text; touch targets of at least 48 dp; reduced motion honoured. Today: 69 of 145 tap targets hold no text, 44 under 48 dp; the position and a device's volume neither read nor set by TalkBack ([stage 1 audit](audits/2026-11-10-stage-1.md#wrong-behaviour), W9) | TalkBack; the largest font scale; the layout inspector | At Stage 3, on uwui |
@@ -179,31 +178,31 @@ Each scenario is a realistic change or failure, its criterion, and how it is che
 
 | Topic | Decision |
 |---|---|
-| Direction | The general public; music only; one person per installation; no account of Opium's, no telemetry ([ADR-0034](adr/0034-what-opium-is-to-become.md)) |
-| Platforms | Linux and Windows; macOS after uwui's 1.0, checked in the owner's virtual machine, Apple's chips unchecked until a Mac with them is; Android and Android Auto; a player without a screen, `opium-headless`; iOS kept possible, not planned ([ADR-0034](adr/0034-what-opium-is-to-become.md), [ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)) |
-| Native or optional | The device's files and LRCLIB native; each online service, the Widevine layer and seven pieces that talk beyond Opium optional; everything else native, the actions for users' agents included, the sound's treatments, bit-perfect USB, the guest and the notification when the song changes off by default ([ADR-0034](adr/0034-what-opium-is-to-become.md), [ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)) |
-| Distribution | Flathub and Nix; a signed APK on GitHub; Flathub and Nix update it on Linux, Obtainium or the user on Android, the app itself on Windows and macOS ([ADR-0034](adr/0034-what-opium-is-to-become.md)) |
-| Translation | The text ready for translation from Stage 5; English and French on the desktop at 0.1.0, on the phone at Stage 3 ([ADR-0034](adr/0034-what-opium-is-to-become.md)) |
-| Licence | GPL-3.0-or-later ([ADR-0001](adr/0001-gpl-3-0-or-later.md)), kept after the code adapted from Kopuz was written again in a clean room, but for part of the browser sign-in ([ADR-0030](adr/0030-the-kopuz-code-rewritten-in-a-clean-room.md), [ADR-0032](adr/0032-the-gpl-kept-and-kopuzs-code-still-written-again.md), [ADR-0033](adr/0033-the-browser-sign-ins-pipe-kept-as-adapted-from-kopuz.md)) |
+| Direction | The general public; music only; one person per installation; no account of Opium's, no telemetry ([ADR-0068](adr/0068-what-opium-is-to-become.md)) |
+| Platforms | Linux and Windows; macOS after uwui's 1.0, checked in the owner's virtual machine, Apple's chips unchecked until a Mac with them is; Android and Android Auto; a player without a screen, `opium-headless`; iOS kept possible, not planned ([ADR-0068](adr/0068-what-opium-is-to-become.md)) |
+| Native or optional | The device's files and LRCLIB native; each online service, the Widevine layer and seven pieces that talk beyond Opium optional; everything else native, the actions for users' agents included, the sound's treatments, bit-perfect USB, the guest and the notification when the song changes off by default ([ADR-0068](adr/0068-what-opium-is-to-become.md)) |
+| Distribution | Flathub and Nix; a signed APK on GitHub; Flathub and Nix update it on Linux, Obtainium or the user on Android, the app itself on Windows and macOS ([ADR-0068](adr/0068-what-opium-is-to-become.md)) |
+| Translation | The text ready for translation from Stage 5; English and French on the desktop at 0.1.0, on the phone at Stage 3 ([ADR-0068](adr/0068-what-opium-is-to-become.md)) |
+| Licence | GPL-3.0-or-later ([ADR-0061](adr/0061-the-licence-and-the-code-from-kopuz.md)), kept after the code adapted from Kopuz was written again in a clean room, but for part of the browser sign-in ([ADR-0061](adr/0061-the-licence-and-the-code-from-kopuz.md)) |
 | CI's time | One job of checks, the phone's job beside it, the fuzzing weekly; the checks split across jobs only if a warm run passes 20 minutes ([ADR-0042](adr/0042-ci-keeps-one-job-of-checks.md)) |
 | Name | Opium, everywhere, no compatibility with the old names; the desktop's id `io.github.honeyslatt.Opium` from Stage 2 ([ADR-0049](adr/0049-the-apps-names-and-its-desktop-id.md)) |
-| Services | Apple Music, SoundCloud, Navidrome (OpenSubsonic), the device's own files ([ADR-0016](adr/0016-the-services.md)); Jellyfin and Plex at Stage 9; ListenBrainz, Last.fm, MusicBrainz, the Cover Art Archive, Discord, Wikipedia and Wikidata, each off by default ([ADR-0034](adr/0034-what-opium-is-to-become.md), [ADR-0038](adr/0038-opium-measured-against-the-market.md)) |
+| Services | Apple Music, SoundCloud, Navidrome (OpenSubsonic), the device's own files ([ADR-0073](adr/0073-the-services-and-their-sources.md)); Jellyfin and Plex at Stage 9; ListenBrainz, Last.fm, MusicBrainz, the Cover Art Archive, Discord, Wikipedia and Wikidata, each off by default ([ADR-0068](adr/0068-what-opium-is-to-become.md)) |
 | One library | The best copy of each song: files, server, Apple Music, SoundCloud ([ADR-0007](adr/0007-one-library-and-the-best-copy.md)) |
-| Apple Music | Through its web player, after Kopuz ([ADR-0002](adr/0002-apple-music-through-its-web-player.md)) |
+| Apple Music | Through its web player, after Kopuz ([ADR-0062](adr/0062-apple-music-through-its-web-player.md)) |
 | Sign-in | In the user's browser, on a profile of Opium's own ([ADR-0003](adr/0003-sign-in-through-the-users-browser.md)) |
-| DRM | The browser's Widevine CDM through a shim on the desktop, MediaDrm on the phone ([ADR-0004](adr/0004-the-widevine-cdm-borrowed-from-the-browser.md)); from M1.11 a thin C++ layer, the host's logic in Rust on one thread ([ADR-0030](adr/0030-the-kopuz-code-rewritten-in-a-clean-room.md)) |
+| DRM | The browser's Widevine CDM through a shim on the desktop, MediaDrm on the phone ([ADR-0063](adr/0063-the-widevine-cdm-borrowed-and-driven-from-one-thread.md)); from M1.11 a thin C++ layer, the host's logic in Rust on one thread ([ADR-0063](adr/0063-the-widevine-cdm-borrowed-and-driven-from-one-thread.md)) |
 | Desktop audio | PipeWire only, at each track's rate ([ADR-0005](adr/0005-pipewire-at-each-tracks-own-rate.md)) |
-| Desktop UI | egui, until the move to uwui in uwui's first stage ([ADR-0035](adr/0035-the-port-in-uwuis-first-stage-stage-1-finished-first.md)); GPUI abandoned ([ADR-0006](adr/0006-egui-for-the-desktop-window.md), [ADR-0022](adr/0022-gpui-tried-and-abandoned.md), [ADR-0031](adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)) |
-| Phone | Kotlin and Compose over the Rust core through UniFFI; ExoPlayer plays; Android 14 and later, arm64, the lowest Android decided again at Stage 3 ([ADR-0009](adr/0009-the-android-app-over-the-rust-core.md), [ADR-0034](adr/0034-what-opium-is-to-become.md)) |
-| Themes | TOML files choosing component variants; Stock, Spotify, M3E built in, the Spotify theme renamed before a public release; on uwui, M3E built on uwui's official Material 3 Expressive theme, the music player's parts in Opium, and Stock with glass ([ADR-0011](adr/0011-themes-as-toml-files-of-component-variants.md), [ADR-0034](adr/0034-what-opium-is-to-become.md), [ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)) |
-| Users' agents | Opium's actions declared once, on uwui's declaration, shared by users' agents and the `opium` command; nothing answers an agent the user has not accepted; any change to an account at a service confirmed in the window each time; no secret given ([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)) |
-| Devices | Opium Connect: mDNS, TCP 47820, SPAKE2, Noise; iroh away from home; state merged field by field ([ADR-0010](adr/0010-opium-connect-on-the-local-network.md), [ADR-0014](adr/0014-shared-state-merged-field-by-field.md), [ADR-0015](adr/0015-away-from-home-through-iroh.md)) |
-| Offline | Sealed downloads, DRM songs tied to a subscription confirmed in 30 days ([ADR-0017](adr/0017-downloads-sealed-and-tied-to-the-subscription.md)) |
-| Lyrics | The song's own source, then LRCLIB, other sites opt-in ([ADR-0008](adr/0008-the-lyrics-sources.md)) |
-| Quality bar | Tiers and budgets ([ADR-0025](adr/0025-the-quality-bar.md)) |
-| Desktop window | Frozen until the move to uwui, but for data loss, crashes, security flaws and M1.14's instruments; agents drive it through uwui then ([ADR-0026](adr/0026-the-egui-window-frozen-until-the-move.md), [ADR-0031](adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)) |
-| The phone's benchmarks | Macrobenchmark with Perfetto, from Stage 5 ([ADR-0027](adr/0027-macrobenchmark-for-the-phones-measurements-at-stage-3.md), [ADR-0031](adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)) |
-| The phone's screens | uwui, without condition, fixed until it matches Compose; Compose frozen until uwui replaces it, screen by screen; the Kotlin system layer goes on ([ADR-0028](adr/0028-the-phones-compose-screens-frozen-until-measured.md), [ADR-0031](adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)) |
+| Desktop UI | egui, until the move to uwui in uwui's first stage ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)); GPUI abandoned ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md), [ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)) |
+| Phone | Kotlin and Compose over the Rust core through UniFFI; ExoPlayer plays; Android 14 and later, arm64, the lowest Android decided again at Stage 3 ([ADR-0075](adr/0075-the-android-app.md)) |
+| Themes | TOML files choosing component variants; Stock, Spotify, M3E built in, the Spotify theme renamed before a public release; on uwui, M3E built on uwui's official Material 3 Expressive theme, the music player's parts in Opium, and Stock with glass ([ADR-0071](adr/0071-themes-and-the-interface.md)) |
+| Users' agents | Opium's actions declared once, on uwui's declaration, shared by users' agents and the `opium` command; nothing answers an agent the user has not accepted; any change to an account at a service confirmed in the window each time; no secret given ([ADR-0072](adr/0072-actions-for-users-agents-and-the-opium-command.md)) |
+| Devices | Opium Connect: mDNS, TCP 47820, SPAKE2, Noise; iroh away from home; state merged field by field ([ADR-0076](adr/0076-opium-connect-at-home-and-away.md), [ADR-0079](adr/0079-the-shared-state-merged-and-sent-in-parts.md)) |
+| Offline | Sealed downloads, DRM songs tied to a subscription confirmed in 30 days ([ADR-0080](adr/0080-downloads-sealed-for-thirty-days.md)) |
+| Lyrics | The song's own source, then LRCLIB, other sites opt-in ([ADR-0074](adr/0074-the-lyrics.md)) |
+| Quality bar | Tiers and budgets ([ADR-0067](adr/0067-the-quality-bar.md)) |
+| Desktop window | Frozen until the move to uwui, but for data loss, crashes, security flaws and M1.14's instruments; agents drive it through uwui then ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)) |
+| The phone's benchmarks | Macrobenchmark with Perfetto, from Stage 5 ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)) |
+| The phone's screens | uwui, without condition, fixed until it matches Compose; Compose frozen until uwui replaces it, screen by screen; the Kotlin system layer goes on ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md), [ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)) |
 
 ### Open
 
@@ -212,35 +211,34 @@ Each is decided by an ADR at the stage where it becomes necessary, not earlier.
 | Topic | Candidates | Decide at |
 |---|---|---|
 | Dependency checks | `cargo deny` with a `deny.toml`, once the advisories it finds are fixed or accepted ([known debt](debt.md)) | Stage 2 |
-| Miri | The nightly shell of fuzzing ([ADR-0030](adr/0030-the-kopuz-code-rewritten-in-a-clean-room.md)), or another | When `unsafe` code is first put under it |
-| What a release exposes of DRM | The release aims at the public ([ADR-0034](adr/0034-what-opium-is-to-become.md)). The owner's call: the repository's visibility, whether the CDM borrowing and the protected services ship, what becomes of the developer examples that write decrypted audio (`am fetch`, `am live`, `sc fetch`) | Stage 2 |
+| Miri | The nightly shell of fuzzing ([ADR-0064](adr/0064-the-parsers-of-untrusted-data-fuzzed-two-ways.md)), or another | When `unsafe` code is first put under it |
+| What a release exposes of DRM | The release aims at the public ([ADR-0068](adr/0068-what-opium-is-to-become.md)). The owner's call: the repository's visibility, whether the CDM borrowing and the protected services ship, what becomes of the developer examples that write decrypted audio (`am fetch`, `am live`, `sc fetch`) | Stage 2 |
 | The release's signing key | The owner creates the keystore; how the build reads it, kept out of the repository | Stage 2 |
 | Third-party licences | `cargo-about` for the Rust crates, and the Gradle dependencies' own list, or one tool for both | Stage 2 |
 | Cleartext HTTP on the phone | Only for the Navidrome host the user types (checked in the HTTP client, since Android's network security file cannot name a host chosen at run time), or only for private addresses | Stage 2 |
 | Windows audio | WASAPI exclusive, or shared with `MATCH_FORMAT`, through the `wasapi` crate, weighed against principle 4 | Stage 4 |
-| The name in the stores | Opium and the Spotify theme's new name, against the chosen stores' rules ([ADR-0034](adr/0034-what-opium-is-to-become.md)) | Stage 2 |
+| The name in the stores | Opium and the Spotify theme's new name, against the chosen stores' rules ([ADR-0068](adr/0068-what-opium-is-to-become.md)) | Stage 2 |
 | Flathub | Whether it accepts an app that borrows the browser's CDM, and the CDM reached from Flatpak's sandbox | Stage 2 |
 | The lowest Android | As low as uwui allows, aiming at Android 10 or 12 | Stage 3 |
-| Android's adapter for the actions | AppFunctions, once the lowest Android it needs and whether any agent calls it on GrapheneOS, without Google's services, are checked ([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)) | Stage 3 |
-| Users' themes | Opium's TOML, or uwui's format once it has one, the existing themes converted; uwui's official themes are crates of their own ([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)) | Stage 5 |
+| Android's adapter for the actions | AppFunctions, once the lowest Android it needs and whether any agent calls it on GrapheneOS, without Google's services, are checked ([ADR-0072](adr/0072-actions-for-users-agents-and-the-opium-command.md)) | Stage 3 |
+| Users' themes | Opium's TOML, or uwui's format once it has one, the existing themes converted; uwui's official themes are crates of their own ([ADR-0071](adr/0071-themes-and-the-interface.md)) | Stage 5 |
 | A transition between two rates | One track resampled for the transition, or the transition skipped, against [ADR-0005](adr/0005-pipewire-at-each-tracks-own-rate.md) | Stage 6 |
 | Updates on Windows and macOS | uwui's optional crate (SlimeEngine's ADR-0199), or Opium's own | Stage 4 |
 | The guest | Its trust model, and the rule that Connect hears only paired devices | Stage 8, by an ADR |
 | Away from home turned off | A switch in Settings, so that n0 is reached only when wanted, or none ([known debt](debt.md)) | Stage 8 |
 | Protected songs beyond the app | On UPnP renderers, against the licence's output rules; on the Raspberry Pi, a CDM on ARM Linux | Stage 8 |
-| macOS's CDM | Its host verification, by a spike first ([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)) | Stage 10 |
+| macOS's CDM | Its host verification, by a spike first ([ADR-0068](adr/0068-what-opium-is-to-become.md)) | Stage 10 |
 | What 1.0 holds | The stages it closes, and what it promises | Stage 9 |
 | Extensions | On uwui's isolated WebAssembly, after the themes | After 1.0 |
-| The exit watch | Kept as a safety net, or removed once the hang is found ([ADR-0021](adr/0021-the-exit-watch.md)) | When the hang is found |
+| The exit watch | Kept as a safety net, or removed once the hang is found ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md)) | When the hang is found |
 
 ## 4. Stages
 
 The stages run in the order 1, 5, 2, 3, 6, 4, 7, 8, 9, then 10 after uwui's 1.0: the move to
 uwui comes first, in uwui's first stage, after SlimeEngine's Stage 6d
-([ADR-0029](adr/0029-opium-waits-for-slime-ui-then-moves-first.md),
-[ADR-0035](adr/0035-the-port-in-uwuis-first-stage-stage-1-finished-first.md)); the new functions
+([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)); the new functions
 come after the phone: listening first, then Windows
-([ADR-0034](adr/0034-what-opium-is-to-become.md)). They keep their numbers, which earlier ADRs cite.
+([ADR-0068](adr/0068-what-opium-is-to-become.md)). They keep their numbers, which earlier ADRs cite.
 
 ### Stage 1 — Under the method
 
@@ -257,11 +255,9 @@ push, and the rename to Opium is committed with the owner's data moved.
   ([`ui-framework-needs.md`](ui-framework-needs.md))
 - The quality bar measured as the app is today, its budgets decided by the owner
 - The code adapted from Kopuz written again in a clean room, but for part of the browser sign-in,
-  Opium still under the GPL ([ADR-0030](adr/0030-the-kopuz-code-rewritten-in-a-clean-room.md),
-  [ADR-0032](adr/0032-the-gpl-kept-and-kopuzs-code-still-written-again.md),
-  [ADR-0033](adr/0033-the-browser-sign-ins-pipe-kept-as-adapted-from-kopuz.md))
+  Opium still under the GPL ([ADR-0061](adr/0061-the-licence-and-the-code-from-kopuz.md))
 - The figures uwui must match, measured under egui and on the Compose phone
-  ([ADR-0031](adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md))
+  ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md))
 
 **Exit.** `scripts/check.sh` and `scripts/check.sh android` pass locally and CI is green on `main`;
 the owner's computer and phone run Opium under its new names with their data; the window's needs
@@ -274,9 +270,9 @@ flaws and broken services it found are fixed (M1.15).
 
 **Goal.** The desktop window drawn by uwui, the owner's UI framework, egui gone. Opium is one of the
 programs uwui's first stage ports, after SlimeEngine's Stage 6d, before uwui's API is declared
-stable ([ADR-0035](adr/0035-the-port-in-uwuis-first-stage-stage-1-finished-first.md)). Stage 1 is
+stable ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)). Stage 1 is
 finished first; Opium then waits for the port, and this stage comes right after Stage 1
-([ADR-0029](adr/0029-opium-waits-for-slime-ui-then-moves-first.md)).
+([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)).
 
 - First, the one layer of state and actions in Rust, free of any toolkit, for the desktop, the
   phone, `opium-headless`, the `opium` command and users' agents, where `app.rs`, the phone's Kotlin
@@ -290,7 +286,7 @@ finished first; Opium then waits for the port, and this stage comes right after 
   indispensable in [`ui-framework-needs.md`](ui-framework-needs.md)
 - The song playing, in Stock with glass, the cover flying to it and the transitions on springs:
   uwui's fifth screen of reference, rich in effects; the rest of Stage 6's motion and glass stays
-  there ([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md))
+  there ([ADR-0071](adr/0071-themes-and-the-interface.md))
 - M3E built on uwui's official Material 3 Expressive theme, its crate in uwui's repository; the
   player bar, the wave of progress and the composition of Opium's pages stay in Opium
 - Opium's actions declared once, on uwui's declaration: users' agents call them once the user has
@@ -301,7 +297,7 @@ finished first; Opium then waits for the port, and this stage comes right after 
 - Agents read and drive the window through the framework; screen readers name its controls,
   WCAG 2.2 AA checked, uwui's high-contrast theme when the system asks
 - The text ready for translation, in English and French
-  ([ADR-0034](adr/0034-what-opium-is-to-become.md))
+  ([ADR-0068](adr/0068-what-opium-is-to-become.md))
 - Every shortcut remappable, and a single-key one can also be turned off, as WCAG asks
 - What changes while the user looks changes in place, animated, the item looked at and the selection
   kept
@@ -313,7 +309,7 @@ finished first; Opium then waits for the port, and this stage comes right after 
 - Then, in the same stage of uwui's, a prototype of Opium's phone screens on uwui, in a surface the
   Kotlin app gives it, measured against the same screens in Compose in smoothness, start-up and
   power, with a Macrobenchmark module and Perfetto
-  ([ADR-0027](adr/0027-macrobenchmark-for-the-phones-measurements-at-stage-3.md)). uwui is taken
+  ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)). uwui is taken
   whatever it shows; the measurement lists what to fix until it matches Compose
 
 **Exit.** Every page of the three themes on the framework, egui removed; nothing drawn at rest under
@@ -335,7 +331,7 @@ reproducibly, carry their licences and expose of DRM what the owner decided.
   (Geist's OFL, Lucide's ISC, the logos' own)
 - A Gradle wrapper, so the APK builds with a pinned Gradle
 - Cleartext HTTP on the phone limited to the Navidrome server
-- Each optional piece that [ADR-0034](adr/0034-what-opium-is-to-become.md) lists made a Cargo
+- Each optional piece that [ADR-0068](adr/0068-what-opium-is-to-become.md) lists made a Cargo
   feature, CI building the combinations that ship
 - Every token of the desktop in the system's keyring, migrated, with a fallback where no keyring
   answers
@@ -362,7 +358,7 @@ spike recorded; CI is green.
 ### Stage 3 — The phone on par
 
 **Goal.** The phone on uwui, doing what the computer does, as smoothly and as frugally as Compose
-did ([ADR-0031](adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)).
+did ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)).
 
 - uwui fixed until it matches Compose on the prototype's measurement (Stage 5)
 - The screens moved to uwui one at a time; the Kotlin system layer stays (playback, MediaDrm,
@@ -380,10 +376,10 @@ did ([ADR-0031](adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)).
 - Android Auto complete, within Google's rules for driving: the library browsed, voice search, text
   search when parked, the queue, the favourites, every source; for those who turn on Android Auto's
   "Unknown sources", as Opium ships no store build
-  ([ADR-0038](adr/0038-opium-measured-against-the-market.md))
+  ([ADR-0075](adr/0075-the-android-app.md))
 - Wear OS's own media controls checked with Opium; an app for the watch weighed after 1.0
 - Android's adapter for Opium's actions, through AppFunctions, once the lowest Android it needs and
-  whether any agent calls it on GrapheneOS are checked ([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md))
+  whether any agent calls it on GrapheneOS are checked ([ADR-0072](adr/0072-actions-for-users-agents-and-the-opium-command.md))
 
 **Exit.** Every screen on uwui, as good as Compose on M1.14's figures; every page of each theme
 exists on the phone; TalkBack names every control; the measurements are in the repository and no worse than at the
@@ -392,7 +388,7 @@ stage's start.
 ### Stage 6 — Listening → 0.3
 
 **Goal.** Everything touched at each listening, as good as the best players
-([ADR-0034](adr/0034-what-opium-is-to-become.md)).
+([ADR-0068](adr/0068-what-opium-is-to-become.md)).
 
 - A richer queue: saved queues, undo, no limit of 100, besides today's play next and at the end;
   a sleep timer on the desktop, as the phone has; a shuffle that avoids repeats without
@@ -400,7 +396,7 @@ stage's start.
 - Offered, off by default: loudness levelled (ReplayGain, EBU R128, by track or album, without
   clipping); transitions at the level of Apple's AutoMix, from each song's tempo, beat and energy,
   never inside an album without gaps, none where it would not be clean, judged blind against AutoMix
-  ([ADR-0038](adr/0038-opium-measured-against-the-market.md)); a parametric equaliser with AutoEq's
+  ([ADR-0070](adr/0070-the-sound-unchanged-by-default.md)); a parametric equaliser with AutoEq's
   profiles, one per headphone or output
 - The signal path, shown today, naming each treatment, and proving the sound unchanged when
   nothing changes it; each song's quality shown in plain text in the lists, the album pages and the
@@ -412,7 +408,7 @@ stage's start.
   home-screen widget, a quick-settings tile
 - On the desktop: a mini-player, an icon in the tray, a notification when the song changes (off by
   default), a start with the session, shortcuts with chords, a palette of commands, the `opium`
-  command, which runs the actions declared at Stage 5 ([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)); Discord, off by default
+  command, which runs the actions declared at Stage 5 ([ADR-0072](adr/0072-actions-for-users-agents-and-the-opium-command.md)); Discord, off by default
 - Discovery: radios computed on the device from the history and the files, beside the services'
 - The cover flying between screens, gestures that drive and interrupt animations, glass materials
   lightened on the lowest tier, haptics on the phone, beyond the song playing, done at Stage 5
@@ -427,7 +423,7 @@ path checked against PipeWire's own graph.
 ### Stage 4 — Windows → 0.4
 
 **Goal.** Opium's desktop app on Windows, with the same functions and quality bar as on Linux,
-after the listening ([ADR-0034](adr/0034-what-opium-is-to-become.md)).
+after the listening ([ADR-0068](adr/0068-what-opium-is-to-become.md)).
 
 - First, the result of Stage 2's spike: the browser's Widevine CDM on Windows requires its host to
   be verified (`VerifyCdmHost`), which the shim does not do; if Opium cannot verify, Apple Music and
@@ -446,17 +442,17 @@ on Windows.
 ### Stage 7 — The library → 0.5
 
 **Goal.** A library of 100,000 songs kept well, and the user's data theirs
-([ADR-0034](adr/0034-what-opium-is-to-become.md)).
+([ADR-0068](adr/0068-what-opium-is-to-become.md)).
 
 - Smart playlists by rules, with a visual editor; statistics and a year in review, computed on the
   device; favourites of Opium's own, shared between devices
 - Every play kept and shared: the shared state's format versioned and migrated, its merge still
-  ignoring order and repetition ([ADR-0014](adr/0014-shared-state-merged-field-by-field.md))
+  ignoring order and repetition ([ADR-0079](adr/0079-the-shared-state-merged-and-sent-in-parts.md))
 - A file's old copy kept aside a while when its tags change, and the change undone on demand;
   the tags are already edited on a copy first ([`ARCHITECTURE.md`](ARCHITECTURE.md))
 - MusicBrainz and the Cover Art Archive completing tags, covers and credits, off by default; the
   tags it proposes reviewed album by album, on the device's own files; duplicates found between
-  files and between sources ([ADR-0038](adr/0038-opium-measured-against-the-market.md))
+  files and between sources ([ADR-0069](adr/0069-discovery-the-library-and-notes.md))
 - Notes around the music: the services' editorial notes, MusicBrainz's credits, and Wikipedia's and
   Wikidata's biographies and album notes, found from the MusicBrainz identifier, their authors and
   licence shown, off by default
@@ -470,10 +466,10 @@ format migration tested from the previous release's files; an export read back.
 ### Stage 8 — Connect → 0.6
 
 **Goal.** The devices as one, and a room played by a Raspberry Pi
-([ADR-0034](adr/0034-what-opium-is-to-become.md)).
+([ADR-0068](adr/0068-what-opium-is-to-become.md)).
 
 - Resuming and handing over, which Connect does today
-  ([ADR-0010](adr/0010-opium-connect-on-the-local-network.md)), at their best: the session taken up
+  ([ADR-0076](adr/0076-opium-connect-at-home-and-away.md)), at their best: the session taken up
   on whichever device is opened next, without a gesture; a song handed over without a gap the ear
   notices
 - A guest on the local network joining the queue by a code, after an ADR on its trust
@@ -483,13 +479,13 @@ format migration tested from the previous release's files; an export read back.
 
 **Exit.** A song handed over between the computer, the phone and the Pi within 10 ms of where it was
 left, with at most 50 ms of silence or overlap
-([ADR-0038](adr/0038-opium-measured-against-the-market.md)); the guest's ADR accepted and its tests
+([ADR-0067](adr/0067-the-quality-bar.md)); the guest's ADR accepted and its tests
 passing; the Pi's budgets measured.
 
 ### Stage 9 — More services → 0.7
 
 **Goal.** Jellyfin and Plex in the same library, at their best copy
-([ADR-0034](adr/0034-what-opium-is-to-become.md)).
+([ADR-0068](adr/0068-what-opium-is-to-become.md)).
 
 - Each a crate implementing `opium_core::Provider`, an optional piece, verified against the real
   server with the owner
@@ -502,7 +498,7 @@ passing; the Pi's budgets measured.
 
 **Goal.** Opium on macOS, after uwui's 1.0, checked in the owner's virtual machine; the
 documentation says that Apple's chips are not checked until a Mac with them has been
-([ADR-0034](adr/0034-what-opium-is-to-become.md), [ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)).
+([ADR-0068](adr/0068-what-opium-is-to-become.md)).
 
 - First, a spike of the CDM's host verification on macOS, as on Windows
 - What uwui does not cover: audio through Core Audio at each track's rate, the CDM's host, the

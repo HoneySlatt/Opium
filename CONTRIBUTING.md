@@ -20,7 +20,7 @@ Development happens on NixOS, under Wayland. Everything runs inside the Nix deve
   targets, `cargo-ndk`, the Android SDK and NDK (Google's, under its own licence, accepted for this
   shell only), JDK 17 and Gradle 9.
 - `nix develop .#fuzz`: a nightly Rust and `cargo-fuzz`, for [fuzzing](#fuzzing) only
-  ([ADR-0030](docs/adr/0030-the-kopuz-code-rewritten-in-a-clean-room.md)).
+  ([ADR-0064](docs/adr/0064-the-parsers-of-untrusted-data-fuzzed-two-ways.md)).
 
 Rust comes from two places, moved together ([ADR-0055](docs/adr/0055-rust-1-100-after-final-sign-outs.md)):
 `desktopRust` in `flake.nix` names the version nixpkgs provides to the workspace's shell and the Nix
@@ -45,7 +45,7 @@ The app keeps its files in three folders, each following its XDG variable:
 - `$XDG_CONFIG_HOME/opium`: settings, themes, sign-ins, the sign-in browsers' profiles,
   `connect.json`, `shared.json`, `playlists.json`, the playlists' chosen covers (`covers/`), Apple's
   first-seen times (`apple-seen.json`), files that did not read set aside (`*.bad`, `*.bad.1`…),
-  the session, and `instance.lock`, which one instance holds per profile ([ADR-0043](docs/adr/0043-one-instance-per-profile-held-by-a-lock.md)).
+  the session, and `instance.lock`, which one instance holds per profile ([ADR-0081](docs/adr/0081-one-instance-per-profile.md)).
 - `$XDG_CACHE_HOME/opium`: the library as last read, covers, animated covers, the files' index,
   `exit.log`.
 - `$XDG_DATA_HOME/opium`: downloads.
@@ -93,7 +93,7 @@ scripts/check.sh docs       # the documents only: their sizes and links, in a se
   cache.nixos.org holds none of Google's SDK but an old `sdk-tools` archive, so each run downloads
   the rest from Google: a version missing from Google's server fails that job, as it did by hand on
   2026-11-04 and 2026-11-05. That red blocks work as any other
-  ([ADR-0036](docs/adr/0036-the-phones-ci-job-blocks-even-when-google-fails.md)). The fix, with
+  ([ADR-0083](docs/adr/0083-the-phones-ci-job-blocks.md)). The fix, with
   the owner's go, is a version that Google serves, chosen in `flake.nix` where it can be: the NDK,
   the build-tools and the platform are pinned there (`ndk`, `buildTools`, `platformVersions`), and
   CMake and the command-line tools can be (`cmakeVersions`, `cmdLineToolsVersion`, arguments of
@@ -216,7 +216,7 @@ In `nix develop .#android`:
 ### Fuzzing
 
 The parsers of untrusted data are fuzzed two ways
-([ADR-0030](docs/adr/0030-the-kopuz-code-rewritten-in-a-clean-room.md)):
+([ADR-0064](docs/adr/0064-the-parsers-of-untrusted-data-fuzzed-two-ways.md)):
 
 - deterministic mutation tests inside `cargo test`, at every push: a seeded generator mutates the
   test files, and the parser's steps and allocations are counted, never timed;
@@ -371,7 +371,7 @@ The desktop app saves its own window once it has had time to load, then quits
 
 The three XDG variables move every file the app keeps. They do **not** move:
 
-- **the session bus**: the MPRIS name, which an older Opium, from before [ADR-0043](docs/adr/0043-one-instance-per-profile-held-by-a-lock.md),
+- **the session bus**: the MPRIS name, which an older Opium, from before [ADR-0081](docs/adr/0081-one-instance-per-profile.md),
   lets a newer one take; and **the keyring**, whose one item "Opium downloads" holds the key every download is sealed with;
 - **the network**: Opium Connect announces the app on the local network and through iroh. A fresh
   profile is a new device on the owner's phone; a copied `connect.json` *is* the owner's computer,
@@ -446,7 +446,7 @@ owner's tokens. `scripts/measure/copy-profile.sh` makes the copy. Only this way:
 - `WIDEVINE_CDM` set to the browser's `libwidevinecdm.so`;
 - no change made in the app: everything there acts on the real accounts;
 - the copy deleted when done: it holds the owner's tokens
-  ([ADR-0013](docs/adr/0013-secrets-and-what-is-kept-on-disk.md)).
+  ([ADR-0078](docs/adr/0078-secrets-and-what-is-kept-on-disk.md)).
 
 SoundCloud's tokens last about a day and the copy may renew them. Tell the owner if it did: their
 own may then need a new sign-in.
@@ -457,7 +457,7 @@ The owner allows closing their Opium for a test, only gracefully and started aga
 
 ```sh
 pgrep -ax opium                       # whose? the owner's installed program, or a build in a tree
-playerctl --player=opium quit         # MPRIS Quit: it saves, then ends within 5 s (ADR-0021)
+playerctl --player=opium quit         # MPRIS Quit: it saves, then ends within 5 s (ADR-0082)
 pgrep -x opium || echo closed
 # … the test …
 setsid -f <the program pgrep showed> >/dev/null 2>&1   # started again, detached
@@ -499,13 +499,13 @@ The phone is the owner's daily device, reached over `adb` only with the owner's 
 ## When the app hangs on exit
 
 Closing the app sometimes hung, the window gone and the process left, which then kept a new start
-from opening. The cause is not found ([ADR-0021](docs/adr/0021-the-exit-watch.md)).
+from opening. The cause is not found ([ADR-0082](docs/adr/0082-the-exit-watch-without-a-core-dump.md)).
 
 - The exit watch ends the process five seconds after everything is saved. It appends where the
   teardown stood to `exit.log` in the cache folder, then aborts
-  ([ADR-0024](docs/adr/0024-the-exit-watch-aborts-for-a-core-dump.md)). Opium turns core dumps
+  ([ADR-0082](docs/adr/0082-the-exit-watch-without-a-core-dump.md)). Opium turns core dumps
   off at start, as one would hold its secrets
-  ([ADR-0045](docs/adr/0045-no-core-dump-through-the-core-size-limit.md)): the abort leaves no
+  ([ADR-0082](docs/adr/0082-the-exit-watch-without-a-core-dump.md)): the abort leaves no
   dump unless the app was started with `OPIUM_CORE_DUMPS=1`, which only a throwaway profile may
   use.
 - Read `exit.log` first, then, from a run on a throwaway profile with `OPIUM_CORE_DUMPS=1`, the core
@@ -530,7 +530,7 @@ from opening. The cause is not found ([ADR-0021](docs/adr/0021-the-exit-watch.md
 - **The owner's shell is zsh**: an unquoted `$var` is not split into words, and a word starting with
   `=` is replaced by a command's path (`echo ====` fails). Quote, or run scripts with bash.
 - **A test build started on a profile where Opium already runs exits at once**: it raised the
-  running window, or says the bus did not reach it ([ADR-0043](docs/adr/0043-one-instance-per-profile-held-by-a-lock.md)). On a throwaway profile it runs beside
+  running window, or says the bus did not reach it ([ADR-0081](docs/adr/0081-one-instance-per-profile.md)). On a throwaway profile it runs beside
   the owner's; a second launch there, on the owner's bus, reaches the owner's, which holds the
   media controls' name.
 - **A test `XDG_CONFIG_HOME` does not hide the owner's Widevine CDM**: the search also looks in

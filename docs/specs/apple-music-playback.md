@@ -242,7 +242,7 @@ Apple's web player carries a developer token, a JWT (RFC 7519), in its main scri
 - The same mutation tests also cover Opium's own readers beside these, in the export: the
   enhanced playlist, its master's variant, the ExoPlayer playlists, the map's range, the AAC
   configuration's rate and the `songId`.
-- `cargo fuzz` targets for the same readers ([ADR-0030](../adr/0030-the-kopuz-code-rewritten-in-a-clean-room.md)):
+- `cargo fuzz` targets for the same readers ([ADR-0064](../adr/0064-the-parsers-of-untrusted-data-fuzzed-two-ways.md)):
   a crate `crates/apple-music/fuzz` outside the workspace, as `crates/cenc/fuzz` is, built in the
   nightly shell (`nix develop .#fuzz`) and run weekly by `scripts/fuzz.sh`, which runs every
   `crates/*/fuzz`. The readers are private: a crate feature `fuzzing`, off by default, exposes

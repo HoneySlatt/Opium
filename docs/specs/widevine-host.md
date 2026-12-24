@@ -6,7 +6,7 @@ only source to read besides this file), from the W3C Encrypted Media Extensions
 (<https://www.w3.org/TR/encrypted-media/>), and from what Opium observed of the CDM. It is the only
 input of the clean-room rewrite ([README](README.md)), and says what the code must do, not how to
 structure it. What may and may not be done with the CDM is decided in
-[ADR-0004](../adr/0004-the-widevine-cdm-borrowed-from-the-browser.md): this file never goes beyond
+[ADR-0063](../adr/0063-the-widevine-cdm-borrowed-and-driven-from-one-thread.md): this file never goes beyond
 it.
 
 ## 1. Finding a CDM
@@ -222,7 +222,7 @@ Each error names its step and keeps what the CDM said:
 ## 10. Android
 
 On Android the crate exists with the same types, but the system's MediaDrm decrypts inside the
-player ([ADR-0009](../adr/0009-the-android-app-over-the-rust-core.md)): loading a CDM fails with
+player ([ADR-0075](../adr/0075-the-android-app.md)): loading a CDM fails with
 "no CDM on this platform", and no C++ is built.
 
 ## 11. What is measured

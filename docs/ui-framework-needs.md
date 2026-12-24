@@ -1,20 +1,20 @@
 # What Opium's window needs from a UI framework
 
 Opium's desktop window is drawn with egui and will move to uwui, the owner's UI framework, formerly
-slime-ui ([ADR-0026](adr/0026-the-egui-window-frozen-until-the-move.md),
-[ADR-0031](adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)). uwui's first stage, which
+slime-ui ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md),
+[ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)). uwui's first stage, which
 ports Opium, ends only when every need marked *indispensable* below exists in uwui, shown by an
 example and its tests (uwui's ROADMAP;
-[ADR-0035](adr/0035-the-port-in-uwuis-first-stage-stage-1-finished-first.md)). This file is that
+[ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)). This file is that
 list.
 
 Each need was found in the code of `crates/app-desktop`; the inventory written for ADR-0170 on
 2026-11-04 was not kept, so this one replaces it.
 [A later section](#what-adr-0034-asks-of-uwui) adds what the owner's requirements ask beyond
-today's window ([ADR-0034](adr/0034-what-opium-is-to-become.md)); its needs are counted
+today's window ([ADR-0068](adr/0068-what-opium-is-to-become.md)); its needs are counted
 apart from the 113 below. [The last](#what-uwuis-decisions-of-2026-11-07-ask) adds what uwui's
 decisions of 2026-11-07 ask
-([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)).
+([ADR-0068](adr/0068-what-opium-is-to-become.md)).
 
 ## How to read it
 
@@ -51,7 +51,7 @@ is, must be able to express each of them:
 - **State lives between frames, keyed by id.** Springs, entrances, scroll positions and the
   carousel's focus are kept that way, in 46 uses of `ui.data`. A retained framework keeps this
   state on its elements.
-- **The theme picks components, not only colours** ([ADR-0011](adr/0011-themes-as-toml-files-of-component-variants.md)).
+- **The theme picks components, not only colours** ([ADR-0071](adr/0071-themes-and-the-interface.md)).
   A player bar, for example, can be floating, docked or a toolbar.
 
 ## What stays in Opium
@@ -82,7 +82,7 @@ They stay in Opium and ask the framework only for what the rows below list:
 | Bringing the window to the front when asked from another thread (a second launch, MPRIS Raise) | `app.rs:5726` | Given: `ViewportCommand::Focus` | Indispensable |
 | Closing the window from code (MPRIS Quit) | `app.rs:5727` | Given: `ViewportCommand::Close` | Indispensable |
 | A hook when the window closes, before teardown, to save the session | `app.rs:6146` | Given: `App::on_exit` | Indispensable |
-| A teardown that never hangs | `desktop/src/exit.rs:53-67` | Built: a watch aborts the process 5 s after the session is saved, as eframe's teardown sometimes hangs ([ADR-0021](adr/0021-the-exit-watch.md), [ADR-0024](adr/0024-the-exit-watch-aborts-for-a-core-dump.md)) | Indispensable |
+| A teardown that never hangs | `desktop/src/exit.rs:53-67` | Built: a watch aborts the process 5 s after the session is saved, as eframe's teardown sometimes hangs ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md)) | Indispensable |
 | The interface scaled by the user's zoom (0.7 to 2.5, times a base of 1.1) on top of the display's fractional scale, with the keys chosen by Opium | `app.rs:849`, `app.rs:6122-6141` | Given: `set_zoom_factor`, `zoom_with_keyboard` off | Indispensable |
 | The display's scale readable while drawing, and followed when it changes (the window moved to another display), so hand-made shapes and images are sized in physical pixels | `ui/shapes.rs:82`, `:92`, `ui/mod.rs:745`, `ui/thumbs.rs:31` | Given: `pixels_per_point`, read at each frame | Indispensable |
 
@@ -232,7 +232,7 @@ theme with its own durations (`ui/motion.rs:25-30`).
 | A field limited in length (the six-digit pairing code), centred | `ui/pairing.rs:153-167` | Given: `char_limit`, `align` | Indispensable |
 | Copying and pasting in fields, and copying to the clipboard from code | `app.rs:6189`, `ui/window_bar.rs:162` | Given: `copy_text`, `TextEdit` | Indispensable |
 | Input methods in fields, for Japanese or Chinese searches | `ui/window_bar.rs:162` and every field | Given: `TextEdit` takes IME input | Indispensable |
-| Right-to-left text laid out right to left | none | Missing | Wished: Opium is to be translated, English and French first ([ADR-0034](adr/0034-what-opium-is-to-become.md)); this becomes indispensable once a right-to-left language is planned |
+| Right-to-left text laid out right to left | none | Missing | Wished: Opium is to be translated, English and French first ([ADR-0068](adr/0068-what-opium-is-to-become.md)); this becomes indispensable once a right-to-left language is planned |
 | Drawn text selected and copied | none | Unused: `Label::selectable`, but Opium paints its text by hand | Wished: nothing asks it |
 
 ## The system
@@ -268,13 +268,13 @@ The figures the window reaches with egui today, and the budgets the owner set fo
 [quality bar](ROADMAP.md#quality-bar) and [`measurements.md`](measurements.md). Nothing is drawn at
 rest. The display's rate holds while scrolling and animating, on the high tier (4K at 240 Hz) and on
 the lowest (the owner's very modest laptop, an HP Laptop 17-ca2xxx with an Athlon Silver 3050U, the
-one uwui measures first; [ADR-0034](adr/0034-what-opium-is-to-become.md)). The bar also sets the
+one uwui measures first; [ADR-0067](adr/0067-the-quality-bar.md)). The bar also sets the
 start-up time and the memory at rest and while scrolling the whole library.
 
 ## What ADR-0034 asks of uwui
 
 The rows above come from today's window. The owner's requirements of 2026-11-06
-([ADR-0034](adr/0034-what-opium-is-to-become.md)) ask more of uwui: a few for the move itself, the
+([ADR-0068](adr/0068-what-opium-is-to-become.md)) ask more of uwui: a few for the move itself, the
 rest for Opium's later stages. uwui takes an application's need only if it is general (SlimeEngine's
 ADR-0170), so the needs are split in two. The third column says whether uwui's own requirements
 (SlimeEngine's ADR-0190 and ADR-0199, uwui's ROADMAP) hold the need already, as read on 2026-11-06;
@@ -321,8 +321,8 @@ each with the stage of Opium's that asks it where there is one.
 | Values that change every frame bound to drawn properties alone, without building views again | The wave, the lyrics, springs | Precision: the state model | Wished |
 | A text range's style animated over time without laying the text out again | A word filling as it is sung | New | Wished |
 | The window's state restored at start: the navigation's stack, each list's scroll by the item shown rather than by pixels, the selection, the panels, the size | Opium returns where the user was, its library changed meanwhile | Precision: ADR-0190 restores size, place, panels, tabs and scroll | Wished: Stage 6 |
-| An element flying from one screen to the next; animations driven by a finger or the touchpad, interrupted without a jump; predictive back | The cover from the grid to the album to the player | Yes: ADR-0190's motion | Wished: Stage 5 for the song playing, uwui's fifth screen ([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)); Stage 6 elsewhere |
-| Glass: the application's own content blurred behind a bar or a panel, lightened on the lowest tier, on battery and under reduced transparency | Stock's song playing, then its player bar and sidebar | Yes: the glass material of uwui's core (SlimeEngine's ADR-0171), which Stock uses without uwui's Glass theme ([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)); effects lightened | Wished: Stage 5 for the song playing, uwui's fifth screen; Stage 6 elsewhere |
+| An element flying from one screen to the next; animations driven by a finger or the touchpad, interrupted without a jump; predictive back | The cover from the grid to the album to the player | Yes: ADR-0190's motion | Wished: Stage 5 for the song playing, uwui's fifth screen ([ADR-0071](adr/0071-themes-and-the-interface.md)); Stage 6 elsewhere |
+| Glass: the application's own content blurred behind a bar or a panel, lightened on the lowest tier, on battery and under reduced transparency | Stock's song playing, then its player bar and sidebar | Yes: the glass material of uwui's core (SlimeEngine's ADR-0171), which Stock uses without uwui's Glass theme ([ADR-0071](adr/0071-themes-and-the-interface.md)); effects lightened | Wished: Stage 5 for the song playing, uwui's fifth screen; Stage 6 elsewhere |
 | Haptics on Android | The volume's steps, a list's end | Yes: uwui's ROADMAP | Wished: Stage 6 |
 | uwui's high-contrast theme applied to an application whose own themes build components differently, those components staying readable | One high-contrast theme for Opium's three | Precision: ADR-0190 ships a high-contrast theme | Indispensable: the quality bar's accessibility |
 | Translation through Fluent, the language changed live; layouts that hold longer text | English and French at 0.1.0 | Yes: ADR-0190 | Indispensable: the quality bar's translation |
@@ -360,7 +360,7 @@ These stay in Opium; uwui gives them only the general pieces above.
 ## What uwui's decisions of 2026-11-07 ask
 
 SlimeEngine's ADR-0213, ADR-0215, ADR-0218 and ADR-0220, taken into Opium by
-[ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md). They serve SlimeEngine's
+[ADR-0071](adr/0071-themes-and-the-interface.md). They serve SlimeEngine's
 M6d.9b, which checks the declaration of actions, and M6d.10, which weighs the pilots' needs for
 uwui's first stage. Their marks wait for the owner; none is counted with the needs above.
 
@@ -396,6 +396,6 @@ uwui's first stage. Their marks wait for the owner; none is counted with the nee
 | Opium's own playlists and favourites changed | the playlist; the items | Opium's shared state | Once the agent is accepted, undone by a change that compensates; deleting a playlist confirmed each time |
 | Download an album or a playlist, or remove its download | the item | The device's downloads | Confirmed in the window each time |
 
-No setting is reachable by an agent ([ADR-0038](adr/0038-opium-measured-against-the-market.md)). An
+No setting is reachable by an agent ([ADR-0072](adr/0072-actions-for-users-agents-and-the-opium-command.md)). An
 agent makes a bounded number of changes in a row; what an action returns marks the text that comes
 from outside (titles, notes) as untrusted; "favourite" means Opium's own.

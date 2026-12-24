@@ -90,7 +90,7 @@ Not started. Audit DON-3, DON-4, SEC-4.
 - **Delivers.** A range of versions in the hello, the common highest used; both hellos' hash in the
   Noise prologue, the ALPN and the prologue's tag fixed; a lowest version accepted; a message's items
   read one by one when the whole fails; the forgetting of
-  [ADR-0053](adr/0053-a-forgotten-device-forgotten-everywhere.md).
+  [ADR-0077](adr/0077-a-forgotten-device-and-those-it-introduced.md).
 - **Done when.** A test of two versions of the wire pairs and syncs; an edited hello fails the
   handshake; one unknown item leaves the rest of its message merged; three devices forget one.
 - **By hand, with the owner.** The new desktop and APK installed together; history and playlists
@@ -153,8 +153,8 @@ For the owner to pick; none is planned.
 - **What Kopuz has and Opium lacks** ([licence audit](audits/2026-11-05-licence.md)): stations
   seeded by a playlist, and Apple's requests in the user's language (Opium asks in English).
 - Driving Opium by an agent comes with uwui's MCP server
-  ([ADR-0026](adr/0026-the-egui-window-frozen-until-the-move.md)); a Macrobenchmark module for the
-  phone comes with the phone's prototype, in Stage 5 ([ADR-0027](adr/0027-macrobenchmark-for-the-phones-measurements-at-stage-3.md), [ADR-0031](adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)).
+  ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)); a Macrobenchmark module for the
+  phone comes with the phone's prototype, in Stage 5 ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)).
 
 ## Known debt
 

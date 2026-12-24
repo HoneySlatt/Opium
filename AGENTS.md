@@ -5,12 +5,12 @@ Rules for AI agents working in this repository. Read this file fully at the star
 ## Project
 
 - Opium is a music player for the computer and the phone: Apple Music, SoundCloud, Navidrome and the
-  user's own files in one library ([ADR-0016](docs/adr/0016-the-services.md)).
+  user's own files in one library ([ADR-0073](docs/adr/0073-the-services-and-their-sources.md)).
 - Desktop: Rust, egui, Linux, PipeWire at each track's rate. Phone: Kotlin and Compose over the same
   Rust core.
 - Paired devices share history and playlists (Opium Connect); downloads stay sealed.
 - GPL-3.0-or-later, in daily use, aimed at the general public
-  ([ADR-0034](docs/adr/0034-what-opium-is-to-become.md)); never released.
+  ([ADR-0068](docs/adr/0068-what-opium-is-to-become.md)); never released.
 - Opium handles people's accounts and sign-ins: **safety and honesty towards the services come
   before features**.
 
@@ -27,17 +27,17 @@ Rules for AI agents working in this repository. Read this file fully at the star
   the PLAN.
 - Start no later stage, nor prepare abstractions for one.
 - Until the port to uwui
-  ([ADR-0035](docs/adr/0035-the-port-in-uwuis-first-stage-stage-1-finished-first.md)), work beyond
+  ([ADR-0066](docs/adr/0066-opium-moves-to-uwui-before-anything-else.md)), work beyond
   the current milestone fixes only data loss, a crash, a security flaw or a broken service, unless
   the owner asks otherwise.
 - When experience contradicts the roadmap, propose a change; once accepted, record it in an ADR.
 - `crates/app-desktop` is frozen until the move to uwui, the owner's UI framework
-  ([ADR-0026](docs/adr/0026-the-egui-window-frozen-until-the-move.md)): change it only for data loss,
+  ([ADR-0065](docs/adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)): change it only for data loss,
   a crash, a security flaw, M1.14's measuring or
   [ADR-0060](docs/adr/0060-what-a-fetch-is-for-said-by-the-frozen-window.md)'s messages. Start no
   other interface framework.
 - The phone's Compose screens (`ui/`) are frozen likewise
-  ([ADR-0031](docs/adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)); its Kotlin system
+  ([ADR-0065](docs/adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)); its Kotlin system
   layer is not.
 
 ## Commands
@@ -113,21 +113,21 @@ without the owner's go.
 - Tokens in user-only files (`desktop::backend::write_private`), the downloads' key in the keyring,
   the phone's in its vault.
 - A secret is never printed, logged, put in an error or a kept address; Navidrome's password is
-  kept nowhere ([ADR-0013](docs/adr/0013-secrets-and-what-is-kept-on-disk.md)).
-- Lyrics sites besides LRCLIB: opt-in ([ADR-0008](docs/adr/0008-the-lyrics-sources.md)).
+  kept nowhere ([ADR-0078](docs/adr/0078-secrets-and-what-is-kept-on-disk.md)).
+- Lyrics sites besides LRCLIB: opt-in ([ADR-0074](docs/adr/0074-the-lyrics.md)).
 - Opium Connect hears only devices paired on the local network
-  ([ADR-0015](docs/adr/0015-away-from-home-through-iroh.md)).
+  ([ADR-0076](docs/adr/0076-opium-connect-at-home-and-away.md)).
 
 ### Settings and data
 
 - `settings.toml` is rewritten whole on every change: never edit it while Opium runs, nor without a
   backup ([settings care](CONTRIBUTING.md#settings-care)).
 - An unreadable downloads manifest is put aside, never swept; a sealed file is never rewritten in
-  the clear ([ADR-0017](docs/adr/0017-downloads-sealed-and-tied-to-the-subscription.md)).
+  the clear ([ADR-0080](docs/adr/0080-downloads-sealed-for-thirty-days.md)).
 - The shared state's merge ignores order and repetition, deletions are final; a change to it extends
   `crates/synced/src/tests.rs`
-  ([ADR-0014](docs/adr/0014-shared-state-merged-field-by-field.md)).
-- One instance per profile, or two overwrite each other's files ([ADR-0043](docs/adr/0043-one-instance-per-profile-held-by-a-lock.md)).
+  ([ADR-0079](docs/adr/0079-the-shared-state-merged-and-sent-in-parts.md)).
+- One instance per profile, or two overwrite each other's files ([ADR-0081](docs/adr/0081-one-instance-per-profile.md)).
 - No code reads the old "Music" names ([ADR-0023](docs/adr/0023-the-rename-to-opium.md)).
 - Tests write only in their own folder under `std::env::temp_dir()`.
 
@@ -137,7 +137,7 @@ without the owner's go.
   prove it.
 - Reverse-engineered behaviour cites its source (Kopuz, SoundCloud's web app, Chromium's CDM
   header); copied code is GPL-compatible, source and revision noted
-  ([ADR-0002](docs/adr/0002-apple-music-through-its-web-player.md)).
+  ([ADR-0062](docs/adr/0062-apple-music-through-its-web-player.md)).
 - SoundCloud's changes go through `soundcloud::Browser` only; reads stay plain
   ([ADR-0012](docs/adr/0012-soundcloud-changes-through-a-browser-seam.md)).
 - When Apple moves its developer token, the error names the step that broke.
@@ -146,11 +146,11 @@ without the owner's go.
 
 - The CDM is the browser's, never shipped, driven through the CDM-11 interface in temporary
   sessions; the phone's is MediaDrm
-  ([ADR-0004](docs/adr/0004-the-widevine-cdm-borrowed-from-the-browser.md)).
+  ([ADR-0063](docs/adr/0063-the-widevine-cdm-borrowed-and-driven-from-one-thread.md)).
 - A licence is the ceiling: AAC 256 and binaural Spatial Audio from Apple, the CDM's pace and
   output rules.
 - Protected audio is never kept in the clear; offline it plays only within 30 days of a confirmed
-  subscription ([ADR-0017](docs/adr/0017-downloads-sealed-and-tied-to-the-subscription.md)).
+  subscription ([ADR-0080](docs/adr/0080-downloads-sealed-for-thirty-days.md)).
 
 ## Code rules
 

@@ -40,7 +40,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 
 - **Opium wakes at rest**: 7.4 times a second online, 27 to 33 offline, its window's threads aside.
   iroh, bound even with nothing paired, wakes most
-  ([ADR-0040](adr/0040-away-from-home-only-while-a-device-is-paired.md) binds it only while a device
+  ([ADR-0076](adr/0076-opium-connect-at-home-and-away.md) binds it only while a device
   is paired); the idle `blocking` thread (1.6.2 does not keep one); the player's idle timeout;
   mDNS's address check; the theme watch's poll, in `app-desktop`.
 - **Paused after playing**, the PipeWire stream runs on silence, keeping the device awake and the
@@ -77,7 +77,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   disk with their folder since M1.15: a few milliseconds a change on a slow disk.
 - **`frames.py` checks Songs' scroll only**: the record does not give the Albums grid's length
   (W12).
-- **Frozen with `app-desktop`** ([ADR-0026](adr/0026-the-egui-window-frozen-until-the-move.md)):
+- **Frozen with `app-desktop`** ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)):
   - Space toggles playback again on each key repeat while held (`ui/mod.rs:922`);
   - files dropped on the window do nothing under Wayland, where winit 0.30 has no drag and drop;
   - Opium cannot be driven by an agent: nothing scrolls, clicks or types, but for M1.14's scripted
@@ -92,8 +92,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
     colours under WCAG AA, in both apps; no reduced motion, transparency or contrast read;
   - favourites on a Navidrome song or a file showing an error;
   - a failed service retried every minute for ever, offline included;
-  - the exit hang inside eframe's teardown ([ADR-0021](adr/0021-the-exit-watch.md),
-    [ADR-0024](adr/0024-the-exit-watch-aborts-for-a-core-dump.md));
+  - the exit hang inside eframe's teardown ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md));
   - the interface's state and logic mixed with egui in `app.rs`, taken out as part of the move;
   - 22 lints silenced (`#[allow(…)]`), one hiding four unused icons;
   - the theme's own lookup of `XDG_CONFIG_HOME` (`theme.rs:217`) takes an empty variable for a
@@ -115,7 +114,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 
 ## Waiting for Stage 3, the phone on uwui
 
-- **The phone's screens** (frozen, [ADR-0031](adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)):
+- **The phone's screens** (frozen, [ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)):
   TalkBack can neither read nor set the position or a device's volume; 69 of 145 tap targets hold
   no text, 44 are under 48 dp; M3E's queue and carousel only by dragging; contrast; "Remove
   animations" honoured in two places; the account button always "H"; frames when moving between
@@ -162,7 +161,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   let a project at rest learn of its dependencies' changes (a proposal passes today:
   [`deny.toml`](audits/2026-11-10-stage-1/dependencies/deny.toml)); six unmaintained crates, three of
   them under zbus 5; two TLS providers in both apps, a third on the desktop; the phone's build
-  compiling UniFFI's generator, which [ADR-0009](adr/0009-the-android-app-over-the-rust-core.md)
+  compiling UniFFI's generator, which [ADR-0075](adr/0075-the-android-app.md)
   names (moving it out needs an ADR).
 - **Licences shipped**: no list of third-party licences, the Material icons of Android Auto's
   buttons, the logos' CC0 and Apache-2.0 and UniFFI's bindings among them
@@ -178,7 +177,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   46 crates in several versions; the phone uses OkHttp without declaring it (`ui/detail/Tint.kt`,
   reached through Media3's and Coil's).
 - **Untested**: the default that keeps lyrics sites other than LRCLIB off
-  ([ADR-0008](adr/0008-the-lyrics-sources.md)), in both apps; the migrations of the session and of
+  ([ADR-0074](adr/0074-the-lyrics.md)), in both apps; the migrations of the session and of
   the recent playlists.
 - **Tests**, besides the stage 1 audit's (its *Tests* section): `synced`'s tests set a fixed time
   against the real clock; the downloads queue's tests wait on
@@ -196,10 +195,10 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 - **The examples `am fetch`, `am live` and `sc fetch` write decrypted protected audio to a file**,
   against the DRM rules; the owner keeps them until the first release (2026-11-10).
 - **A Navidrome server at home reached by a bare name** (`nas:4533`, `nas.lan`) or a Tailscale
-  address (100.64/10), typed without a scheme, is reached over HTTPS (ADR-0044's list) and fails
+  address (100.64/10), typed without a scheme, is reached over HTTPS (ADR-0078's list) and fails
   until the user types `http://`.
 - **Navidrome addresses kept as `http://` before M1.15**, when an address typed without a scheme
-  became one even for a server on the internet, stay so (ADR-0044 migrates nothing): the salted
+  became one even for a server on the internet, stay so (ADR-0078 migrates nothing): the salted
   token and the password typed again at a session's lapse go in clear until the user signs in
   again. A migration is the owner's call.
 - **Addresses kept before M1.15** with a Navidrome user and password in them (S2): the password
@@ -226,7 +225,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 - **A protected download plays under any account of its service**: the subscription is confirmed by
   service, so songs one account downloaded play again under another account signed in later. The
   owner decided on 2026-11-11 to tie each protected download to its account (`Expired` under
-  another, never deleted), with an ADR amending ADR-0017 when it is built.
+  another, never deleted), with an ADR amending ADR-0080 when it is built.
 - **The examples** (`am`, `sc`, `spike`, `am_cost`, `cdm_cost`) still take an empty
   `XDG_CONFIG_HOME` for a relative folder, where the apps no longer do (W8).
 - **Gradle's verification file** lists what `assembleRelease` and `testDebugUnitTest` resolve;
@@ -322,7 +321,7 @@ Watched or decided; each is taken up when its crate is next opened for a reason 
     until after its reply).
   - A station's calls still in flight when enough songs came are dropped, their songs lost; Stage 6.
 - **`browser-signin`**: `DevTools` is still adapted from Kopuz, under the EUPL's compatibility clause
-  ([ADR-0033](adr/0033-the-browser-sign-ins-pipe-kept-as-adapted-from-kopuz.md)).
+  ([ADR-0061](adr/0061-the-licence-and-the-code-from-kopuz.md)).
 
 ## Left on purpose by the 2026-10-31 audit
 

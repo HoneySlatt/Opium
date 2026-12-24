@@ -14,11 +14,11 @@ and stay afterwards as the reference for the protocols they describe.
 
 Code adapted from Kopuz (EUPL-1.2) was replaced, from M1.10 to M1.12, by code written from these
 files alone, so that no code of Opium's derives from Kopuz
-([ADR-0030](../adr/0030-the-kopuz-code-rewritten-in-a-clean-room.md); the GPL kept,
-[ADR-0032](../adr/0032-the-gpl-kept-and-kopuzs-code-still-written-again.md); the inventory in
+([ADR-0061](../adr/0061-the-licence-and-the-code-from-kopuz.md); the GPL kept,
+[ADR-0061](../adr/0061-the-licence-and-the-code-from-kopuz.md); the inventory in
 [the licence audit](../audits/2026-11-05-licence.md); the whole tree compared with Kopuz at M1.13,
 [evidence](../audits/2026-11-06-kopuz-whole-tree.md)). One part found then, the browser sign-in's
-pipe, is kept as adapted ([ADR-0033](../adr/0033-the-browser-sign-ins-pipe-kept-as-adapted-from-kopuz.md)).
+pipe, is kept as adapted ([ADR-0061](../adr/0061-the-licence-and-the-code-from-kopuz.md)).
 
 - **Two sides.** The *dirty side* read Kopuz's code and its adaptation in Opium, and wrote these
   specifications, describing behaviour only: no code, no names of functions, types or variables,

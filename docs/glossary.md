@@ -7,10 +7,10 @@ where it is decided or built.
 uwui's declaration, with its parameters, its family and its permission; the `opium` command runs
 the same ones. Nothing answers an agent that the user has not accepted, and a change to an account
 at a service is confirmed in the window each time
-([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)).
+([ADR-0067](adr/0067-the-quality-bar.md)).
 
 **Away from home.** Paired devices that are not on the same network, reaching each other through
-iroh, straight or through a relay ([ADR-0015](adr/0015-away-from-home-through-iroh.md)).
+iroh, straight or through a relay ([ADR-0076](adr/0076-opium-connect-at-home-and-away.md)).
 
 **Best copy.** Of the copies of one song or album that several sources have, the one the library
 shows and plays: the device's own file, then the Navidrome server's, then Apple Music's, then
@@ -18,7 +18,7 @@ SoundCloud's ([ADR-0007](adr/0007-one-library-and-the-best-copy.md), `opium_core
 
 **Blank window.** A program that only clears its window and presents it, measured in the same run
 as Opium so that Opium's *own cost*, what it adds above that window, is known (SlimeEngine's
-ADR-0213, [ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)).
+ADR-0213, [ADR-0071](adr/0071-themes-and-the-interface.md)).
 
 **Browser seam.** The way every change to SoundCloud (a like, a follow, a playlist edit) is sent:
 through a `soundcloud::Browser` that sends it as the user's browser would, so that SoundCloud's bot
@@ -27,7 +27,7 @@ hidden WebView ([ADR-0012](adr/0012-soundcloud-changes-through-a-browser-seam.md
 
 **CDM.** A Content Decryption Module: here Google's Widevine library, which decrypts Apple Music's
 and SoundCloud's protected streams. The desktop borrows the user's browser's; the phone uses its
-own through MediaDrm ([ADR-0004](adr/0004-the-widevine-cdm-borrowed-from-the-browser.md)).
+own through MediaDrm ([ADR-0063](adr/0063-the-widevine-cdm-borrowed-and-driven-from-one-thread.md)).
 
 **CENC.** Common Encryption: the encrypted fragmented MP4 in which Apple Music and SoundCloud serve
 their protected audio (`crates/cenc`).
@@ -35,16 +35,16 @@ their protected audio (`crates/cenc`).
 **Clean room.** Code written again by an agent that never read the code it replaces, from a
 specification only, so that the new code owes nothing to the old one's expression; its side that
 read the old code, and wrote the specification, is the *dirty side*
-([ADR-0030](adr/0030-the-kopuz-code-rewritten-in-a-clean-room.md), [method](specs/README.md)).
+([ADR-0061](adr/0061-the-licence-and-the-code-from-kopuz.md), [method](specs/README.md)).
 
 **Exit watch.** The thread that ends the desktop app five seconds after everything is saved, when
 its teardown hangs, after noting where it stood in `exit.log` (`desktop::exit`,
-[ADR-0021](adr/0021-the-exit-watch.md)).
+[ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md)).
 
 **Expired.** The standing of a downloaded song that came through a service's DRM once that
 service's subscription was not confirmed within the last 30 days of the clock's forward motion,
 or the user signed out of it (`downloads::store::Standing`,
-[ADR-0017](adr/0017-downloads-sealed-and-tied-to-the-subscription.md), [ADR-0047](adr/0047-the-thirty-days-counted-on-the-clocks-forward-motion.md)).
+[ADR-0080](adr/0080-downloads-sealed-for-thirty-days.md)).
 
 **Fence.** The sign-ins a piece of work started under, noted as each service's count of sign-outs
 then: what the work does takes effect only while none of them has been signed out of since
@@ -57,7 +57,7 @@ is timed to the end of its work.
 
 **Guest.** Someone on the local network who joins the queue by a code, without pairing and without
 seeing the owner's data; planned at Stage 8, its trust decided by an ADR first
-([ADR-0034](adr/0034-what-opium-is-to-become.md)).
+([ADR-0068](adr/0068-what-opium-is-to-become.md)).
 
 **Handoff.** A queue handed from one device to another, or kept for later: its songs, their order,
 the song playing and where in it, shuffle and repeat (`opium_core::Handoff`). The *session* is the
@@ -65,12 +65,12 @@ last handoff kept.
 
 **Lend, borrow.** A song one device downloads for another over a connection of their own: the
 phone borrows from the computer the Apple Music and SoundCloud songs it cannot download itself,
-and seals them (`connect::lend`, [ADR-0017](adr/0017-downloads-sealed-and-tied-to-the-subscription.md)).
+and seals them (`connect::lend`, [ADR-0080](adr/0080-downloads-sealed-for-thirty-days.md)).
 
 **M3E.** The built-in theme in Material 3 Expressive's style, with a fixed violet tonal scheme,
-beside Stock and Spotify ([ADR-0011](adr/0011-themes-as-toml-files-of-component-variants.md)). On
+beside Stock and Spotify ([ADR-0071](adr/0071-themes-and-the-interface.md)). On
 uwui, it is built on uwui's official Material 3 Expressive theme, the music player's parts in
-Opium ([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)).
+Opium ([ADR-0071](adr/0071-themes-and-the-interface.md)).
 
 **Measuring mode.** The desktop window recording its frames and running a scripted scenario on its
 own (`OPIUM_MEASURE`), so that uwui is held to the same figures; M1.14's, removed with egui
@@ -82,23 +82,23 @@ Expressive and Pro (SlimeEngine's ADR-0213).
 
 **Opium Connect.** How the user's devices find each other, pair, show what each plays, control
 each other, hand the music over and keep their shared state in common, on the local network and
-away from home (`crates/connect`, [ADR-0010](adr/0010-opium-connect-on-the-local-network.md)).
+away from home (`crates/connect`, [ADR-0076](adr/0076-opium-connect-at-home-and-away.md)).
 
 **Opium's own playlists.** Playlists made in Opium itself, of songs from any service, kept alike on
-every paired device (`ProviderKind::Opium`, [ADR-0014](adr/0014-shared-state-merged-field-by-field.md)).
+every paired device (`ProviderKind::Opium`, [ADR-0079](adr/0079-the-shared-state-merged-and-sent-in-parts.md)).
 
 **Optional piece.** A part of Opium that a build can leave out whole, as a Cargo feature, planned at
 Stage 2: each online service, the Widevine layer, and seven more pieces that talk beyond Opium,
-which [ADR-0034](adr/0034-what-opium-is-to-become.md) and
-[ADR-0038](adr/0038-opium-measured-against-the-market.md) list. *Native* parts are always built,
-perhaps off by default ([ADR-0034](adr/0034-what-opium-is-to-become.md)).
+which [ADR-0068](adr/0068-what-opium-is-to-become.md) and
+[ADR-0068](adr/0068-what-opium-is-to-become.md) list. *Native* parts are always built,
+perhaps off by default ([ADR-0068](adr/0068-what-opium-is-to-become.md)).
 
 **Own cost.** What a program adds above a *blank window* on the same machine: memory, start,
 processor, power, a frame's time, the package's size (SlimeEngine's ADR-0213).
 
 **Pairing.** Making two devices trust each other once: one shows a six-digit code, the user types
 it on the other, and the two derive a key of their own with SPAKE2
-([ADR-0010](adr/0010-opium-connect-on-the-local-network.md)).
+([ADR-0076](adr/0076-opium-connect-at-home-and-away.md)).
 
 **Playable.** What the desktop's backend hands the player for a song: an Apple Music stream
 decrypting ahead, a file still downloading, a file of the computer, a station's stream, or a sealed
@@ -106,7 +106,7 @@ download (`desktop::backend::Playable`).
 
 **Player without a screen.** `opium-headless`, a program on the same core without uwui, playing in
 a room on a Raspberry Pi and driven by the other devices through Opium Connect; planned at Stage 8
-([ADR-0034](adr/0034-what-opium-is-to-become.md)).
+([ADR-0068](adr/0068-what-opium-is-to-become.md)).
 
 **Provider.** A source of music as the core sees it: a crate implementing `opium_core::Provider`
 (Apple Music, SoundCloud, Navidrome, the device's files), with the `ProviderKind` that names it.
@@ -114,21 +114,21 @@ a room on a Raspberry Pi and driven by the other devices through Opium Connect; 
 **Rivals' families.** The two sets of players Opium is measured against: the *natives*, players
 written in native code (DeaDBeeF, Strawberry, Poweramp…), for resources and sound; the *giants*,
 the streaming services' apps and Roon, for experience and functions
-([ADR-0038](adr/0038-opium-measured-against-the-market.md)).
+([ADR-0067](adr/0067-the-quality-bar.md)).
 
 **Screen of reference.** One of the five screens, chosen by the owner, on which uwui is measured
 against its rivals and never tuned for: Opium's table of songs in M3E, and Opium's song playing in
 Stock with glass, among them (SlimeEngine's ADR-0198 and ADR-0213,
-[ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)).
+[ADR-0067](adr/0067-the-quality-bar.md)).
 
 **Sealed download.** A song kept for offline listening, encrypted with the app's key in chunks of
 64 KiB, playable only by Opium on the device that holds the key
-([ADR-0017](adr/0017-downloads-sealed-and-tied-to-the-subscription.md), `downloads::sealed`).
+([ADR-0080](adr/0080-downloads-sealed-for-thirty-days.md), `downloads::sealed`).
 
 **Shared state.** What the user's devices keep in common: the history, Opium's own playlists, the
 session, when new songs were first seen, the playlists last added to, and some settings; each
 device keeps its own copy and merges the others' (`synced::Shared`, `synced::Kept`,
-[ADR-0014](adr/0014-shared-state-merged-field-by-field.md)).
+[ADR-0079](adr/0079-the-shared-state-merged-and-sent-in-parts.md)).
 
 **Sign-out, final.** A sign-out after which nothing started before it takes effect: no
 connection, sign-in, token, credential or cache written, reply or subscription confirmed
@@ -140,22 +140,22 @@ rate the PipeWire graph runs at, the other programs mixed in and the device's vo
 desktop (`player::OutputInfo`, `player::Mixing`); the phone's own chain on Android.
 
 **Spatial Audio.** Apple's binaural rendering of a song's Dolby Atmos mix, for headphones, which
-Opium plays from the song's enhanced HLS ([ADR-0002](adr/0002-apple-music-through-its-web-player.md)).
+Opium plays from the song's enhanced HLS ([ADR-0062](adr/0062-apple-music-through-its-web-player.md)).
 
 **Specification.** A file of [`docs/specs/`](specs/README.md) saying what a part of Opium must do
 (formats, requests, steps, errors) apart from its code: the only input of a clean-room rewrite.
 
 **Standby.** Opium's wait, from M1.6, for SlimeEngine's Stage 6d, with no work on it meanwhile
-([ADR-0029](adr/0029-opium-waits-for-slime-ui-then-moves-first.md)); ended for Stage 1's last
-milestones on 2026-11-07 ([ADR-0035](adr/0035-the-port-in-uwuis-first-stage-stage-1-finished-first.md)).
+([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)); ended for Stage 1's last
+milestones on 2026-11-07 ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)).
 
 **Station.** A radio station: live (on air now), an episode (a show that aired, from its start), or
 a station of songs that the service picks one after the other (`opium_core::model::Station`).
 
 **Stock.** The built-in theme in Apple Music's look, in Carbonfox's black with Apple Music's pink;
-what a theme file leaves out is Stock's ([ADR-0011](adr/0011-themes-as-toml-files-of-component-variants.md)).
+what a theme file leaves out is Stock's ([ADR-0071](adr/0071-themes-and-the-interface.md)).
 On uwui it gains glass, through the material of uwui's core
-([ADR-0037](adr/0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)).
+([ADR-0071](adr/0071-themes-and-the-interface.md)).
 
 **Theme watch.** The desktop window's thread that looks every second at the theme files' times, to
 take a changed theme in (`theme-watch`, `crates/app-desktop/src/app.rs`).
@@ -170,15 +170,15 @@ the old code's and Kopuz's, raw and with identifiers made alike, every long shar
 
 **Transition.** The blend from one song into the next, computed from each song's tempo, beat and
 energy, at the level of Apple's AutoMix; never inside an album without gaps
-([ADR-0038](adr/0038-opium-measured-against-the-market.md)).
+([ADR-0067](adr/0067-the-quality-bar.md)).
 
 **uwui.** The owner's UI framework, formerly slime-ui, made in SlimeEngine's repository and then
 in its own, under MIT OR Apache-2.0. Opium's desktop window and phone screens move to it in uwui's
 first stage, Opium one of the programs that stage ports
-([ADR-0035](adr/0035-the-port-in-uwuis-first-stage-stage-1-finished-first.md)).
+([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)).
 
 **Vault.** Where the phone keeps its sign-ins and the downloads' key, each sealed with a key of the
-Android Keystore (`data/Vault.kt`, [ADR-0013](adr/0013-secrets-and-what-is-kept-on-disk.md)).
+Android Keystore (`data/Vault.kt`, [ADR-0078](adr/0078-secrets-and-what-is-kept-on-disk.md)).
 
 **Wake.** The callback through which the desktop's workings ask the window for a new frame when
 something it shows has changed (`desktop::Wake`, [ADR-0019](adr/0019-the-workings-apart-from-the-drawing.md)).

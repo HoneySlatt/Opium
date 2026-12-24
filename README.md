@@ -17,17 +17,16 @@ with Jetpack Compose, over the same Rust core.
 - The computer: Linux only. The phone: Android 14 or later, arm64.
 - The desktop window and the phone's screens are frozen until they move to
   uwui, the owner's UI framework, fixes for data loss, crashes and security
-  aside ([ADR-0026](docs/adr/0026-the-egui-window-frozen-until-the-move.md),
-  [ADR-0031](docs/adr/0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)).
+  aside ([ADR-0065](docs/adr/0065-todays-windows-frozen-until-uwui-replaces-them.md),
+  [ADR-0066](docs/adr/0066-opium-moves-to-uwui-before-anything-else.md)).
 - The APK is signed with Android's debug key.
 - Finishing its first stage, then waiting for its port to uwui, in uwui's first stage
-  ([ADR-0035](docs/adr/0035-the-port-in-uwuis-first-stage-stage-1-finished-first.md)).
+  ([ADR-0066](docs/adr/0066-opium-moves-to-uwui-before-anything-else.md)).
 - The code once adapted from Kopuz was written again in a clean room, but for part of the
   browser sign-in, kept as adapted
-  ([ADR-0030](docs/adr/0030-the-kopuz-code-rewritten-in-a-clean-room.md),
-  [ADR-0033](docs/adr/0033-the-browser-sign-ins-pipe-kept-as-adapted-from-kopuz.md),
+  ([ADR-0061](docs/adr/0061-the-licence-and-the-code-from-kopuz.md),
   [evidence](docs/audits/2026-11-06-kopuz-whole-tree.md)). Opium stays under GPL-3.0-or-later
-  ([ADR-0032](docs/adr/0032-the-gpl-kept-and-kopuzs-code-still-written-again.md)).
+  ([ADR-0061](docs/adr/0061-the-licence-and-the-code-from-kopuz.md)).
 - What is being worked on: [docs/PLAN.md](docs/PLAN.md).
 
 - **One library, one search:** albums, songs, artists and playlists from every

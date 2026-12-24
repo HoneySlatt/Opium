@@ -5,7 +5,7 @@ are in [`adr/`](adr/README.md); the contracts of each item are in the code's doc
 
 Opium is two programs over one Rust core: a desktop app for Linux, drawn with egui, and an Android
 app in Kotlin with Jetpack Compose, which calls the core through UniFFI
-([ADR-0009](adr/0009-the-android-app-over-the-rust-core.md)). Everything is one Cargo workspace
+([ADR-0075](adr/0075-the-android-app.md)). Everything is one Cargo workspace
 (`Cargo.toml`, edition 2024, GPL-3.0-or-later) and one Gradle project (`android/`).
 
 ## Parts
@@ -16,7 +16,7 @@ app in Kotlin with Jetpack Compose, which calls the core through UniFFI
   `ItemId` with its `ProviderKind`), the `Provider` trait every service implements
   (`provider.rs`), the play queue and its `Handoff` (`queue.rs`), the best-copy matching
   (`dedupe.rs`, [ADR-0007](adr/0007-one-library-and-the-best-copy.md)), themes
-  (`theme.rs` and `assets/themes/`, [ADR-0011](adr/0011-themes-as-toml-files-of-component-variants.md)),
+  (`theme.rs` and `assets/themes/`, [ADR-0071](adr/0071-themes-and-the-interface.md)),
   cover palettes and colour maths, `Growing`, a reader of a file still downloading, and `files`:
   `write_whole`, the one way the apps write a file they keep whole (whole or not at all, flushed but
   for caches; the downloaded songs are streamed, the tag writes keep their own journal, and the
@@ -25,7 +25,7 @@ app in Kotlin with Jetpack Compose, which calls the core through UniFFI
   token from the web player (`auth.rs`), the sign-in (`signin`), library, catalog, search, radio,
   lyrics, animated covers, a station's next songs (`station.rs`), and playback through
   `webPlayback`, a Widevine licence and CENC (`playback.rs`)
-  ([ADR-0002](adr/0002-apple-music-through-its-web-player.md)). Its HTTP behaviours are tested
+  ([ADR-0062](adr/0062-apple-music-through-its-web-player.md)). Its HTTP behaviours are tested
   against a local server (`test_support.rs`); what Apple sends is fuzzed by mutation tests and by
   `cargo fuzz` (`crates/apple-music/fuzz`, through the `fuzzing` feature).
 - **`crates/soundcloud`**: SoundCloud through `api-v2`: the client id read from soundcloud.com,
@@ -38,7 +38,7 @@ app in Kotlin with Jetpack Compose, which calls the core through UniFFI
   over it on the phone with the original kept aside (`tag_writes.rs`), covers, `.lrc` lyrics. On the
   phone, Android's media index fills it instead of a scan.
 - **`crates/lyrics`**: LRCLIB, NetEase Cloud Music and KuGou, and the LRC format
-  ([ADR-0008](adr/0008-the-lyrics-sources.md)).
+  ([ADR-0074](adr/0074-the-lyrics.md)).
 - **`crates/services`**: the services and files as one: an item goes to its own service, a search
   to all, and what several have shows once; and each service's count of sign-outs (`SignOuts`).
 - **`crates/cenc`**: encrypted fragmented MP4 (ISO BMFF and CENC), written from
@@ -51,13 +51,12 @@ app in Kotlin with Jetpack Compose, which calls the core through UniFFI
   timers in time and serves requests by priority (licences before decrypts), each decrypt one
   sample in place; a thin C++ layer (`shim/cdm_11.cc`) only passes interface 11's calls across a C
   boundary (`shim/boundary.h`). Without C++ on Android, where loading fails
-  ([ADR-0004](adr/0004-the-widevine-cdm-borrowed-from-the-browser.md),
-  [ADR-0030](adr/0030-the-kopuz-code-rewritten-in-a-clean-room.md)).
+  ([ADR-0063](adr/0063-the-widevine-cdm-borrowed-and-driven-from-one-thread.md)).
 - **`crates/browser-signin`**: signing in through a Chromium-family browser on a profile of the
   app's own, its cookies read over DevTools pipes ([ADR-0003](adr/0003-sign-in-through-the-users-browser.md)).
 - **`crates/synced`**: what the user's devices keep in common (history, Opium's own playlists, the
   session, when new songs were first seen, the playlists last added to, shared settings), kept on
-  disk and merged field by field ([ADR-0014](adr/0014-shared-state-merged-field-by-field.md)).
+  disk and merged field by field ([ADR-0079](adr/0079-the-shared-state-merged-and-sent-in-parts.md)).
   Each change carries a stamp (`synced::Stamp`: milliseconds on a clock that never goes back,
   `max(now, last + 1)`, and the device's id; the plays from before the devices shared their history
   count from 1 up, below any real one; the later stamp wins, the device's id breaks a tie).
@@ -67,11 +66,10 @@ app in Kotlin with Jetpack Compose, which calls the core through UniFFI
   put aside as `<name>.bad`, then `.bad.1`, `.bad.2`…, never written over.
 - **`crates/connect`**: Opium Connect: finding, pairing, encrypted connections, control, handoffs,
   sharing `synced`'s state, lending songs; on the local network and through iroh
-  ([ADR-0010](adr/0010-opium-connect-on-the-local-network.md),
-  [ADR-0015](adr/0015-away-from-home-through-iroh.md)). Its `ffi` feature exposes it to Kotlin.
+  ([ADR-0076](adr/0076-opium-connect-at-home-and-away.md)). Its `ffi` feature exposes it to Kotlin.
 - **`crates/downloads`**: the sealed format, the store and its manifest, the download queue, and
   (feature `keyring`) the key in the desktop's keyring
-  ([ADR-0017](adr/0017-downloads-sealed-and-tied-to-the-subscription.md)).
+  ([ADR-0080](adr/0080-downloads-sealed-for-thirty-days.md)).
 
 ### The desktop app
 
@@ -85,13 +83,13 @@ app in Kotlin with Jetpack Compose, which calls the core through UniFFI
   player's sources on a tokio runtime, `Request`/`Reply`, and `backend/downloading.rs`), `settings`,
   `cache` (the library as last read), `covers` (covers on disk, their signing and fetch queue),
   `folders` (the config, cache and data folders, as XDG says), `instance` (the lock that keeps one
-  Opium per profile, [ADR-0043](adr/0043-one-instance-per-profile-held-by-a-lock.md)), `mpris` (media controls, and handing files to the running
-  instance, [ADR-0018](adr/0018-one-instance-through-the-session-bus.md)),
+  Opium per profile, [ADR-0081](adr/0081-one-instance-per-profile.md)), `mpris` (media controls, and handing files to the running
+  instance, [ADR-0081](adr/0081-one-instance-per-profile.md)),
   `devices` (Opium Connect on the desktop), `soundcloud_browser`, `palette`, `exit`
-  ([ADR-0021](adr/0021-the-exit-watch.md)). It knows no toolkit: it wakes the window through
+  ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md)). It knows no toolkit: it wakes the window through
   `desktop::Wake`.
 - **`crates/app-desktop`** (binary `opium`): the window, drawn with egui on eframe
-  ([ADR-0006](adr/0006-egui-for-the-desktop-window.md)): `main.rs` (core dumps off, the instance's lock, the window),
+  ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)): `main.rs` (core dumps off, the instance's lock, the window),
   `app.rs` (the interface's state and much of its logic, about 6 300 lines), `ui/` (one module per
   page or part: songs, grids, album and playlist pages, Now Playing, lyrics, settings, the M3E
   toolbar and panes…), `theme.rs`, `fonts.rs`, `icons.rs`, `covers.rs` (egui's cover loader),
@@ -142,8 +140,8 @@ Rules that keep it so:
 
 ### Start-up of the desktop app
 
-1. `main` turns core dumps off ([ADR-0045](adr/0045-no-core-dump-through-the-core-size-limit.md))
-   and takes the profile's lock (`desktop::instance`, [ADR-0043](adr/0043-one-instance-per-profile-held-by-a-lock.md)): held by a running Opium, it
+1. `main` turns core dumps off ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md))
+   and takes the profile's lock (`desktop::instance`, [ADR-0081](adr/0081-one-instance-per-profile.md)): held by a running Opium, it
    hands that one the files named on the command line, or raises it, through the session bus, and
    exits. Then it sweeps the partial files a crash left (`backend::sweep_partials`).
 2. eframe opens the window; `App::new` loads the settings, resolves the theme, opens the shared
@@ -189,7 +187,7 @@ The node (`connect::Node`, on a one-thread tokio runtime of its own) listens on 
 announces itself and browses over mDNS, and redials paired devices; away from home it uses iroh.
 A connection proves pairing through Noise with the pairing key. On connecting, two devices
 exchange digests, then whatever of `synced::Shared` differs, cut into messages of at most 4 MiB
-(`Shared::into_parts`, [ADR-0046](adr/0046-the-shared-state-sent-in-parts.md)); afterwards each
+(`Shared::into_parts`, [ADR-0079](adr/0079-the-shared-state-merged-and-sent-in-parts.md)); afterwards each
 change made by `synced::Kept` goes out as it is made. What another device sends is written to disk
 once it stops coming, within 5 s. A list played or queued on another device is cut to what its
 queue keeps. Events (a device seen, a command, a change received) come
@@ -204,7 +202,7 @@ the device that takes over.
    the manifest is written aside and renamed into place.
 3. Played back: the backend finds the song in the store (`Downloads::open`), `Store::judge` checks its standing
    (a DRM song plays until the clock has moved 30 days forward since its service last confirmed
-   its subscription, [ADR-0047](adr/0047-the-thirty-days-counted-on-the-clocks-forward-motion.md)), and the
+   its subscription, [ADR-0080](adr/0080-downloads-sealed-for-thirty-days.md)), and the
    player reads it through `sealed::Reader`, which decrypts chunk by chunk and seeks anywhere.
 4. Each time Apple Music connects, `AppleMusic::subscribed` confirms the subscription again;
    SoundCloud's counts as confirmed at each connection, while signed in.
@@ -241,7 +239,7 @@ where the code falls short of them is in the [known debt](debt.md).
 - **The downloads' store** owns its manifest and takes its own lock; the queue fetches one song at a
   time.
 - **The profile** belongs to the instance that holds its lock
-  ([ADR-0043](adr/0043-one-instance-per-profile-held-by-a-lock.md)).
+  ([ADR-0081](adr/0081-one-instance-per-profile.md)).
 - **Opium Connect's node** owns its one-thread runtime and its connections.
 - **A file kept whole** is written only through `opium_core::files::write_whole`.
 
@@ -255,7 +253,7 @@ where the code falls short of them is in the [known debt](debt.md).
   deadline ([debt](debt.md)).
 - **After a crash**: partial files are swept at start; a file that does not read is put aside as
   `<name>.bad`, never written over; the exit watch ends a hung exit
-  ([ADR-0021](adr/0021-the-exit-watch.md)).
+  ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md)).
 - **Versions**: two devices talk only if their Connect `VERSION` is the same; the downloads'
   manifest is at version 1; the shared state, the pairings, the caches and the settings carry none
   ([debt](debt.md#waiting-for-stage-7-the-library)).
