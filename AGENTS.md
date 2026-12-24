@@ -52,8 +52,8 @@ scripts/check.sh android     # this line and the next in `nix develop .#android`
 ```
 
 What each does is in [`CONTRIBUTING.md#commands`](CONTRIBUTING.md#commands). The app runs on a
-[throwaway profile](CONTRIBUTING.md#a-throwaway-profile), in a headless Weston where it can; end a
-test instance by its pid.
+[throwaway profile](CONTRIBUTING.md#a-throwaway-profile), inside `agent-headless` where it can;
+end a test instance by its pid.
 
 ### Never on your own
 

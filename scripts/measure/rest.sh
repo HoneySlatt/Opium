@@ -3,7 +3,7 @@
 #
 #   scripts/measure/rest.sh <label> <profile-dir> <out-dir> [VAR=value...]
 #
-# Starts the release build through run.sh on $WAYLAND_DISPLAY (a headless Weston from weston.sh,
+# Starts the release build through run.sh on $WAYLAND_DISPLAY (a headless compositor,
 # so that the window is shown and nothing touches the desktop), waits 30 s, then for 60 s records
 # its wake-ups and CPU time (sample.py), its memory over 95 s from the start (memwatch.py) and
 # `top`. Writes <out-dir>/<label>.json, mem-<label>.json, top-<label>.txt and run-<label>.log, then

@@ -14,7 +14,7 @@ generator, in the main thread. Writes, under <profile-dir>:
   with a seeded grain, about 380 kB, so that each decodes as a photograph's would;
 - config/opium/settings.toml: the music folder, muted, and the interface's scale that draws at the
   owner's 1.65 pixels a point (scale 1.5, the interface at 100 %) on a display of <display scale>:
-  150 % (`ui_scale = 1.5`) for a headless Weston at scale 1, the default; 100 % for the owner's
+  150 % (`ui_scale = 1.5`) for a headless compositor at scale 1, the default; 100 % for the owner's
   display at 1.5.
 The app reads the folder at its first start and keeps an index in cache/opium/local: a first run
 is a scan, the runs after it read the library from that index, as every start but the first does.

@@ -279,7 +279,7 @@ if not again:
     if subprocess.run(["pgrep", "-ax", "opium"], stdout=subprocess.DEVNULL).returncode == 0:
         sys.exit("an Opium already runs: whose? (CONTRIBUTING.md, \"The owner's own window\")")
     if "WAYLAND_DISPLAY" not in os.environ:
-        sys.exit("set WAYLAND_DISPLAY, for instance to the socket of weston.sh")
+        sys.exit("set WAYLAND_DISPLAY, or run inside agent-headless (CONTRIBUTING.md, \"Measuring\")")
     for run in range(runs):
         measure(run)
 

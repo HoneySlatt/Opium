@@ -94,8 +94,9 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
     relative folder, where `desktop::folders` no longer does; it only reads.
 - **The screenshot mode may never save**: on 2026-11-05 the release build saved in one of nine
   runs; on 2026-11-07 twice in two, in a headless Weston at 3840x2160 under its kiosk shell; on
-  2026-11-10 once in two, the packaged build never. The cause is not known. Frozen with
-  `app-desktop` ([pitfall](../CONTRIBUTING.md#known-pitfalls)).
+  2026-11-10 once in two, the packaged build never; on 2026-12-24, 16 times in 16 in a headless
+  Yuna, 8 with each of two builds, and the packaged build once in one. The cause elsewhere is not
+  known. Frozen with `app-desktop` ([pitfall](../CONTRIBUTING.md#known-pitfalls)).
 - **Text in decomposed Unicode** does not fold for search; `file://localhost/` is read as a
   relative path; a file opened with a name that is not UTF-8 will not open; when mDNS fails to
   start, discovery is never tried again.

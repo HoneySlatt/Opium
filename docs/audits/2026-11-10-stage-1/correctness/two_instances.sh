@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Reproduces docs/debt.md, "Two instances can run at once", with the app itself: a throwaway profile
-# shared by the instances, as the owner's are; a private session bus (dbus-run-session); a headless
-# Weston and a runtime folder of their own, so no window on the desktop and no PipeWire socket, so
-# no sound; no network (unshare --net). Nothing is played. Run inside `nix develop`, from the
-# repository's root, after `cargo build -p app-desktop --release`:
+# shared by the instances, as the owner's are; a private session bus, a headless compositor and a
+# runtime folder of their own, so no window on the desktop and no PipeWire socket, so no sound; no
+# network: all from agent-headless (CONTRIBUTING.md). Nothing is played. Run inside `nix develop`,
+# from the repository's root, after `cargo build -p app-desktop --release`:
 #
 #   bash docs/audits/2026-11-10-stage-1/correctness/two_instances.sh
 #
@@ -17,23 +17,18 @@ if [[ ${1:-} != --inside ]]; then
     bin=$(realpath "${OPIUM_BIN:-target/release/opium}")
     [[ -x $bin ]] || { echo "no $bin: build it first" >&2; exit 2; }
     test=$(mktemp -d /tmp/opium-two.XXXXXX)
-    mkdir -m 700 "$test/run"
     echo "profile and logs in $test"
-    exec unshare --user --map-current-user --net \
-        env -u WAYLAND_DISPLAY -u DISPLAY XDG_RUNTIME_DIR="$test/run" \
-        dbus-run-session -- bash "$0" --inside "$bin" "$test"
+    exec agent-headless --gpu --output 1440x900@60,1 -- bash "$0" --inside "$bin" "$test"
 fi
 
 bin=$2
 test=$3
+export WIDEVINE_CDM=/nonexistent
 export XDG_CONFIG_HOME=$test/config XDG_CACHE_HOME=$test/cache XDG_DATA_HOME=$test/data
-weston=$(scripts/measure/weston.sh opium-two 1440x900)
-export WAYLAND_DISPLAY=opium-two
 pids=()
 
 finish() {
     for pid in "${pids[@]}"; do kill -TERM "$pid" 2>/dev/null || true; done
-    kill -TERM "$weston" 2>/dev/null || true
 }
 trap finish EXIT
 

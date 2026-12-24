@@ -18,7 +18,7 @@ workspace or by CI. A fix starts by putting the test in place, seeing it fail, t
 
 - **`correctness/single_instance.rs`** needs a session bus of its own; its head gives the command
   (`dbus-run-session`, off the network). **`correctness/two_instances.sh`** starts the app twice on
-  a throwaway profile in a headless Weston; it was not run.
+  a throwaway profile in a headless compositor; it was not run during the audit.
 - **`correctness/nan_volume_harness/build.sh`** copies the output's fill, which is private, into a
   temporary folder, builds it there and runs it.
 - **`perf/bench/`**: the benchmark of copied code behind the figures at 100,000 songs, and

@@ -11,9 +11,10 @@ Development happens on NixOS, under Wayland. Everything runs inside the Nix deve
 - `nix develop`, loaded by direnv through `.envrc`: the workspace's shell. It provides Rust (cargo,
   rustc, clippy, rustfmt, rust-analyzer), pkg-config, PipeWire, FFmpeg and libopus to link against,
   cmake and perl for BoringSSL, libclang for bindgen, git and lychee for the links between
-  Markdown files, `dbus-run-session` for the tests of the one instance, and Python, Weston and
+  Markdown files, `dbus-run-session` for the tests of the one instance, and Python and
   hyperfine for measurements. Every tool `scripts/check.sh` uses comes from it; the measuring
-  scripts also use the system's `unshare` and `umbriel`, `adb` for the phone
+  scripts also use the system's `unshare`, `umbriel` and
+  [`agent-headless`](#a-headless-compositor), `adb` for the phone
   (`nix shell nixpkgs#android-tools`) and `heaptrack` for the memory's detail.
 - `nix develop .#android`: the phone's shell, x86_64 only. It provides Rust with the Android
   targets, `cargo-ndk`, the Android SDK and NDK (Google's, under its own licence, accepted for this
@@ -237,19 +238,19 @@ build, inside `nix develop`. Their figures go to [`docs/measurements.md`](docs/m
 
 ```sh
 cargo build --release -p app-desktop
-wpid=$(scripts/measure/weston.sh opium-measure-0)            # a headless Weston; prints its pid
-export WAYLAND_DISPLAY=opium-measure-0
-scripts/measure/rest.sh home <profile> <out>                  # wake-ups, CPU and memory at rest
-scripts/measure/startup.py <profile> 10 <out>/startup.json   # warm start to the first frame saved
-scripts/measure/power-compare.sh <profile> <out>              # GPU power, closed against open
-kill -TERM "$wpid"                                            # that pid only
+headless() { agent-headless --gpu --output 2560x1440@240,1 -- "$@"; }
+headless scripts/measure/rest.sh home <profile> <out>         # wake-ups, CPU and memory at rest
+headless scripts/measure/startup.py <profile> 10 <out>/startup.json   # warm start to the first frame saved
+headless scripts/measure/power-compare.sh <profile> <out>     # GPU power, closed against open
 ```
 
+- Each runs in [a headless compositor](#a-headless-compositor), Yuna since 2026-12-24. The figures
+  recorded before were taken in a headless Weston: measure both builds again to compare them.
 - `run.sh`, which every script starts the app through, loads no Widevine CDM unless `WIDEVINE_CDM`
   names one: the search would otherwise find the owner's under `$HOME`. The figures before M1.15 do
   not say whether one was loaded.
-- `<profile>` is a [throwaway profile](#a-throwaway-profile)'s folder, the scripts run under
-  `unshare --user --map-current-user --net` to keep it off the network; or a
+- `<profile>` is a [throwaway profile](#a-throwaway-profile)'s folder, the scripts run inside
+  `agent-headless`, which gives no network; or a
   [copy of the owner's profile](#tests-on-a-copy-of-the-owners-profile) made by
   `scripts/measure/copy-profile.sh`, with the owner's go. The figures at rest recorded before the
   stage 1 audit were taken online; offline Opium wakes more
@@ -298,7 +299,7 @@ WAYLAND_DISPLAY=wayland-0 OPIUM_MEASURE_PIXELS=3840x2160 \
 - `library.py` makes 8,500 songs in 647 album folders with their covers, which the app shows as 641
   albums, and sets the interface's scale so that the window draws at 1.65 pixels a point, the
   owner's, on a display of the scale given: 1.5 for the owner's, 1 (the default) for a headless
-  Weston. `frames.py` leaves out a run drawn at another scale.
+  compositor. `frames.py` leaves out a run drawn at another scale.
 - What uwui repeats, to be compared ([the figures](docs/measurements.md#the-figures-to-beat-on-uwui-m114-2026-11-07)):
   - the conditions: the library of `library.py`, nothing played and no song shown, the Stock theme,
     the window full screen on the same display, at 1.65 pixels a point, no variable refresh, the
@@ -330,8 +331,8 @@ WAYLAND_DISPLAY=wayland-0 OPIUM_MEASURE_PIXELS=3840x2160 \
     scrolled so far. `measure.rs`, removed with egui, stays in the history (`git log --
     crates/app-desktop/src/measure.rs`).
 - Frame times are taken on the owner's 4K display (DP-3, 240 Hz, scale 1.5) with the owner's go:
-  the window covers it for the run. Not in a headless Weston, whose pacing misses frames of its own
-  ([pitfalls](#known-pitfalls)). Start and memory can be taken in either.
+  the window covers it for the run. Not in a headless compositor ([pitfalls](#known-pitfalls)).
+  Start and memory can be taken in either.
 
 ### The screenshot mode
 
@@ -403,9 +404,25 @@ rm -rf "$test"
   `shot.png`).
 - It ends without writing `settings.toml` if no setting changed and the window was not closed
   (a SIGTERM, the screenshot mode's own end): the settings are saved as they change and on closing.
-- Use the release build, as above: in a headless Weston (`scripts/measure/weston.sh`) the debug
-  build's capture never fired in 30 s; the release build's may not either
-  ([pitfalls](#known-pitfalls)).
+- Use the release build, as above: on the desktop's compositor its capture may never fire
+  ([pitfalls](#known-pitfalls)). In a headless Yuna, below, it did every time.
+
+### A headless compositor
+
+`agent-headless`, a command of the owner's machine, runs one command in a headless Yuna, the owner's
+compositor, with a session bus of its own, throwaway XDG folders and no network; everything it
+started stops at its end. Inside `nix develop`, after the build:
+
+```sh
+agent-headless --gpu -- env WIDEVINE_CDM=/nonexistent \
+    OPIUM_SCREENSHOT=/tmp/shot.png OPIUM_SCREENSHOT_AFTER=6 target/release/opium
+```
+
+- `--gpu` draws on the card, as on the desktop; `--output 2560x1440@240,1` chooses the size, the rate
+  and the scale, 3840x2160 at 240 Hz and scale 1 otherwise.
+- On its private bus the media controls work: MPRIS `Quit` ends the app by its own exit path.
+- Elsewhere, any Wayland compositor does: name its socket in `WAYLAND_DISPLAY` and use the recipe
+  above.
 
 ### Tests on a copy of the owner's profile
 
@@ -515,16 +532,14 @@ from opening. The cause is not found ([ADR-0021](docs/adr/0021-the-exit-watch.md
 - **A test `XDG_CONFIG_HOME` does not hide the owner's Widevine CDM**: the search also looks in
   Chrome's install folder and under `$HOME`. `WIDEVINE_CDM=/nonexistent` loads none.
 - **The screenshot mode may never save**: it waits for frames the compositor may not send. Its
-  record of runs is in [the debt](docs/debt.md); the one setting seen to work is a headless Weston at
-  3840x2160 under its kiosk shell (`scripts/measure/weston.sh <socket> 3840x2160 <mHz> kiosk`). To end a test run by the app's own exit path, run it with a session bus of its own
-  (`unshare --user --map-current-user --net dbus-run-session -- …`) and call MPRIS `Quit` on that
-  bus.
-- **A headless Weston paces transitions badly**: it adds late frames of its own where the owner's
-  display adds none ([measured](docs/measurements.md#the-desktop-window-under-egui)). Take frame
-  times on a real display.
+  record of runs is in [the debt](docs/debt.md); in
+  [a headless Yuna](#a-headless-compositor) it saved every time.
+- **Take frame times on a real display**: the headless compositor used before Yuna added late frames
+  of its own ([measured](docs/measurements.md#the-desktop-window-under-egui)), and Yuna's pacing is
+  not measured.
 - **The 4K display is DP-3 since 2026-11-07** (DP-2 in M1.7's figures): read `umbriel outputs`.
-- **End a test process by its own pid**, never by name: `pkill -n weston` once ended another
-  agent's headless Weston.
+- **End a test process by its own pid**, never by name: `pkill -n` once ended another
+  agent's headless compositor.
 - **`unshare -rn` breaks D-Bus's authentication**; to cut the network but keep the bus, use
   `unshare --user --map-current-user --net`.
 - **Opium Connect's tests listen on `0.0.0.0:47820` when the port is free**, reachable from the

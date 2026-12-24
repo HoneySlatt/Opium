@@ -108,11 +108,9 @@
               lychee
               # Start-up times, for the quality bar (docs/ROADMAP.md).
               hyperfine
-              # scripts/check.sh lists the Markdown files with git; scripts/measure/ is Python,
-              # and runs the window in a headless Weston.
+              # scripts/check.sh lists the Markdown files with git; scripts/measure/ is Python.
               git
               python3
-              weston
               # dbus-run-session: crates/desktop's tests of the one instance run on a bus of their own.
               dbus
               pkg-config
