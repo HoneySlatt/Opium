@@ -5,9 +5,13 @@ use crate::model::{ItemId, Track};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 pub enum Repeat {
+    // Named here as in the files and between devices, never to change.
     #[default]
+    #[serde(rename = "Off")]
     Off,
+    #[serde(rename = "All")]
     All,
+    #[serde(rename = "One")]
     One,
 }
 

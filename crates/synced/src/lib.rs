@@ -22,7 +22,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use opium_core::Handoff;
 use opium_core::files::{Mode, put_aside, write_whole};
 use opium_core::kept::{self, Format, KeptSession, KeptTrack, More};
-use opium_core::model::{ItemId, Track};
+use opium_core::model::Track;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
@@ -42,7 +42,8 @@ pub const FORMATS: [Format; 2] = [SHARED, PLAYLISTS];
 
 /// When a change was made, and on which device: of two changes to the same
 /// thing, the later wins, and the device decides between two made at the
-/// same time.
+/// same time. No newer build may add to it: this one would drop the addition
+/// (ADR-0088).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct Stamp {
     /// Milliseconds since 1970, on the device's clock or later; for the
@@ -57,17 +58,53 @@ pub struct Stamp {
 pub(crate) struct Latest<T> {
     pub at: Stamp,
     pub value: T,
+    #[serde(flatten)]
+    more: More,
 }
 
-/// `theirs` instead of `mine` if given later: whether it was.
-pub(crate) fn latest<T>(mine: &mut Option<Latest<T>>, theirs: Option<Latest<T>>) -> bool {
-    if let Some(theirs) = theirs
-        && mine.as_ref().is_none_or(|m| theirs.at > m.at)
-    {
-        *mine = Some(theirs);
-        return true;
+impl<T> Latest<T> {
+    pub(crate) fn new(at: Stamp, value: T) -> Self {
+        Self {
+            at,
+            value,
+            more: More::default(),
+        }
     }
-    false
+}
+
+/// `theirs` instead of `mine` if given later; given at once, they are one
+/// value, and what each says that this build doesn't know is merged. Whether
+/// anything changed.
+pub(crate) fn latest<T>(mine: &mut Option<Latest<T>>, theirs: Option<Latest<T>>) -> bool {
+    match (mine, theirs) {
+        (Some(mine), Some(theirs)) if theirs.at == mine.at => {
+            let before = mine.more.clone();
+            mine.more.merge(&theirs.more);
+            mine.more != before
+        }
+        (mine, Some(theirs)) if mine.as_ref().is_none_or(|m| theirs.at > m.at) => {
+            *mine = Some(theirs);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// `theirs` taken in as [`latest`] does, and for one session, what each says
+/// of its songs that this build doesn't know. Whether anything changed.
+fn latest_session(
+    mine: &mut Option<Latest<KeptSession>>,
+    theirs: Option<Latest<KeptSession>>,
+) -> bool {
+    let mut changed = false;
+    if let (Some(mine), Some(theirs)) = (&mut *mine, &theirs)
+        && mine.at == theirs.at
+    {
+        let before = mine.value.clone();
+        mine.value.merge_unknown(&theirs.value);
+        changed = mine.value != before;
+    }
+    latest(mine, theirs) || changed
 }
 
 /// When a time another device says is worth believing. These two fields are
@@ -125,9 +162,10 @@ fn latest_used(mine: &mut BTreeMap<String, u64>, theirs: BTreeMap<String, u64>) 
 ///
 /// What a newer build says that this one doesn't know is kept and sent on:
 /// a song's service, fields or values, and the fields of a play, the
-/// history, a playlist or its entry. Of a field given apart on two devices,
-/// see [`More::merge`]. A part beside these ones isn't merged nor sent, only
-/// kept on disk (see `Unknown`).
+/// history, a playlist, its entry, the session or a dated value. Of a field
+/// given apart on two devices, see [`More::merge`]. A part beside these ones
+/// isn't merged nor sent, only kept on disk (see `Unknown`). A stamp, a song
+/// taken out and a playlist deleted hold nothing more (ADR-0088).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Shared {
     #[serde(default)]
@@ -217,7 +255,7 @@ impl Shared {
     fn merge_parts(&mut self, other: Shared) -> (bool, bool) {
         let history = self.history.merge(other.history);
         let playlists = self.playlists.merge(other.playlists);
-        let session = latest(&mut self.session, other.session);
+        let session = latest_session(&mut self.session, other.session);
         let seen = earliest(&mut self.seen, other.seen);
         let used = latest_used(&mut self.used, other.used);
         let mut settings = false;
@@ -461,6 +499,8 @@ struct State {
     /// those it knows of, even with this device's clock behind.
     clock: u64,
     shared: Shared,
+    /// The queue the app has: the last session it was given or left here.
+    queue: Option<Handoff>,
     unknown: Unknown,
     /// The playlists changed since they were last written: kept in a file
     /// of their own, much the largest, they are written only then.
@@ -620,6 +660,7 @@ impl State {
             me,
             clock,
             shared,
+            queue: None,
             unknown: Unknown::default(),
             playlists_changed: false,
             moving: false,
@@ -645,7 +686,7 @@ impl State {
                 device: self.me.clone(),
             };
             self.merge(Shared {
-                history: History::play(track, None, at),
+                history: History::play(&track.id.clone(), track.into(), at),
                 ..Shared::default()
             });
         }
@@ -714,40 +755,53 @@ impl State {
 
     /// The music stopped, or moved on, at `session`: a change only if it
     /// isn't where it last stopped already, so that a device opened and
-    /// closed without playing doesn't pass for the last one played.
+    /// closed without playing doesn't pass for the last one played. Where it
+    /// last stopped may be a session this build can't show: the app then has
+    /// the queue it had before, or none, and only another one says that
+    /// music played here since.
     fn left(&mut self, mut session: Handoff, now: u64) -> (Shared, bool) {
         // Taken up again, it starts paused.
         session.playing = false;
-        if self
-            .shared
-            .session
-            .as_ref()
-            .is_some_and(|s| s.value.handoff().as_ref() == Some(&session))
-        {
-            return (Shared::default(), false);
+        let before = self.queue.replace(session.clone());
+        if let Some(last) = &self.shared.session {
+            let unchanged = match last.value.handoff() {
+                Some(last) => last == session,
+                None => session.tracks.is_empty() || before.as_ref() == Some(&session),
+            };
+            if unchanged {
+                return (Shared::default(), false);
+            }
         }
         let at = self.stamp(now);
-        let session = KeptSession::of(session, |track| {
-            let older = self.row(&track.id);
-            KeptTrack::keeping(track, older)
-        });
+        let session = KeptSession::of(session, |track| self.kept(track));
         self.apply(Shared {
-            session: Some(Latest { at, value: session }),
+            session: Some(Latest::new(at, session)),
             ..Shared::default()
         })
     }
 
-    /// A row of the song of `id`, in the last session or the history.
-    fn row(&self, id: &ItemId) -> Option<&KeptTrack> {
-        let session = self.shared.session.as_ref();
-        session
-            .and_then(|s| s.value.row(id))
-            .or_else(|| self.shared.history.row(id))
+    /// `track` as kept, with what the last session and the history hold of
+    /// it that this build doesn't know, the later of the two first.
+    fn kept(&self, track: Track) -> KeptTrack {
+        let last = self.shared.session.as_ref();
+        let left = last.and_then(|s| Some((&s.at, s.value.row(&track.id)?)));
+        let played = self.shared.history.row(&track.id);
+        let rows = if left.map(|(at, _)| at) > played.map(|(at, _)| at) {
+            [left, played]
+        } else {
+            [played, left]
+        };
+        KeptTrack::keeping(track, rows.into_iter().flatten().map(|(_, row)| row))
+    }
+
+    /// `tracks` as kept: see [`State::kept`].
+    fn all_kept(&self, tracks: Vec<Track>) -> Vec<KeptTrack> {
+        tracks.into_iter().map(|track| self.kept(track)).collect()
     }
 
     fn played(&mut self, track: Track, now: u64) -> (Shared, bool) {
         let at = self.stamp(now);
-        let history = History::play(track.clone(), self.row(&track.id), at);
+        let history = History::play(&track.id.clone(), self.kept(track), at);
         self.apply(Shared {
             history,
             ..Shared::default()
@@ -771,6 +825,7 @@ impl State {
         now: u64,
     ) -> (Shared, bool) {
         let at = self.stamp(now);
+        let tracks = self.all_kept(tracks);
         self.apply(Shared {
             playlists: Playlists::create(id, name, description, tracks, new_id, at),
             ..Shared::default()
@@ -809,6 +864,7 @@ impl State {
 
     fn add_to_playlist(&mut self, id: &str, tracks: Vec<Track>, now: u64) -> (Shared, bool) {
         let at = self.stamp(now);
+        let tracks = self.all_kept(tracks);
         let playlists = self.shared.playlists.add(id, tracks, new_id, at);
         self.apply(Shared {
             playlists,
@@ -999,14 +1055,14 @@ impl Kept {
 
     /// Where the music last stopped, and on which device: its id in the
     /// stamp, [`Kept::me`] if here. None when this build can't play all of
-    /// its queue ([`KeptSession::handoff`]): it is kept until the music
-    /// stops again.
+    /// its queue ([`KeptSession::handoff`]): it is kept until music played
+    /// here stops.
     pub fn session(&self) -> Option<(Handoff, Stamp)> {
-        lock(&self.state)
-            .shared
-            .session
-            .as_ref()
-            .and_then(|s| Some((s.value.handoff()?, s.at.clone())))
+        let mut state = lock(&self.state);
+        let last = state.shared.session.as_ref()?;
+        let (session, at) = (last.value.handoff()?, last.at.clone());
+        state.queue = Some(session.clone());
+        Some((session, at))
     }
 
     /// Everything kept: what a device gets on meeting this one.
@@ -1081,10 +1137,7 @@ impl Kept {
                 ..session
             };
             s.apply(Shared {
-                session: Some(Latest {
-                    at,
-                    value: KeptSession::of(session, KeptTrack::from),
-                }),
+                session: Some(Latest::new(at, KeptSession::of(session, KeptTrack::from))),
                 ..Shared::default()
             })
         });
@@ -1159,7 +1212,7 @@ impl Kept {
             }
             let at = s.stamp(now());
             s.apply(Shared {
-                settings: BTreeMap::from([(name.to_owned(), Latest { at, value })]),
+                settings: BTreeMap::from([(name.to_owned(), Latest::new(at, value))]),
                 ..Shared::default()
             })
         })
@@ -1177,7 +1230,7 @@ impl Kept {
                 device: s.me.clone(),
             };
             s.apply(Shared {
-                settings: BTreeMap::from([(name.to_owned(), Latest { at, value })]),
+                settings: BTreeMap::from([(name.to_owned(), Latest::new(at, value))]),
                 ..Shared::default()
             })
         })

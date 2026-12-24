@@ -15,8 +15,8 @@ use std::fmt;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
+use serde::de::{DeserializeOwned, IgnoredAny};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::files::{Mode, put_aside, write_whole};
 
@@ -52,7 +52,8 @@ impl fmt::Display for Newer {
             "this profile comes from a newer Opium: {} is at version {}, and this one reads up \
              to version {}. Nothing was changed. Update Opium, or put back the copies the newer \
              one left beside its files ({}.v{} and the like); a sign-in has none: delete its \
-             file and sign in again",
+             file and sign in again. A device forgotten since such a copy is paired again: \
+             forget it again",
             self.path.display(),
             self.version,
             self.known,
@@ -160,6 +161,18 @@ pub fn json_version(bytes: &[u8]) -> u32 {
     })
 }
 
+/// For the `version` field of a type read from a file whose version was
+/// already judged by its bytes ([`json_version`]): whatever is there passes,
+/// as [`FIRST`], and costs the file nothing.
+///
+/// # Errors
+///
+/// What is there isn't JSON.
+pub fn version_judged<'de, D: Deserializer<'de>>(from: D) -> Result<u32, D::Error> {
+    IgnoredAny::deserialize(from)?;
+    Ok(FIRST)
+}
+
 /// The version `bytes`, a kept TOML file, says, wherever its key stands, as
 /// users edit theirs: [`FIRST`] unless it holds a whole number. One with a
 /// slip in it, that TOML doesn't read, says the highest of its `version`
@@ -229,21 +242,26 @@ pub fn read<T>(path: &Path, known: u32, parse: impl FnOnce(&[u8]) -> Option<T>) 
 ///
 /// The file there comes from a newer Opium ([`Newer`], as an
 /// [`io::ErrorKind::InvalidData`]), it can't be read or copied, or the write
-/// fails: `path` is then as it was.
+/// fails: `path` is then as it was, with no copy more beside it.
 pub fn write(path: &Path, bytes: &[u8], mode: Mode, version: u32) -> io::Result<()> {
-    if let Some(there) = version_of(path)? {
-        not_newer(path, there, version)?;
-        if there < version {
-            let copy = back_up(path, there)?;
-            eprintln!(
-                "opium: {} goes from version {there} of its format to version {version}; as it \
-                 was, it is kept as {}",
-                path.display(),
-                copy.display()
-            );
-        }
+    let there = version_of(path)?.unwrap_or(version);
+    not_newer(path, there, version)?;
+    if there == version {
+        return write_whole(path, bytes, mode);
     }
-    write_whole(path, bytes, mode)
+    let copy = back_up(path, there)?;
+    if let Err(e) = write_whole(path, bytes, mode) {
+        // Or each save tried again would leave one more.
+        let _ = std::fs::remove_file(&copy);
+        return Err(e);
+    }
+    eprintln!(
+        "opium: {} goes from version {there} of its format to version {version}; as it was, it \
+         is kept as {}",
+        path.display(),
+        copy.display()
+    );
+    Ok(())
 }
 
 /// The version of the library's lists the apps keep as a cache, and so of

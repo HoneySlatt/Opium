@@ -34,17 +34,15 @@ struct Play {
 }
 
 impl History {
-    /// `track` played `at`, as a change to send.
-    /// With what `older`, a row of the same song, holds that this build
-    /// doesn't know.
-    pub(crate) fn play(track: Track, older: Option<&KeptTrack>, at: Stamp) -> Self {
+    /// The song of `id`, kept as `track`, played `at`, as a change to send.
+    pub(crate) fn play(id: &ItemId, track: KeptTrack, at: Stamp) -> Self {
         let play = Play {
             at,
-            track: KeptTrack::keeping(track.clone(), older),
+            track,
             more: More::default(),
         };
         Self {
-            played: BTreeMap::from([(track.id.to_string(), play)]),
+            played: BTreeMap::from([(id.to_string(), play)]),
             ..Self::default()
         }
     }
@@ -57,9 +55,10 @@ impl History {
         }
     }
 
-    /// The row of the song of `id`.
-    pub(crate) fn row(&self, id: &ItemId) -> Option<&KeptTrack> {
-        self.played.get(&id.to_string()).map(|play| &play.track)
+    /// The row of the song of `id`, and when it was played.
+    pub(crate) fn row(&self, id: &ItemId) -> Option<(&Stamp, &KeptTrack)> {
+        let play = self.played.get(&id.to_string())?;
+        Some((&play.at, &play.track))
     }
 
     /// The songs, the last played first; those of a service this build
@@ -86,14 +85,19 @@ impl History {
             self.cleared = other.cleared;
         }
         for (id, play) in other.played {
-            match self.played.get(&id) {
-                Some(mine) if mine.at >= play.at => {}
+            match self.played.get_mut(&id) {
+                Some(mine) if mine.at > play.at => {}
+                // One play, as two devices have it.
+                Some(mine) if mine.at == play.at => {
+                    mine.track.merge_unknown(&play.track);
+                    mine.more.merge(&play.more);
+                }
                 _ => {
                     self.played.insert(id, play);
                 }
             }
         }
-        self.more.merge(other.more);
+        self.more.merge(&other.more);
         self.settle();
         *self != before
     }

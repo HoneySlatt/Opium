@@ -27,6 +27,7 @@ pub(crate) struct List {
     name: Option<Latest<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     description: Option<Latest<String>>,
+    /// Deleted: nothing else of it is kept, as of an [`Entry`] taken out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     deleted: Option<Stamp>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -46,7 +47,8 @@ struct Entry {
     track: Option<KeptTrack>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     place: Option<Latest<String>>,
-    /// Taken out: its song is no longer kept.
+    /// Taken out: nothing else of it is kept, nor may a newer build add
+    /// anything to say of it (ADR-0088).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     removed: bool,
     #[serde(flatten)]
@@ -123,11 +125,13 @@ impl Entry {
             };
             return;
         }
-        if self.track.is_none() {
-            self.track = other.track;
+        match (&mut self.track, other.track) {
+            (Some(mine), Some(theirs)) => mine.merge_unknown(&theirs),
+            (Some(_), None) => {}
+            (mine @ None, theirs) => *mine = theirs,
         }
         latest(&mut self.place, other.place);
-        self.more.merge(other.more);
+        self.more.merge(&other.more);
     }
 
     /// Its place and song, once both are known of.
@@ -152,7 +156,7 @@ impl List {
         latest(&mut self.name, other.name);
         latest(&mut self.description, other.description);
         latest(&mut self.cover, other.cover);
-        self.more.merge(other.more);
+        self.more.merge(&other.more);
         for (id, entry) in other.songs {
             self.songs.entry(id).or_default().merge(entry);
         }
@@ -320,21 +324,15 @@ impl Playlists {
         id: &str,
         name: String,
         description: String,
-        tracks: Vec<Track>,
+        tracks: Vec<KeptTrack>,
         entries: impl FnMut() -> String,
         at: Stamp,
     ) -> Self {
         Self::change(
             id,
             List {
-                name: Some(Latest {
-                    at: at.clone(),
-                    value: name,
-                }),
-                description: Some(Latest {
-                    at: at.clone(),
-                    value: description,
-                }),
+                name: Some(Latest::new(at.clone(), name)),
+                description: Some(Latest::new(at.clone(), description)),
                 songs: Self::added(None, tracks, entries, at),
                 ..List::default()
             },
@@ -346,14 +344,8 @@ impl Playlists {
         Self::change(
             id,
             List {
-                name: Some(Latest {
-                    at: at.clone(),
-                    value: name,
-                }),
-                description: Some(Latest {
-                    at,
-                    value: description,
-                }),
+                name: Some(Latest::new(at.clone(), name)),
+                description: Some(Latest::new(at, description)),
                 ..List::default()
             },
         )
@@ -364,7 +356,7 @@ impl Playlists {
         Self::change(
             id,
             List {
-                cover: Some(Latest { at, value: cover }),
+                cover: Some(Latest::new(at, cover)),
                 ..List::default()
             },
         )
@@ -384,7 +376,7 @@ impl Playlists {
     pub(crate) fn add(
         &self,
         id: &str,
-        tracks: Vec<Track>,
+        tracks: Vec<KeptTrack>,
         entries: impl FnMut() -> String,
         at: Stamp,
     ) -> Self {
@@ -407,7 +399,7 @@ impl Playlists {
 
     fn added(
         after: Option<&str>,
-        tracks: Vec<Track>,
+        tracks: Vec<KeptTrack>,
         mut entries: impl FnMut() -> String,
         at: Stamp,
     ) -> BTreeMap<String, Entry> {
@@ -418,11 +410,8 @@ impl Playlists {
                 let place = place::between(last.as_deref(), None);
                 last = Some(place.clone());
                 let entry = Entry {
-                    track: Some(track.into()),
-                    place: Some(Latest {
-                        at: at.clone(),
-                        value: place,
-                    }),
+                    track: Some(track),
+                    place: Some(Latest::new(at.clone(), place)),
                     ..Entry::default()
                 };
                 (entries(), entry)
@@ -474,7 +463,7 @@ impl Playlists {
                 songs: BTreeMap::from([(
                     entry.to_owned(),
                     Entry {
-                        place: Some(Latest { at, value: place }),
+                        place: Some(Latest::new(at, place)),
                         ..Entry::default()
                     },
                 )]),

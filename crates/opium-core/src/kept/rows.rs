@@ -60,14 +60,14 @@ impl More {
     /// Take in another device's: a field only one has is kept; of two values
     /// of one field, the one with the later stamp, else the greater as text.
     /// The same whatever order devices meet in, and however often.
-    pub fn merge(&mut self, other: Self) {
-        for (name, theirs) in other.0.into_iter().flat_map(|fields| *fields) {
+    pub fn merge(&mut self, other: &Self) {
+        for (name, theirs) in other.0.iter().flat_map(|fields| fields.iter()) {
             let mine = self.0.get_or_insert_default();
             let later = mine
-                .get(&name)
-                .is_none_or(|mine| by_stamp_then_text(&theirs, mine) == Ordering::Greater);
+                .get(name)
+                .is_none_or(|mine| by_stamp_then_text(theirs, mine) == Ordering::Greater);
             if later {
-                mine.insert(name, theirs);
+                mine.insert(name.clone(), theirs.clone());
             }
         }
     }
@@ -82,6 +82,10 @@ impl More {
         }
     }
 }
+
+/// How a row takes in the unknown fields of another of the same song:
+/// [`More::merge`] or [`More::keep_from`].
+type Take = fn(&mut More, &More);
 
 /// `a` against `b`, two values of a field this build doesn't know: by the
 /// stamp each holds as `at`, or is, as the shared state's changes do; then,
@@ -106,6 +110,14 @@ pub struct KeptId {
 }
 
 impl KeptId {
+    /// Take the unknown fields of `other`, if it is the same id, through
+    /// `take`.
+    fn take_unknown(&mut self, other: &Self, take: Take) {
+        if self.provider == other.provider && self.id == other.id {
+            take(&mut self.more, &other.more);
+        }
+    }
+
     /// The id, if this build knows its service.
     pub fn id(&self) -> Option<ItemId> {
         Some(ItemId::new(*self.provider.known()?, self.id.clone()))
@@ -138,6 +150,18 @@ struct KeptQuality {
     bitrate_kbps: Option<u32>,
     #[serde(flatten)]
     more: More,
+}
+
+impl KeptQuality {
+    /// The quality as the apps show it, a codec not known by its name.
+    fn shown(&self) -> AudioQuality {
+        AudioQuality {
+            codec: codec(&self.codec),
+            sample_rate: self.sample_rate,
+            bit_depth: self.bit_depth,
+            bitrate_kbps: self.bitrate_kbps,
+        }
+    }
 }
 
 /// A [`Track`] as kept: in the history, the playlists, the last session, the
@@ -193,38 +217,60 @@ impl From<Track> for KeptTrack {
 }
 
 impl KeptTrack {
-    /// `track` as kept, with what `older`, a row of the same song, holds
-    /// that this build doesn't know: a song played again by an older build
-    /// loses nothing a newer one said of it.
-    pub fn keeping(track: Track, older: Option<&Self>) -> Self {
-        let Some(older) = older.filter(|older| older.id.id().as_ref() == Some(&track.id)) else {
-            return track.into();
-        };
-        if older.track().as_ref() == Some(&track) {
-            return older.clone();
-        }
+    /// `track` as kept, with what `older`, rows of the same song, hold that
+    /// this build doesn't know: a song played again by an older build loses
+    /// nothing a newer one said of it. Of a field several rows hold, the
+    /// first row's; a row of another song gives nothing.
+    pub fn keeping<'a>(track: Track, older: impl IntoIterator<Item = &'a Self>) -> Self {
         let mut row = Self::from(track);
-        row.more.keep_from(&older.more);
-        row.id.more.keep_from(&older.id.more);
-        // An id of a service not known was not shown: its absence says nothing.
-        for (id, older) in [
-            (&mut row.album_id, &older.album_id),
-            (&mut row.library_id, &older.library_id),
-        ] {
-            if id.is_none() && older.as_ref().is_some_and(|older| older.id().is_none()) {
-                id.clone_from(older);
-            }
-        }
-        if let (Some(artwork), Some(older)) = (&mut row.artwork, &older.artwork) {
-            artwork.more.keep_from(&older.more);
-        }
-        if let (Some(quality), Some(older)) = (&mut row.quality, &older.quality) {
-            quality.more.keep_from(&older.more);
-            if quality.codec.known() == Some(&codec(&older.codec)) {
-                quality.codec = older.codec.clone();
+        for older in older {
+            if row.id.provider == older.id.provider && row.id.id == older.id.id {
+                row.take_unknown(older, More::keep_from);
             }
         }
         row
+    }
+
+    /// Take in what `other` says that this build doesn't know, both being
+    /// one row as two devices have it: the same on each, as [`More::merge`].
+    pub fn merge_unknown(&mut self, other: &Self) {
+        self.take_unknown(other, More::merge);
+    }
+
+    /// Take the unknown fields of `other`, a row of the same song, through
+    /// `take`: the song's own, and those of each id, cover and encoding that
+    /// is the same in both, as what is said of one isn't true of another.
+    fn take_unknown(&mut self, other: &Self, take: Take) {
+        take(&mut self.more, &other.more);
+        self.id.take_unknown(&other.id, take);
+        for (mine, theirs) in [
+            (&mut self.album_id, &other.album_id),
+            (&mut self.library_id, &other.library_id),
+        ] {
+            match (mine, theirs) {
+                (Some(mine), Some(theirs)) => mine.take_unknown(theirs, take),
+                // An id of a service not known was not shown: its absence
+                // says nothing.
+                (mine @ None, Some(theirs)) if theirs.id().is_none() => {
+                    *mine = Some(theirs.clone());
+                }
+                _ => {}
+            }
+        }
+        if let (Some(mine), Some(theirs)) = (&mut self.artwork, &other.artwork)
+            && mine.url_template == theirs.url_template
+        {
+            take(&mut mine.more, &theirs.more);
+        }
+        if let (Some(mine), Some(theirs)) = (&mut self.quality, &other.quality)
+            && mine.shown() == theirs.shown()
+        {
+            take(&mut mine.more, &theirs.more);
+            // Shown by its name, a codec not known came back as another value.
+            if theirs.codec.known().is_none() {
+                mine.codec.clone_from(&theirs.codec);
+            }
+        }
     }
 
     /// The song as the apps show it; `None` when its service isn't one this
@@ -246,12 +292,7 @@ impl KeptTrack {
                 background: a.background,
             }),
             explicit: self.explicit,
-            quality: self.quality.as_ref().map(|q| AudioQuality {
-                codec: codec(&q.codec),
-                sample_rate: q.sample_rate,
-                bit_depth: q.bit_depth,
-                bitrate_kbps: q.bitrate_kbps,
-            }),
+            quality: self.quality.as_ref().map(KeptQuality::shown),
             in_library: self.in_library,
             library_id: id(&self.library_id),
         })
@@ -341,6 +382,18 @@ impl KeptSession {
             playing: self.playing,
             station,
         })
+    }
+
+    /// Take in what `other` says that this build doesn't know, both being
+    /// one session as two devices have it: the same on each.
+    pub fn merge_unknown(&mut self, other: &Self) {
+        self.more.merge(&other.more);
+        for (mine, theirs) in self.tracks.iter_mut().zip(&other.tracks) {
+            mine.merge_unknown(theirs);
+        }
+        if let (Some(mine), Some(theirs)) = (&mut self.station, &other.station) {
+            mine.take_unknown(theirs, More::merge);
+        }
     }
 
     /// The row of the song of `id` in its queue.

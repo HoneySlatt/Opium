@@ -89,13 +89,22 @@ impl Artwork {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 pub enum Codec {
+    // Named here as in the files and between devices, never to change.
+    #[serde(rename = "Aac")]
     Aac,
+    #[serde(rename = "Alac")]
     Alac,
+    #[serde(rename = "Flac")]
     Flac,
+    #[serde(rename = "Mp3")]
     Mp3,
+    #[serde(rename = "Opus")]
     Opus,
+    #[serde(rename = "Vorbis")]
     Vorbis,
+    #[serde(rename = "Wav")]
     Wav,
+    #[serde(rename = "Other")]
     Other(String),
 }
 

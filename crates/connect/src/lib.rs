@@ -95,7 +95,10 @@ const SHARED_PART: usize = wire::MAX_SEALED / 8;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 pub enum DeviceKind {
+    // Named here as in the files and between devices, never to change.
+    #[serde(rename = "Computer")]
     Computer,
+    #[serde(rename = "Phone")]
     Phone,
 }
 

@@ -115,10 +115,10 @@ fn copy() -> State {
     state.shared.used = BTreeMap::from([(id.into(), 1_700_000_000_000)]);
     state.shared.settings = BTreeMap::from([(
         "relay".into(),
-        Latest {
-            at: at(5_000, "00000000000000bb"),
-            value: "https://relay.example".into(),
-        },
+        Latest::new(
+            at(5_000, "00000000000000bb"),
+            "https://relay.example".into(),
+        ),
     )]);
     state
 }
@@ -187,8 +187,29 @@ fn read(dir: &Path, name: &str) -> String {
     std::fs::read_to_string(dir.join(name)).unwrap()
 }
 
+/// `value` with a field more in every object of ours but those ADR-0088 closes to additions: a
+/// stamp, a song taken out, a playlist deleted.
+fn more_everywhere(value: &mut Value, name: &str) {
+    match value {
+        Value::Object(fields) => {
+            let maps = ["played", "lists", "songs", "seen", "used", "settings"];
+            let not_ours = ["codec", "duration"];
+            let stamp = fields.len() == 2 && fields.contains_key("device");
+            let gone = fields.contains_key("removed") || fields.contains_key("deleted");
+            for (name, value) in fields.iter_mut() {
+                more_everywhere(value, name);
+            }
+            if !(maps.contains(&name) || not_ours.contains(&name) || stamp || gone) {
+                fields.insert("zz_new".into(), json!({"any": [1, null]}));
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(|v| more_everywhere(v, "")),
+        _ => {}
+    }
+}
+
 /// The two files as a newer build might write them, at the same version: a field more in every
-/// object, a service, a codec and a way to repeat this build doesn't know.
+/// object that may hold one, a service, a codec and a way to repeat this build doesn't know.
 fn from_a_newer_build() -> (Value, Value) {
     let mut shared: Value = serde_json::from_str(&versioned(SHARED)).unwrap();
     let mut playlists: Value = serde_json::from_str(&versioned(PLAYLISTS)).unwrap();
@@ -225,6 +246,8 @@ fn from_a_newer_build() -> (Value, Value) {
             entry["track"]["id"]["provider"] = json!(services.next().unwrap());
         }
     }
+    more_everywhere(&mut shared, "");
+    more_everywhere(&mut playlists, "");
     (shared, playlists)
 }
 
@@ -304,9 +327,9 @@ fn a_song_played_again_keeps_what_was_not_known() {
     drop(kept);
     let _ = std::fs::remove_dir_all(&dir);
     let play = &after["history"]["played"]["AppleMusic:1440857781"];
-    assert_eq!(play["track"]["mood"], json!({"name": "calm"}));
+    assert_eq!(play["track"]["mood"]["name"], "calm");
     let queued = &after["session"]["value"]["tracks"][0];
-    assert_eq!(queued["mood"], json!({"name": "calm"}));
+    assert_eq!(queued["mood"]["name"], "calm");
     assert_eq!(queued["id"]["server"], "home");
 }
 
@@ -369,5 +392,268 @@ fn each_service_keeps_its_name() {
             ItemId::new(provider, "a:b").to_string(),
             format!("{name}:a:b")
         );
+    }
+}
+
+fn device(name: &str) -> State {
+    State::new(name.into(), Shared::default())
+}
+
+fn song(id: &str) -> Track {
+    bare(ProviderKind::AppleMusic, id)
+}
+
+fn queue(songs: &[&str]) -> Handoff {
+    Handoff {
+        tracks: songs.iter().map(|id| song(id)).collect(),
+        order: (0..songs.len() as u32).collect(),
+        at: 0,
+        station: None,
+        ..session()
+    }
+}
+
+/// `state`'s copy, changed as a newer build would have it.
+fn newer(state: &State, change: impl FnOnce(&mut Value)) -> Shared {
+    let mut copy = serde_json::to_value(&state.shared).unwrap();
+    change(&mut copy);
+    serde_json::from_value(copy).unwrap()
+}
+
+fn json_of(shared: &Shared) -> Value {
+    serde_json::to_value(shared).unwrap()
+}
+
+/// `one` and `other`, each taken into the other, come out the same.
+fn meet(one: &Shared, other: &Shared) -> Shared {
+    let (mut a, mut b) = (one.clone(), other.clone());
+    a.merge(other.clone());
+    b.merge(one.clone());
+    assert_eq!(a, b);
+    assert_eq!(a.digest(), b.digest(), "sent again at each meeting");
+    assert!(!a.merge(b), "nothing new the second time");
+    a
+}
+
+/// A last session this build can't show stays, on the disk and on the other devices, through an
+/// app opened and closed with nothing played.
+#[test]
+fn a_session_not_shown_outlives_an_app_opened_and_closed() {
+    let (shared, playlists) = from_a_newer_build();
+    let mut shared = shared;
+    shared["shared"]["session"]["value"]["tracks"][1]["id"]["provider"] = json!("Jellyfin");
+    let dir = folder(&shared.to_string(), &playlists.to_string());
+    let kept = Kept::open(&dir, Vec::new);
+    assert!(kept.session().is_none());
+    assert!(kept.left(queue(&[])).is_empty(), "nothing to send");
+    kept.flush();
+    drop(kept);
+    let after: Value = serde_json::from_str(&read(&dir, "shared.json")).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(after["shared"]["session"], shared["shared"]["session"]);
+}
+
+/// The same with a queue in the app since before that session came, left here or taken up from
+/// another device; then music played says where it stopped.
+#[test]
+fn a_queue_from_before_doesnt_replace_a_session_not_shown() {
+    let dir = std::env::temp_dir().join(format!("synced-formats-{}", new_id()));
+    let kept = Kept::open(&dir, Vec::new);
+    let mut other = device("b");
+    other.left(queue(&["1"]), 1_000);
+    kept.merge(other.shared.clone());
+    let (shown, _) = kept.session().unwrap();
+    other.left(queue(&["2"]), 2_000);
+    let foreign = newer(&other, |copy| {
+        copy["session"]["value"]["tracks"][0]["id"]["provider"] = json!("Jellyfin");
+    });
+    kept.merge(foreign.clone());
+    assert!(kept.left(shown.clone()).is_empty());
+    assert_eq!(
+        json_of(&kept.everything())["session"],
+        json_of(&foreign)["session"]
+    );
+    let played = Handoff {
+        position_ms: shown.position_ms + 1,
+        ..shown
+    };
+    assert!(!kept.left(played.clone()).is_empty());
+    assert_eq!(kept.session().unwrap().0, played);
+    // Left here, a later one not shown then coming.
+    let mut foreign = foreign;
+    foreign.session.as_mut().unwrap().at.at = u64::MAX / 2;
+    kept.merge(foreign);
+    assert!(kept.left(played).is_empty());
+    drop(kept);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A song played again, or put in a playlist, keeps what the history and the last session say of
+/// it, whichever of the two holds the more recent row.
+#[test]
+fn a_song_kept_again_keeps_what_every_row_says_of_it() {
+    for session_first in [true, false] {
+        let mut b = device("b");
+        let (left, played) = if session_first {
+            (1_000, 2_000)
+        } else {
+            (2_000, 1_000)
+        };
+        b.left(queue(&["1"]), left);
+        b.clock = 0;
+        b.played(song("1"), played);
+        let mut a = device("a");
+        a.merge(newer(&b, |copy| {
+            let row = &mut copy["session"]["value"]["tracks"][0];
+            row["mood"] = json!("left");
+            row["key"] = json!("A");
+            let row = &mut copy["history"]["played"]["AppleMusic:1"]["track"];
+            row["mood"] = json!("played");
+            row["tempo"] = json!(120);
+            row["quality"]["codec"] = json!("audio/x-ape");
+        }));
+        let (change, _) = a.played(song("1"), 3_000);
+        let row = &json_of(&change)["history"]["played"]["AppleMusic:1"]["track"];
+        let last = if session_first { "played" } else { "left" };
+        assert_eq!([&row["mood"], &row["key"]], [&json!(last), &json!("A")]);
+        assert_eq!(
+            [&row["tempo"], &row["quality"]["codec"]],
+            [&json!(120), &json!("audio/x-ape")]
+        );
+        let (change, _) =
+            a.create_playlist("aa", "Mix".into(), String::new(), vec![song("1")], 4_000);
+        let (added, _) = a.add_to_playlist("aa", vec![song("1")], 5_000);
+        for change in [change, added] {
+            let songs = &json_of(&change)["playlists"]["lists"]["aa"]["songs"];
+            let put = &songs.as_object().unwrap().values().next().unwrap()["track"];
+            assert_eq!(put, row);
+        }
+    }
+}
+
+/// What a newer build adds to a song already in a playlist, to a play, a session or a dated value
+/// both devices have reaches the other device, and of two values the later wins.
+#[test]
+fn what_is_added_to_a_row_both_devices_have_reaches_the_other() {
+    let mut a = device("a");
+    a.played(song("1"), 1_000);
+    let station = session().station;
+    a.left(
+        Handoff {
+            station,
+            ..queue(&["1"])
+        },
+        2_000,
+    );
+    a.create_playlist("aa", "Mix".into(), String::new(), vec![song("1")], 3_000);
+    let setting = Latest::new(at(4_000, "a"), "dark".into());
+    a.shared.settings.insert("theme".into(), setting);
+    let entry = |copy: &Value| -> String {
+        let songs = copy["playlists"]["lists"]["aa"]["songs"]
+            .as_object()
+            .unwrap();
+        songs.keys().next().unwrap().clone()
+    };
+    let rows = |copy: &Value| {
+        let song = format!("/playlists/lists/aa/songs/{}", entry(copy));
+        [
+            "/history/played/AppleMusic:1".to_owned(),
+            "/history/played/AppleMusic:1/track".to_owned(),
+            "/session".to_owned(),
+            "/session/value".to_owned(),
+            "/session/value/tracks/0".to_owned(),
+            "/session/value/tracks/0/id".to_owned(),
+            "/session/value/station".to_owned(),
+            "/settings/theme".to_owned(),
+            "/playlists/lists/aa/name".to_owned(),
+            format!("{song}/track"),
+            format!("{song}/place"),
+        ]
+    };
+    let mark = |mood: Option<u64>| {
+        newer(&a, |copy| {
+            for (i, row) in rows(copy).iter().enumerate() {
+                let row = copy.pointer_mut(row).unwrap();
+                if let Some(when) = mood {
+                    row["mood"] = json!({"at": {"at": when, "device": "n"}, "value": i});
+                }
+            }
+        })
+    };
+    // On one side only; then on both, the later one's text sorting first.
+    for (one, other, wins) in [(None, Some(9), 9), (Some(9), Some(10), 10)] {
+        let met = json_of(&meet(&mark(one), &mark(other)));
+        for (i, row) in rows(&met).iter().enumerate() {
+            let mood = &met.pointer(row).unwrap()["mood"];
+            assert_eq!(
+                *mood,
+                json!({"at": {"at": wins, "device": "n"}, "value": i}),
+                "{row}"
+            );
+        }
+    }
+}
+
+/// A song taken out and a playlist deleted hold nothing more, whatever a device still said of them.
+#[test]
+fn what_is_gone_holds_nothing_more() {
+    let mut a = device("a");
+    a.create_playlist(
+        "aa",
+        "Mix".into(),
+        String::new(),
+        vec![song("1"), song("2")],
+        1_000,
+    );
+    a.create_playlist("bb", "Gone".into(), String::new(), vec![song("1")], 1_000);
+    let theirs = newer(&a, |copy| {
+        for list in ["aa", "bb"] {
+            let list = &mut copy["playlists"]["lists"][list];
+            list["sort"] = json!("title");
+            for entry in list["songs"].as_object_mut().unwrap().values_mut() {
+                entry["note"] = json!("live");
+            }
+        }
+    });
+    let taken_out = a.shared.playlists.get("aa").unwrap().songs[0].entry.clone();
+    a.remove_from_playlist("aa", std::slice::from_ref(&taken_out));
+    a.delete_playlist("bb", 2_000);
+    let met = json_of(&meet(&a.shared, &theirs));
+    let lists = &met["playlists"]["lists"];
+    assert_eq!(lists["aa"]["songs"][&taken_out], json!({"removed": true}));
+    assert_eq!(lists["aa"]["sort"], "title");
+    let deleted = lists["bb"].as_object().unwrap();
+    assert_eq!(deleted.keys().collect::<Vec<_>>(), ["deleted"]);
+}
+
+/// A song moved lands where the screen says, among the songs shown.
+#[test]
+fn a_song_moved_lands_among_those_shown() {
+    let mut b = device("b");
+    let songs = ["1", "2", "3", "4"].map(song).to_vec();
+    b.create_playlist("aa", "Mix".into(), String::new(), songs, 1_000);
+    let mut a = device("a");
+    a.merge(newer(&b, |copy| {
+        let songs = copy["playlists"]["lists"]["aa"]["songs"]
+            .as_object_mut()
+            .unwrap();
+        let second = songs
+            .values_mut()
+            .find(|e| e["track"]["id"]["id"] == "2")
+            .unwrap();
+        second["track"]["id"]["provider"] = json!("Jellyfin");
+    }));
+    let shown = |state: &State| -> Vec<(String, String)> {
+        let songs = state.shared.playlists.get("aa").unwrap().songs;
+        songs
+            .into_iter()
+            .map(|s| (s.track.id.id, s.entry))
+            .collect()
+    };
+    for (moved, to, expected) in [("4", 1, ["1", "4", "3"]), ("1", 2, ["4", "3", "1"])] {
+        let entry = shown(&a).into_iter().find(|s| s.0 == moved).unwrap().1;
+        a.move_in_playlist("aa", &entry, to, 2_000);
+        let order: Vec<String> = shown(&a).into_iter().map(|s| s.0).collect();
+        assert_eq!(order, expected);
     }
 }

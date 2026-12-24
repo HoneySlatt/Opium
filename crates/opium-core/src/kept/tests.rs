@@ -177,6 +177,22 @@ fn a_file_that_cant_be_copied_is_not_written() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "[1]");
 }
 
+/// A file there that can't be read, of what version isn't known, is not written over.
+#[cfg(unix)]
+#[test]
+fn a_file_that_cant_be_read_is_not_written_over() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = dir();
+    let path = dir.0.join("a.json");
+    std::fs::write(&path, r#"{"version":3}"#).unwrap();
+    let mode = |m| std::fs::set_permissions(&path, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o000);
+    let refused = write(&path, b"{}", Mode::Default, 2);
+    mode(0o600);
+    assert!(refused.is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), r#"{"version":3}"#);
+}
+
 fn track() -> Track {
     Track {
         id: ItemId::new(ProviderKind::AppleMusic, "1"),
@@ -291,28 +307,149 @@ fn a_song_kept_again_keeps_what_was_not_known() {
     assert_eq!(kept, KeptTrack::from(other));
 }
 
+/// A field more in each id stays when only something else of the song changed; what was said of a
+/// cover or an encoding goes with it.
+#[test]
+fn what_was_not_known_stays_with_what_it_was_said_of() {
+    let mut newer = serde_json::to_value(track()).unwrap();
+    newer["library_id"] = json!({"provider": "Navidrome", "id": "3"});
+    for id in ["id", "album_id", "library_id"] {
+        newer[id]["server"] = json!("home");
+    }
+    newer["artwork"]["blurhash"] = json!("of this cover");
+    newer["quality"]["channels"] = json!(6);
+    let older = read(&newer);
+    let mut again = older.track().unwrap();
+    again.in_library = !again.in_library;
+    let kept = serde_json::to_value(KeptTrack::keeping(again.clone(), Some(&older))).unwrap();
+    newer["in_library"] = json!(again.in_library);
+    assert_eq!(kept, newer);
+
+    again.album_id = Some(ItemId::new(ProviderKind::Navidrome, "another"));
+    again.artwork.as_mut().unwrap().url_template = "https://example.org/new.jpg".into();
+    again.quality.as_mut().unwrap().bitrate_kbps = Some(1);
+    let kept = serde_json::to_value(KeptTrack::keeping(again.clone(), Some(&older))).unwrap();
+    let mut expected = serde_json::to_value(again).unwrap();
+    expected["id"]["server"] = json!("home");
+    expected["library_id"]["server"] = json!("home");
+    assert_eq!(kept, expected);
+}
+
+/// Of a field two rows hold, the first's; of one that only the second holds, the second's.
+#[test]
+fn a_song_kept_again_keeps_what_each_row_says() {
+    let row = |fields: Value| {
+        let mut row = serde_json::to_value(track()).unwrap();
+        row.as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        read(&row)
+    };
+    let rows = [
+        row(json!({"mood": "calm"})),
+        row(json!({"mood": "sad", "key": "A"})),
+    ];
+    let kept = KeptTrack::keeping(track(), &rows);
+    assert_eq!(kept, row(json!({"mood": "calm", "key": "A"})));
+}
+
+/// One row as two devices have it, each saying more than this build knows: the same on both.
+#[test]
+fn one_row_merges_alike_on_two_devices() {
+    let mut one = serde_json::to_value(track()).unwrap();
+    let mut other = one.clone();
+    one["mood"] = json!({"at": {"at": 9, "device": "a"}, "value": "calm"});
+    other["mood"] = json!({"at": {"at": 10, "device": "a"}, "value": "calm"});
+    one["id"]["server"] = json!("home");
+    other["album_id"]["server"] = json!("home");
+    other["artwork"]["blurhash"] = json!("x");
+    one["quality"]["channels"] = json!(2);
+    other["quality"]["channels"] = json!(6);
+    let (mut a, mut b) = (read(&one), read(&other));
+    a.merge_unknown(&read(&other));
+    b.merge_unknown(&read(&one));
+    assert_eq!(a, b);
+    let merged = serde_json::to_value(&a).unwrap();
+    assert_eq!(
+        merged["mood"]["at"]["at"], 10,
+        "the later, though its text comes first"
+    );
+    assert_eq!(merged["quality"]["channels"], 6);
+    for id in ["id", "album_id"] {
+        assert_eq!(merged[id]["server"], "home");
+    }
+    assert_eq!(merged["artwork"]["blurhash"], "x");
+}
+
+/// A gain, a loudness: a fraction is written back digit for digit.
+#[test]
+fn a_fraction_not_known_is_written_back_as_read() {
+    for text in ["-13.396870365329576", "0.1", "29.999999999999996", "1e-7"] {
+        let row = format!("{{\"gain\":{text}}}");
+        let more: More = serde_json::from_str(&row).unwrap();
+        assert_eq!(serde_json::to_string(&more).unwrap(), row);
+    }
+    let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+    for _ in 0..10_000 {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        let row = json!({"gain": seed as f64 / u64::MAX as f64 * 60.0 - 30.0}).to_string();
+        let more: More = serde_json::from_str(&row).unwrap();
+        assert_eq!(serde_json::to_string(&more).unwrap(), row);
+    }
+}
+
+/// How each value is named in the files and between devices.
+#[test]
+fn each_value_keeps_its_name() {
+    let codecs = [
+        (Codec::Aac, "Aac"),
+        (Codec::Alac, "Alac"),
+        (Codec::Flac, "Flac"),
+        (Codec::Mp3, "Mp3"),
+        (Codec::Opus, "Opus"),
+        (Codec::Vorbis, "Vorbis"),
+        (Codec::Wav, "Wav"),
+    ];
+    for (codec, name) in codecs {
+        assert_eq!(serde_json::to_value(codec).unwrap(), name);
+    }
+    assert_eq!(
+        serde_json::to_value(Codec::Other("x".into())).unwrap(),
+        json!({"Other": "x"})
+    );
+    for (repeat, name) in [
+        (Repeat::Off, "Off"),
+        (Repeat::All, "All"),
+        (Repeat::One, "One"),
+    ] {
+        assert_eq!(serde_json::to_value(repeat).unwrap(), name);
+    }
+}
+
 #[test]
 fn unknown_fields_merge_alike_in_any_order() {
     let more = |value: Value| -> More { serde_json::from_value(value).unwrap() };
     let at = |at: u64, value: &str| json!({"at": {"at": at, "device": "a"}, "value": value});
     let copies = [
-        json!({"sort": at(2, "older"), "size": 10}),
-        json!({"sort": at(3, "later"), "size": 9, "closed": {"at": 1, "device": "a"}}),
-        json!({"size": "big", "closed": {"at": 1, "device": "b"}}),
+        json!({"sort": at(9, "older"), "size": 10}),
+        json!({"sort": at(10, "later"), "size": 9, "closed": {"at": 9, "device": "a"}}),
+        json!({"size": "big", "closed": {"at": 10, "device": "a"}}),
         json!({}),
     ];
     let mut outcomes = Vec::new();
     for order in [[0, 1, 2, 3], [3, 2, 1, 0], [1, 0, 3, 2], [2, 0, 1, 1]] {
         let mut merged = More::default();
         for i in order {
-            merged.merge(more(copies[i].clone()));
+            merged.merge(&more(copies[i].clone()));
         }
         outcomes.push(serde_json::to_value(&merged).unwrap());
     }
     let expected = json!({
-        "sort": at(3, "later"),
+        "sort": at(10, "later"),
         "size": 9,
-        "closed": {"at": 1, "device": "b"},
+        "closed": {"at": 10, "device": "a"},
     });
     assert_eq!(outcomes, vec![expected; 4]);
 }
@@ -339,6 +476,9 @@ fn a_session_is_kept_as_the_apps_have_it_and_what_it_doesnt_know_too() {
     );
     assert_eq!(kept.handoff(), Some(session()));
     assert!(kept.row(&track().id).is_some());
+    // The same number at another service is another song.
+    let elsewhere = ItemId::new(ProviderKind::SoundCloud, track().id.id);
+    assert!(kept.row(&elsewhere).is_none());
 
     let newer = |change: fn(&mut Value)| {
         let mut row = serde_json::to_value(session()).unwrap();

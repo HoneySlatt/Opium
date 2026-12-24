@@ -956,13 +956,13 @@ fn a_bit_of_everything() -> State {
     a.shared.used = [("long".to_owned(), WHEN * 1000)].into_iter().collect();
     a.shared.settings.insert(
         "relay".into(),
-        Latest {
-            at: Stamp {
+        Latest::new(
+            Stamp {
                 at: 5000,
                 device: "a".into(),
             },
-            value: "https://relay.example".into(),
-        },
+            "https://relay.example".into(),
+        ),
     );
     a
 }
@@ -1202,13 +1202,13 @@ fn a_setting_heard_of_counts_as_a_change_and_once_only() {
     let theirs = Shared {
         settings: BTreeMap::from([(
             "relay".to_owned(),
-            Latest {
-                at: Stamp {
+            Latest::new(
+                Stamp {
                     at: 1000,
                     device: "b".into(),
                 },
-                value: "new".to_owned(),
-            },
+                "new".to_owned(),
+            ),
         )]),
         ..Shared::default()
     };
