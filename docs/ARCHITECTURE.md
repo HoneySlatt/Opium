@@ -268,22 +268,27 @@ again without losing anything of the user's.
 
 | File | Holds | Owner | Rebuilt | Version |
 |---|---|---|---|---|
-| config: `settings.toml` | The settings | `desktop::settings` | No | 1 |
-| `shared.json` | What the devices keep in common, but the playlists; this device's id | `synced` | No | 1 |
-| `playlists.json` | Opium's own playlists | `synced` | No | 1 |
-| `covers/` | The playlists' chosen covers | `synced` | No | none: pictures |
-| `connect.json` | This device's key and the paired devices | `connect` | No | 1 |
-| `files-added.json` | The day each file joined the library | `local` | No | 1 |
-| `apple-seen.json` | When Apple's songs were first seen | `apple-music` | No | 2 |
-| `soundcloud/tokens.json`, `navidrome/credentials.json` | Sign-ins | `desktop::backend` | By signing in | 1 |
-| `apple-music/media-user-token`, `soundcloud/datadome` | Sign-ins | `desktop::backend` | By signing in | none: a raw value |
-| `themes/*.toml`, `theme.toml` | The user's themes, the desktop's | The user, the desktop | No | none: written outside Opium |
-| cache: `library/*.json` | The library as last read | `desktop::cache` | Yes | 1 |
-| `local/index.json` | The files' tags | `local` | Yes | 1 |
-| covers, animated covers | Pictures and videos | `desktop::covers`, `local` | Yes | none |
-| `exit.log` | The exits that hung | `desktop::exit` | No use after | none: text |
-| data: `downloads/manifest.json` | What is downloaded | `downloads` | No | 1 |
-| `downloads/*.sealed` | The songs | `downloads` | By downloading | Its own, in its header |
+| Config: `settings.toml` | The settings | `desktop::settings` | No | 1 |
+| Config: `shared.json` | What the devices keep in common, but the playlists; this device's id | `synced` | No | 1 |
+| Config: `playlists.json` | Opium's own playlists | `synced` | No | 1 |
+| Config: `covers/` | The playlists' chosen covers | `synced` | No | none: pictures |
+| Config: `connect.json` | This device's key and the paired devices | `connect` | No | 1 |
+| Config: `files-added.json` | The day each file joined the library | `local` | No | 1 |
+| Config: `apple-seen.json` | When Apple's songs were first seen | `apple-music` | No | 2 |
+| Config: `soundcloud/tokens.json`, `navidrome/credentials.json` | Sign-ins, written anew each time | `desktop::backend` | By signing in | 1 |
+| Config: `apple-music/media-user-token`, `soundcloud/datadome` | Sign-ins | `desktop::backend` | By signing in | none: a raw value |
+| Config: `apple-music/browser-profile/`, `soundcloud/browser-profile/` | The sign-in browser's own profiles, cookies among them | The browser | By signing in | none: the browser's |
+| Config: `themes/*.toml`, `theme.toml` | The user's themes, the desktop's | The user, the desktop | No | none: written outside Opium |
+| Config: `instance.lock`; data: `downloads/store.lock` | Nothing: they are locked | `desktop::instance`, `downloads` | Yes | none |
+| Cache: `library/*.json` | The library as last read | `desktop::cache` | Yes | 1 |
+| Cache: `local/index.json` | The files' tags | `local` | Yes | 1 |
+| Cache: covers, animated covers | Pictures and videos | `desktop::covers`, `local` | Yes | none |
+| Cache: `exit.log` | The exits that hung | `desktop::exit` | No use after | none: text |
+| Data: `downloads/manifest.json` | What is downloaded | `downloads` | No | 1 |
+| Data: `downloads/*.sealed`, `*.part` | The songs; one on its way | `downloads` | By downloading | Its own, in its header |
+
+A song whose tags are being written has its new copy beside it, `.opium-tags-<id>`, until it is
+renamed over it.
 
 **On the phone**, in the app's private folder:
 
@@ -293,14 +298,18 @@ again without losing anything of the user's.
 | `recently-searched.json` | The recent searches | `opium-ffi` | No | 2 |
 | `library/downloaded-playlist-*.json` | A downloaded playlist's songs, read offline | `opium-ffi` | Online only | 2 |
 | Other `library/*.json` | The library as last read | `opium-ffi` | Yes | 1 |
-| `vault/` | Sign-ins and the downloads' key, sealed | `data/Vault.kt` | By signing in | none: raw values |
-| `themes/*.toml` | The user's themes | `data/` | No | none: written outside Opium |
+| `vault/` | Sign-ins and the downloads' key, sealed | `data/Vault.kt` | The sign-ins only: without the key, the downloads are lost | none: raw values |
+| `themes/*.toml` | The user's themes, imported or shared by the desktop | `data/Themes.kt` | No | none: the user's own files |
 | Android's preferences, "opium" | The settings | `data/` | No | none: Android's, key by key |
-| `tag-writes/`, out of Android's backup | A tag's write under way, and the original | `local::tag_writes` | No | In its first line |
+| `tag-writes/`, out of Android's backup | A tag's write under way; an original that could not be put back, `<id>.kept`, which stays | `local::tag_writes` | No | In its first line |
+| The web view's data | SoundCloud's and Apple's pages, cookies among them | Android | By signing in | none: Android's |
+| Cache: covers, the car's covers, covers' colours | Pictures and colours | `playback/`, `ui/`, Coil | Yes | none |
 
 Beside them stand the copies Opium makes and never deletes: `<name>.v<version>` before a file
-changes version, `<name>.bad` (`manifest.corrupt.json` for the downloads) when one does not read.
-Both apps still read `history.json` and `session.json`, which `shared.json` replaced.
+changes version, `<name>.bad` (`manifest.corrupt.json` for the downloads) when one does not read; a
+sign-in that does not read is asked for again. Both apps still read `history.json` and
+`session.json`, which `shared.json` replaced, and the phone the sign-in in `apple-token`, moved to
+its vault.
 
 ## Invariants and ownership
 
@@ -346,7 +355,8 @@ where the code falls short of them is in the [known debt](debt.md).
   once encrypted, 64 KiB before (`crates/connect/src/wire.rs`); the downloads' queue keeps one song
   at a time, one more being fetched; what another device sends is written to disk within 5 s of its
   last part.
-- **Only grows**: in the shared state, when each new song was first seen (`seen`) and the marks of
+- **Only grows**: the day each file joined the library, kept for a file not found, as a drive
+  unplugged looks like songs deleted (about 93 bytes a song); in the shared state, when each new song was first seen (`seen`) and the marks of
   playlists deleted and of songs taken out of one, never pruned. `shared.json`, which holds the
   first, is written whole and flushed at each song played, a cost not measured
   (audit [DON-11](audits/2026-11-17-architecture.md#data-formats-compatibility)).

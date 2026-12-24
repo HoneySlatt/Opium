@@ -80,13 +80,9 @@ What the app needs besides, at run time (the [README](README.md#requirements) sa
 
 The app keeps its files in three folders, each following its XDG variable:
 
-- `$XDG_CONFIG_HOME/opium`: settings, themes, sign-ins, the sign-in browsers' profiles,
-  `connect.json`, `shared.json`, `playlists.json`, the playlists' chosen covers (`covers/`), Apple's
-  first-seen times (`apple-seen.json`), the day each of the user's files joined the library
-  (`files-added.json`), files that did not read set aside (`*.bad`, `*.bad.1`…), copies made before a
-  file changed version (`*.v1`…), and `instance.lock`, which one instance holds per profile ([ADR-0081](docs/adr/0081-one-instance-per-profile.md)).
-- `$XDG_CACHE_HOME/opium`: the library as last read, covers, animated covers, the files' index,
-  `exit.log`.
+- `$XDG_CONFIG_HOME/opium`: the settings, the sign-ins and what is the user's own; one instance at a
+  time holds its `instance.lock` ([ADR-0081](docs/adr/0081-one-instance-per-profile.md)).
+- `$XDG_CACHE_HOME/opium`: what is read again if it goes, and `exit.log`.
 - `$XDG_DATA_HOME/opium`: downloads.
 
 A variable unset, empty or not an absolute path counts as unset, as the XDG Base Directory
@@ -97,7 +93,7 @@ without the others, nothing is cached, the files are not opened, or there are no
 Each file, its owner and its version are in the
 [architecture](docs/ARCHITECTURE.md#the-files-opium-keeps). A profile a newer Opium wrote is refused
 at start, the reason on standard error, and nothing in it is written: go back to that build, or put
-back the copies it made ([ADR-0087](docs/adr/0087-the-files-formats-and-versions.md)).
+back the copies it made; a sign-in has none, delete its file and sign in again ([ADR-0087](docs/adr/0087-the-files-formats-and-versions.md)).
 
 ## Commands
 
@@ -237,6 +233,8 @@ In `nix develop .#android`:
   own `aapt2`, as Gradle's is built for other Linuxes.
 - The release build is signed with Android's debug key, as the debug build is, so either installs
   over the other.
+- `versionCode` (`android/app/build.gradle.kts`) goes up with each build that raises the version of a
+  file the phone keeps: Android then refuses to put an older app over it, which would not read it.
 - Always build the release APK for the phone: a debug APK is not compiled ahead of time and feels
   like 30 Hz.
 
@@ -534,8 +532,9 @@ setsid -f <the program pgrep showed> >/dev/null 2>&1   # started again, detached
 
 - `settings.toml` is rewritten whole from memory on every change, so an edit made while the app
   runs is lost. A save that fails says why on standard error.
-- A file that does not read whole (not UTF-8, a typo, a value this build does not know), or cannot
-  be read at all, is moved aside at the start, as `settings.toml.bad`, or `settings.toml.bad.1`,
+- A value this build does not know, a newer build's, is left out and written back unchanged, until
+  the user changes that setting; of a list, the entries it knows apply. Standard error says so.
+- A file that is not TOML (not UTF-8, a typo), or cannot be read at all, is moved aside at the start, as `settings.toml.bad`, or `settings.toml.bad.1`,
   `.2`… when that name is taken; standard error names the file used. Its settings that read, or
   the defaults for a file that could not be read, are written in its place at once. A file that
   cannot be moved aside is never written over while the app runs.

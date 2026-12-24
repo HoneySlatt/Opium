@@ -143,6 +143,17 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 
 - **A downloads' folder whose manifest was once put aside** never sweeps a leftover sealed file
   again: a sealed file that neither manifest names stays on the disk.
+- **Copies of an older version outlive what the user clears**: the recent searches cleared on the
+  phone stay in `recently-searched.json.v1`, as ADR-0087 has Opium delete no copy. To settle with the
+  owner before the first release, as before `shared.json` or `playlists.json` change version: their
+  copies would keep the passwords named [above](#not-waiting-for-a-stage).
+- **A file moved or renamed** loses the day it joined the library, kept by its path: it takes the
+  file's own date. A content key would find it.
+- **A `content://` song of another phone** is never played nor changed here, but shows the cover this
+  phone's file of that number has, and offers its *Get Info*; and this phone's own file does not play
+  from a playlist made before its title, artist and album were all changed. A content key again.
+- **Some choices of the phone's are kept by the name of a Kotlin type** (the service a list shows,
+  the appearance, the covers' quality, the sort orders): renaming one forgets the choice.
 - **Builds from before 2026-12-24** check no version: given a newer profile, they lose what they do
   not know ([ADR-0087](adr/0087-the-files-formats-and-versions.md)). None was released.
 - **Paging**: Apple's page-by-page reader ends quietly a list whose next page does not move on,
@@ -193,8 +204,8 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   passes falsely on coarse clocks; one times the fake CDM; `synced-settings-<pid>` is never cleared
   first; fuzz targets built only on the weekly run; 88 documented functions that return a `Result`
   without an *Errors* section; `rfc3339` written twice.
-- **Tests**: the phone's JVM tests cover only the vault's reads, the desktop's themes and the
-  downloads' orders;
+- **Tests**: the phone's JVM tests cover only the vault's reads, the desktop's themes, the
+  downloads' orders, the names it keeps and the files taken as its own;
   `connect`'s two tests of 100,000 songs take one to three minutes in a debug build; Navidrome's
   test of the year fails on a clock behind 2026; the player's engine, Apple Music's live radio reader and `opium-ffi`
   untested; SoundCloud's bounded retries untested; Connect's tests listen on port 47820 of the local
@@ -228,8 +239,6 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 - **A cache file a power cut left cut short** (a scan's cover, a fetched or animated cover) is taken
   as made, as only an empty one is written again; a playlist's chosen cover is compared with its
   length.
-- **A downloaded playlist's songs for its offline page** are kept as a cache (written without a
-  flush): a power cut can lose the list, which comes back online; the songs stay.
 - **A protected download plays under any account of its service**: the subscription is confirmed by
   service, so songs one account downloaded play again under another account signed in later. The
   owner decided on 2026-11-11 to tie each protected download to its account (`Expired` under
