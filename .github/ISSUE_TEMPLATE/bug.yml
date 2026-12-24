@@ -1,0 +1,54 @@
+name: Bug
+description: Opium does something wrong, crashes, hangs, or loses something.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A security flaw goes to a private report instead: see SECURITY.md. Never paste a token, a
+        password, a cookie or a signed address here: this page is public.
+  - type: dropdown
+    id: app
+    attributes:
+      label: Which app
+      options:
+        - The desktop app
+        - The Android app
+        - Both
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The commit it was built from (`git rev-parse --short HEAD`).
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: |
+        The smallest steps that show the problem, and the service the song comes from (Apple Music,
+        SoundCloud, Navidrome, your own files) if it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: |
+        What Opium printed when started from a terminal, and `~/.cache/opium/exit.log` if it hung
+        while closing. Read it first and remove anything personal.
+      render: text
+  - type: input
+    id: machine
+    attributes:
+      label: Machine
+      description: On the computer, the distribution, desktop and GPU; on the phone, its model and Android version.

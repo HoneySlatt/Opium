@@ -3,6 +3,40 @@
 How to set up the environment, the commands in detail, and how a change is made and checked. The
 rules for agents are in [`AGENTS.md`](AGENTS.md).
 
+## From outside the project
+
+You need Linux and [Nix](https://nixos.org/download) with flakes; no account at any service, and
+nothing of the owner's machine that the rest of this file names (`agent-headless`, `owner-desktop`,
+its displays, its phone).
+
+1. **Start from an issue** when the change touches a decision ([`docs/adr/`](docs/adr/README.md)), a
+   dependency, a service or a file's format: the owner decides those first. A fix can come straight
+   as a pull request. The desktop's window (`crates/app-desktop`) and the phone's screens (`ui/`)
+   take only fixes for a loss of data, a crash or a security flaw
+   ([ADR-0065](docs/adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)). A security flaw is
+   reported in private, never in an issue ([`SECURITY.md`](SECURITY.md)).
+2. **Clone, then enter the shell** that holds every tool:
+
+   ```sh
+   git clone https://github.com/HoneySlatt/Opium.git && cd Opium
+   nix develop
+   ```
+
+3. **Check**: `scripts/check.sh` runs all that CI runs for the desktop; its first run is slow
+   ([the commands](#commands)). The phone's is [apart](#the-phones-build).
+4. **Run it on a [throwaway profile](#a-throwaway-profile)**, never on your own: no sign-in, no
+   network, nothing of yours read or written. A few music files copied into a folder, chosen in Settings,
+   are enough to try most of it.
+5. **Open the pull request.** It proves what can be proved without an account: the checks pass, a
+   bug's fix comes with the test that failed before it, new behaviour is tested, and you say how
+   you ran it and what you could not check. A change that users see adds
+   [a fragment](changelog.d/README.md).
+
+The owner then checks what only they can: the real services, on their own accounts, the phone, the
+sound and the look; a pull request never claims those as verified. A contribution is under Opium's
+licence, GPL-3.0-or-later, by GitHub's terms alone: there is nothing to sign
+([ADR-0050](docs/adr/0050-contributions-under-githubs-terms-alone.md)).
+
 ## Environment
 
 Development happens on NixOS, under Wayland. Everything runs inside the Nix development shells of
@@ -13,8 +47,8 @@ Development happens on NixOS, under Wayland. Everything runs inside the Nix deve
   cmake and perl for BoringSSL, libclang for bindgen, git and lychee for the links between
   Markdown files, `dbus-run-session` for the tests of the one instance, and Python and
   hyperfine for measurements. Every tool `scripts/check.sh` uses comes from it; the measuring
-  scripts also use the system's `unshare`, `umbriel` and
-  [`agent-headless`](#a-headless-compositor), `adb` for the phone
+  scripts also use the system's `unshare`, the compositor's own command (`niri`, or `yuna` inside
+  [`agent-headless`](#a-headless-compositor)), `adb` for the phone
   (`nix shell nixpkgs#android-tools`) and `heaptrack` for the memory's detail.
 - `nix develop .#android`: the phone's shell, x86_64 only. It provides Rust with the Android
   targets, `cargo-ndk`, the Android SDK and NDK (Google's, under its own licence, accepted for this
@@ -62,7 +96,7 @@ without the others, nothing is cached, the files are not opened, or there are no
 ```sh
 scripts/check.sh            # every check of the definition of done; what CI runs
 scripts/check.sh android    # inside `nix develop .#android`: the phone, core, Kotlin and APK
-scripts/check.sh docs       # the documents only: their sizes and links, in a second
+scripts/check.sh docs       # the documents only: sizes, ADRs' index, changelog, links, in seconds
 ```
 
 - `scripts/check.sh` runs, in order: the documents' part below, formatting, clippy with warnings as
@@ -70,7 +104,9 @@ scripts/check.sh docs       # the documents only: their sizes and links, in a se
   says what it checks and what it does not.
 - `scripts/check.sh docs` checks the documents alone. It fails when `AGENTS.md` passes 1,500 words
   or `docs/PLAN.md` 2,000 (`wc -w`): every agent reads both at every session, so their size is
-  paid each time. Then it checks the links between the tracked Markdown files (lychee, offline,
+  paid each time. Then it checks that the ADRs' index matches the ADRs and that none in force is amended by
+  another (`scripts/adr-index.py`), that each changelog fragment reads
+  (`scripts/changelog.py`), and the links between the tracked Markdown files (lychee, offline,
   anchors included). Shorten a file that fails by moving its detail to its home: finished
   milestones to [`docs/history.md`](docs/history.md), debt to [`docs/debt.md`](docs/debt.md),
   commands to this file.
@@ -109,14 +145,14 @@ scripts/check.sh docs       # the documents only: their sizes and links, in a se
   changed: read what changed, and only with the owner's go write the
   [verification file](#the-phones-build) again.
 - [`documents.yml`](.github/workflows/documents.yml) runs `scripts/check.sh docs` at every push to
-  `main` and on every pull request, documents only included, with lychee from the pinned nixpkgs: a minute or two,
+  `main` and on every pull request, documents only included, with lychee and Python from the pinned nixpkgs: a minute or two,
   where the whole check takes ten or more.
 - The weekly run tells a project at rest that a dependency or CI's environment has changed: a
   broken build or a moved toolchain, not a new advisory, which nothing checks before Stage 2's
   `cargo deny` ([debt](docs/debt.md)).
-  GitHub stops scheduled runs after 60 days without activity on a public repository; a click in
-  the Actions tab starts them again. The repository is private: each run, weekly ones included,
-  spends GitHub's free quota of minutes.
+  GitHub stops scheduled runs after 60 days without activity on a public repository, which this one
+  is; a click in the Actions tab starts them again. Its runs cost nothing: GitHub's standard
+  machines are free for a public repository.
 - CI sets `CARGO_PROFILE_DEV_DEBUG=0` (the tests' binaries without debug info) and
   `CARGO_INCREMENTAL=0` (no incremental data, which a fresh runner never reuses): the same checks in
   a smaller, faster build. Set them locally to reproduce a CI build.
@@ -259,13 +295,19 @@ headless scripts/measure/power-compare.sh <profile> <out>     # GPU power, close
   `scripts/measure/copy-profile.sh`, with the owner's go. The figures at rest recorded before the
   stage 1 audit were taken online; offline Opium wakes more
   ([measurements](docs/measurements.md#1-at-rest-cpu-time-and-wake-ups)): compare like with like.
+- **Every figure says which machine took it, and what else ran.** The scripts record the machine and
+  the load other programs put on it, before and during a run (`scripts/measure/load.py`), and say
+  `DISTURBED` on standard error when a build, a game or another session weighed on it: take that
+  figure again once the machine is quiet, or say so beside it. Figures of two machines are never a
+  before and an after: those recorded before 2026-12-18 come from the owner's former computer
+  (Ryzen 7 5800X, RX 6900 XT), the later ones from a Ryzen 7 7800X3D and an RX 9070 XT.
 - `OPIUM_BIN` names the binary `run.sh` starts (`target/release/opium` by default).
 - The scripts end each test instance by SIGTERM to its own pid, and refuse to start while another
   Opium runs. A run ended so never reaches the app's own exit, so it writes no setting that only
   closing saves. Never close a window through the compositor: the command can reach the owner's
   focused window.
-- `startup.py … map` times the window's mapping from Umbriel's event stream instead, on the
-  desktop.
+- `startup.py … map` times the window's opening instead, from the compositor's event stream:
+  Yuna's inside `agent-headless`, Niri's on the owner's desktop, with the owner's go.
 - The window's frames, its start to the first useful frame and its memory while it scrolls and
   animates are taken by [the measuring mode](#the-measuring-mode), on a library that
   `scripts/measure/library.py` generates, the same every time.
@@ -334,7 +376,7 @@ WAYLAND_DISPLAY=wayland-0 OPIUM_MEASURE_PIXELS=3840x2160 \
     asked for at once by the pass before (egui's `requested_repaint_last_pass`), else 0; the points
     scrolled so far. `measure.rs`, removed with egui, stays in the history (`git log --
     crates/app-desktop/src/measure.rs`).
-- Frame times are taken on the owner's 4K display (DP-3, 240 Hz, scale 1.5) with the owner's go:
+- Frame times are taken on the owner's 4K display (DP-2, 240 Hz, scale 1.5) with the owner's go:
   the window covers it for the run. Not in a headless compositor ([pitfalls](#known-pitfalls)).
   Start and memory can be taken in either.
 
@@ -406,8 +448,10 @@ rm -rf "$test"
   capture saved after about 8.6 s, and only `$test` was written (`config/opium/` with
   `connect.json`, `settings.toml` and `shared.json`; `cache/` with fontconfig's and Mesa's caches;
   `shot.png`).
-- It ends without writing `settings.toml` if no setting changed and the window was not closed
-  (a SIGTERM, the screenshot mode's own end): the settings are saved as they change and on closing.
+- `settings.toml` is written as a setting changes, and on closing (by the user, MPRIS `Quit` or the
+  screenshot mode's own end) if the sidebars or the volume differ from it. So a fresh profile's
+  first capture writes it, to note the sidebars, and the next ones leave it alone (checked on
+  2026-12-24). A SIGTERM skips what closing writes.
 - Use the release build, as above: on the desktop's compositor its capture may never fire
   ([pitfalls](#known-pitfalls)). In a headless Yuna, below, it did every time.
 
@@ -499,15 +543,13 @@ The phone is the owner's daily device, reached over `adb` only with the owner's 
 ## When the app hangs on exit
 
 Closing the app sometimes hung, the window gone and the process left, which then kept a new start
-from opening. The cause is not found ([ADR-0082](docs/adr/0082-the-exit-watch-without-a-core-dump.md)).
+from opening. The cause is not found. What follows is decided in
+[ADR-0082](docs/adr/0082-the-exit-watch-without-a-core-dump.md).
 
 - The exit watch ends the process five seconds after everything is saved. It appends where the
-  teardown stood to `exit.log` in the cache folder, then aborts
-  ([ADR-0082](docs/adr/0082-the-exit-watch-without-a-core-dump.md)). Opium turns core dumps
-  off at start, as one would hold its secrets
-  ([ADR-0082](docs/adr/0082-the-exit-watch-without-a-core-dump.md)): the abort leaves no
-  dump unless the app was started with `OPIUM_CORE_DUMPS=1`, which only a throwaway profile may
-  use.
+  teardown stood to `exit.log` in the cache folder, then aborts. Opium turns core dumps off at
+  start, as one would hold its secrets: the abort leaves no dump unless the app was started with
+  `OPIUM_CORE_DUMPS=1`, which only a throwaway profile may use.
 - Read `exit.log` first, then, from a run on a throwaway profile with `OPIUM_CORE_DUMPS=1`, the core
   dump, before guessing:
 
@@ -541,7 +583,8 @@ from opening. The cause is not found ([ADR-0082](docs/adr/0082-the-exit-watch-wi
 - **Take frame times on a real display**: the headless compositor used before Yuna added late frames
   of its own ([measured](docs/measurements.md#the-desktop-window-under-egui)), and Yuna's pacing is
   not measured.
-- **The 4K display is DP-3 since 2026-11-07** (DP-2 in M1.7's figures): read `umbriel outputs`.
+- **The 4K display's name changes**: DP-2 on 2026-12-24 and in M1.7's figures, DP-3 between. Read
+  `niri msg outputs`.
 - **End a test process by its own pid**, never by name: `pkill -n` once ended another
   agent's headless compositor.
 - **`unshare -rn` breaks D-Bus's authentication**; to cut the network but keep the bus, use
@@ -563,4 +606,6 @@ from opening. The cause is not found ([ADR-0082](docs/adr/0082-the-exit-watch-wi
 3. Run `scripts/check.sh`; run the app on a [throwaway profile](#a-throwaway-profile); measure what
    the milestone touches against the [quality bar](docs/ROADMAP.md#quality-bar), into
    [`docs/measurements.md`](docs/measurements.md).
-4. Commit one logical change at a time, in English, subject in the imperative.
+4. If users see the change, add [its fragment](changelog.d/README.md) to `changelog.d/`, never a line
+   to `CHANGELOG.md`.
+5. Commit one logical change at a time, in English, subject in the imperative.
