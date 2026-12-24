@@ -12,7 +12,8 @@
 # left in `android/app/build`; CI uploads none.
 #
 # `scripts/check.sh docs` checks the documents only: the sizes of the files every agent reads at
-# every session, and the links between the Markdown files. The default part runs it first.
+# every session, the ADRs' index and statuses, the changelog's fragments, and the links between the
+# Markdown files. The default part runs it first.
 #
 # No test needs the network, PipeWire, a display, the user's session bus, a sign-in or a Widevine
 # CDM: the tests of the one instance start a bus of their own (dbus-run-session, from the shell).
@@ -53,6 +54,12 @@ check_documents() {
     step "document sizes"
     check_size AGENTS.md 1500
     check_size docs/PLAN.md 2000
+
+    step "the ADRs' index and the changelog's fragments"
+    python3 -I scripts/adr-index.py
+    python3 -I scripts/changelog.py
+    # The tests of the scripts that check the documents.
+    python3 -I -B -m unittest discover --start-directory scripts --pattern "test_*.py"
 
     # Offline, anchors included; the development shell provides lychee.
     step "links"
