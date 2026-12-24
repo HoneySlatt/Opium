@@ -27,7 +27,10 @@ Rust comes from two places, moved together ([ADR-0055](docs/adr/0055-rust-1-100-
 package; the phone's shell takes the latest stable of the locked rust-overlay. To move them, change
 that name, run `nix flake update`, then every check of both platforms and `nix build`, which CI does
 not run. The lock also moves Gradle, whose own libraries the
-[verification file](#the-phones-build) lists.
+[verification file](#the-phones-build) lists. While 1.100 is not nixpkgs' default, its binary cache
+lacks 1.100's clippy and rustfmt: each CI run compiles them, 9 minutes, and so does a machine whose
+Nix store was cleaned. Moving the lock once nixpkgs' default is 1.100 ends it
+([debt](docs/debt.md#not-waiting-for-a-stage)).
 
 What the app needs besides, at run time (the [README](README.md#requirements) says it for users):
 
@@ -180,8 +183,9 @@ In `nix develop .#android`:
   POMs, which failed CI's first run of the APK's build (2026-11-17).
 
   Gradle only adds entries: to drop those no longer used, move the file aside first, then run the
-  same command. A change to the file is read in review: only the changed dependencies' entries
-  move. A new verifier is checked against the `.sha1` its branch publishes beside each file:
+  same command, and put back the `origin` texts that say how a file was verified, which Gradle
+  writes over. A change to the file is read in review: only the changed dependencies' entries move.
+  A new verifier is checked against the `.sha1` its branch publishes beside each file:
   `--write-verification-metadata sha1`, on a copy of the file, gives the SHA-1 of what Gradle took.
 - The Gradle project has no wrapper: `gradle` is the shell's. The shell points Gradle at the SDK's
   own `aapt2`, as Gradle's is built for other Linuxes.
@@ -431,8 +435,8 @@ A check that needs the owner's signed-in services uses a **copy of the owner's c
 ([AGENTS.md](AGENTS.md#never-on-your-own)): the run talks to the real services, and may renew the
 owner's tokens. `scripts/measure/copy-profile.sh` makes the copy. Only this way:
 
-- run as above but without `unshare … --net`, as the services need the network; the session bus
-  still pointed nowhere;
+- run as for [a throwaway profile](#a-throwaway-profile) but without `unshare … --net`, as the
+  services need the network; the session bus still pointed nowhere;
 - only while the owner's Opium is closed ([below](#the-owners-own-window)), and never while another
   agent's test runs;
 - `connect.json` deleted from the copy before the run and after it: the run then shows on the

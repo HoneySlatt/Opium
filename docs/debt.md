@@ -13,6 +13,12 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   `startup.py` and `memwatch.py` record no load from other programs, which a timed measure must.
   Taken up by the PLAN's [documentation milestone](PLAN.md#documentation-under-the-methods-new-rules).
 
+- **CI compiles clippy and rustfmt at every run**, 9 minutes of the `check` job's
+  [23](measurements.md#rust-199-against-1100-rust-1100-2026-12-24): nixpkgs' binary cache has them
+  for its default Rust only, still 1.99 in `nixos-unstable` on 2026-12-24 (`master` has 1.100). To
+  do once `nixos-unstable` has it: move the lock again
+  ([how](../CONTRIBUTING.md#environment)).
+
 - **Left by *Final sign-outs*** ([its review](history.md#final-sign-outs-done-on-2026-12-24)):
   - a lend to the phone under way at a desktop sign-out streams the song to its end;
   - a click's Apple licence waits its turn behind the downloads' and the phone's borrowing, a
@@ -45,8 +51,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 - **The desktop's backend in one function** (`desktop::backend::run`, 1,060 lines, its loop untested), which
   routes items by hand where `services::Services` does; the resuming reader in three service crates; `connect` on `rand` 0.8 for one call; `desktop`'s
   second HTTP client for one cover, fetched with a blocking call in the media controls' loop;
-  unused dependencies in `soundcloud` and `local`; 820 public items or fields without
-  documentation.
+  820 public items or fields without documentation.
 - **Memory at rest**: 202 to 208 MiB, where the budget is 150.
 - **Requests while a service connects** (M1.15's fix of W7): a connect that a server keeps alive
   by trickling bytes holds what waits on it with no overall deadline; a search typed while

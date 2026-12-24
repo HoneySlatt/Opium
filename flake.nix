@@ -18,7 +18,7 @@
     let
       forAllSystems = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ];
       # The desktop's Rust, for its shell and its package alike. Named by its version, since nixpkgs
-      # provides a new Rust some weeks before making it its default (ADR-0055).
+      # provides a new Rust some weeks before making it its default (CONTRIBUTING.md, "Environment").
       desktopRust = pkgs: pkgs.rustPackages_1_100;
       # Loaded at run time by winit and wgpu.
       runtimeLibs =
@@ -60,9 +60,9 @@
               libopus
               pipewire
             ];
-            # The C libraries that crates carry, built from the crates as in the shell and in the
-            # checks: nixpkgs would link its own, whose AWS-LC names its symbols as the BoringSSL
-            # linked beside it does.
+            # AWS-LC and zstd built from the crates that carry them, as in the shell and in the
+            # checks. By default nixpkgs makes such crates look for the system's libraries, which
+            # this package does not provide.
             dontCargoUseSystemLibs = true;
             postInstall = ''
               install -Dm644 packaging/opium.desktop $out/share/applications/opium.desktop

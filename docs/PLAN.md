@@ -60,8 +60,8 @@ Under way since 2026-12-24 ([ADR-0055](adr/0055-rust-1-100-after-final-sign-outs
   owner's Yuna ([how](../CONTRIBUTING.md#a-headless-compositor)).
 - **Where it stands** (2026-12-24). Every check of *Done when* passes on the owner's machine, and the
   [figures](measurements.md#rust-199-against-1100-rust-1100-2026-12-24) show no loss. Left: CI, whose
-  `check` job builds clippy and rustfmt from source until nixpkgs makes 1.100 its default Rust, and
-  the closing review.
+  `check` job compiles clippy and rustfmt until the lock moves again
+  ([debt](debt.md#not-waiting-for-a-stage)), on the closing review's fixes.
 
 ## Documentation under the method's new rules
 

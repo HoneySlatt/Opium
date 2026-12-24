@@ -8,7 +8,8 @@ Unless a section says otherwise, the builds measured are release builds (`nix bu
 `cargo build --release -p app-desktop` on the desktop, `gradle assembleRelease` on the phone), and
 the desktop runs on a [throwaway profile](../CONTRIBUTING.md#a-throwaway-profile). The scripts
 cited live in [`scripts/measure/`](../scripts/measure/), each described at its head
-([CONTRIBUTING.md](../CONTRIBUTING.md#measuring)).
+([CONTRIBUTING.md](../CONTRIBUTING.md#measuring)), but `weston.sh`, the headless Weston of the
+figures before 2026-12-24, removed for [Yuna](../CONTRIBUTING.md#a-headless-compositor).
 
 ## Rust 1.99 against 1.100, *Rust 1.100* (2026-12-24)
 
@@ -37,6 +38,10 @@ that both met the same load. The figures show no loss; they do not serve as a ba
 The start-ups' medians differ by less than the runs of one build among themselves: no difference is
 shown. Not measured: the sound's path while playing, which needs the owner's speakers, the frames on
 the owner's display, and the phone.
+
+**CI**, commit `00d8898` (run `51526580470`), cold, its caches' keys new: `check` 23 min 13 s, of
+which 9 min 20 s until the shell is ready, clippy and rustfmt being compiled
+([debt](debt.md#not-waiting-for-a-stage)); `android` 14 min 48 s.
 
 ## CI's `android` job with the Kotlin and the APK, *Kotlin's CI* (2026-11-18)
 
