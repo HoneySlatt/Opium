@@ -21,6 +21,13 @@ Development happens on NixOS, under Wayland. Everything runs inside the Nix deve
 - `nix develop .#fuzz`: a nightly Rust and `cargo-fuzz`, for [fuzzing](#fuzzing) only
   ([ADR-0030](docs/adr/0030-the-kopuz-code-rewritten-in-a-clean-room.md)).
 
+Rust comes from two places, moved together ([ADR-0055](docs/adr/0055-rust-1-100-after-final-sign-outs.md)):
+`desktopRust` in `flake.nix` names the version nixpkgs provides to the workspace's shell and the Nix
+package; the phone's shell takes the latest stable of the locked rust-overlay. To move them, change
+that name, run `nix flake update`, then every check of both platforms and `nix build`, which CI does
+not run. The lock also moves Gradle, whose own libraries the
+[verification file](#the-phones-build) lists.
+
 What the app needs besides, at run time (the [README](README.md#requirements) says it for users):
 
 - PipeWire, the only audio output.

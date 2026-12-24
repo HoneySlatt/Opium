@@ -17,6 +17,9 @@
     { nixpkgs, rust-overlay, ... }:
     let
       forAllSystems = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ];
+      # The desktop's Rust, for its shell and its package alike. Named by its version, since nixpkgs
+      # provides a new Rust some weeks before making it its default (ADR-0055).
+      desktopRust = pkgs: pkgs.rustPackages_1_100;
       # Loaded at run time by winit and wgpu.
       runtimeLibs =
         pkgs: with pkgs; [
@@ -31,9 +34,10 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          inherit (desktopRust pkgs) rustPlatform;
         in
         {
-          default = pkgs.rustPlatform.buildRustPackage {
+          default = rustPlatform.buildRustPackage {
             pname = "opium";
             version = "0.1.0";
             src = ./.;
@@ -56,6 +60,10 @@
               libopus
               pipewire
             ];
+            # The C libraries that crates carry, built from the crates as in the shell and in the
+            # checks: nixpkgs would link its own, whose AWS-LC names its symbols as the BoringSSL
+            # linked beside it does.
+            dontCargoUseSystemLibs = true;
             postInstall = ''
               install -Dm644 packaging/opium.desktop $out/share/applications/opium.desktop
               install -Dm644 packaging/opium.svg $out/share/icons/hicolor/scalable/apps/opium.svg
@@ -85,15 +93,17 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          rust = desktopRust pkgs;
         in
         {
           default = pkgs.mkShell {
             packages = with pkgs; [
-              cargo
-              rustc
-              clippy
-              rustfmt
-              rust-analyzer
+              rust.cargo
+              rust.rustc
+              rust.clippy
+              rust.rustfmt
+              # Reads the standard library's sources of the same Rust.
+              (rust-analyzer.override { inherit (rust) rustPlatform; })
               # The links between the Markdown files, checked by scripts/check.sh.
               lychee
               # Start-up times, for the quality bar (docs/ROADMAP.md).
@@ -107,7 +117,7 @@
               dbus
               pkg-config
               pipewire
-              rustPlatform.bindgenHook
+              rust.rustPlatform.bindgenHook
               # BoringSSL, for SoundCloud's changes sent as Chrome does.
               cmake
               perl

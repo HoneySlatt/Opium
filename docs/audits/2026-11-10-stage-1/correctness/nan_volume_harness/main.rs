@@ -1,7 +1,7 @@
 //! A harness for the agent's own run, not for the tree: `fill`, `Ramp`,
 //! `read_into` and `drop_cut` are taken as they are from
-//! `crates/player/src/output.rs` (lines 63-194, cut out by `build.sh` at each
-//! run), beside an `OutputState` holding only the fields `fill` reads.
+//! `crates/player/src/output.rs` (cut out by `build.sh` at each run), beside an
+//! `OutputState` holding only the fields `fill` reads.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
