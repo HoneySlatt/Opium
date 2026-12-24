@@ -143,6 +143,15 @@ fn read(dir: &Dir) -> serde_json::Value {
     serde_json::from_slice(&std::fs::read(dir.0.join(MANIFEST)).unwrap()).unwrap()
 }
 
+/// A sealed file `name` no song names, from before the manifest, as one whose removal was cut
+/// short.
+fn leftover(dir: &Dir, name: &str) {
+    std::fs::write(dir.0.join(name), b"sealed").unwrap();
+    let file = File::options().write(true).open(dir.0.join(name)).unwrap();
+    let before = std::time::SystemTime::now() - Duration::from_secs(60);
+    file.set_modified(before).unwrap();
+}
+
 /// DON-1: a manifest of a later version is refused, and nothing in the folder changes.
 #[test]
 fn a_later_versions_manifest_is_refused_and_left_as_it_is() {
@@ -172,7 +181,7 @@ fn what_a_newer_build_wrote_is_written_back() {
     newer["items"][1]["track"]["id"]["provider"] = "Tidal".into();
     let dir = folder(&newer.to_string());
     // A leftover no song names, swept while the foreign song's file stays.
-    std::fs::write(dir.0.join("unnamed.sealed"), b"sealed").unwrap();
+    leftover(&dir, "unnamed.sealed");
     let mut store = Store::open(&dir.0, sealed::new_key()).unwrap();
     assert_eq!(
         store.items().count(),
@@ -209,7 +218,9 @@ fn a_manifest_put_aside_is_read_back() {
                 "until its service confirms again"
             );
         }
-        assert!(dir.0.join(PUT_ASIDE).exists());
+        assert!(!dir.0.join(PUT_ASIDE).exists());
+        let aside = std::fs::read_to_string(dir.0.join(READ_BACK)).unwrap();
+        assert_eq!(aside, damaged, "renamed, as it was");
     }
     // One row damaged: the other comes back.
     let dir = folder(&MANIFEST_1.replacen("\"len\":5", "\"len\":", 1));
@@ -257,4 +268,167 @@ fn only_what_is_missing_is_read_back() {
     let store = Store::open(&dir.0, sealed::new_key()).unwrap();
     assert_eq!(store.items().count(), 0);
     assert!(dir.0.join(&original.file).exists(), "left for a newer one");
+}
+
+fn open(dir: &Dir) -> Store {
+    Store::open(&dir.0, [7; 32]).unwrap()
+}
+
+/// The first of the songs downloaded again.
+fn download_again(store: &mut Store) -> Item {
+    let song = Song {
+        track: full(),
+        extension: "m4a".into(),
+        priming: 0,
+        protected: true,
+        kbps: None,
+        spatial: false,
+    };
+    let pending = store.begin().unwrap();
+    store.keep(pending, song, 1_800_000_000).unwrap().clone()
+}
+
+/// Whatever a manifest says of its version but a later one, its songs and confirmations are read,
+/// as [`kept::json_version`] takes it for the first.
+#[test]
+fn a_version_that_is_no_number_costs_nothing() {
+    for said in [
+        "",
+        "\"version\":-1,",
+        "\"version\":\"1\",",
+        "\"version\":1.0,",
+        "\"version\":null,",
+    ] {
+        let dir = folder(&MANIFEST_1.replacen("\"version\":1,", said, 1));
+        let store = open(&dir);
+        assert_eq!(store.items().count(), 2, "{said}");
+        assert_eq!(store.confirmed.len(), 1, "{said}");
+        store.save().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.0.join(MANIFEST)).unwrap(),
+            MANIFEST_1
+        );
+    }
+}
+
+/// Each thing a song's row can say that this build doesn't know, alone, is written back.
+#[test]
+fn each_unknown_part_of_a_row_alone_is_written_back() {
+    type Change = fn(&mut serde_json::Value);
+    let changes: [Change; 6] = [
+        |row| row["lyrics"] = "words".into(),
+        |row| row["track"]["mood"] = "calm".into(),
+        |row| row["track"]["album_id"]["provider"] = "Tidal".into(),
+        |row| row["track"]["library_id"]["provider"] = "Tidal".into(),
+        |row| row["track"]["quality"]["codec"] = "Dsd".into(),
+        |row| row["track"]["artwork"]["blurhash"] = "x".into(),
+    ];
+    for change in changes {
+        let mut newer: serde_json::Value = serde_json::from_str(MANIFEST_1).unwrap();
+        change(&mut newer["items"][0]);
+        newer["elapsed"]["AppleMusic"]["zone"] = "UTC".into();
+        let dir = folder(&newer.to_string());
+        let mut store = open(&dir);
+        store.save().unwrap();
+        assert_eq!(read(&dir), newer);
+        store
+            .subscription(ProviderKind::AppleMusic, true, 1_800_000_000)
+            .unwrap();
+        assert_eq!(read(&dir)["elapsed"]["AppleMusic"]["zone"], "UTC");
+    }
+}
+
+/// Downloaded again, a song keeps what a newer build said of it, not of the file before.
+#[test]
+fn a_song_downloaded_again_keeps_what_was_not_known_of_it() {
+    let mut newer: serde_json::Value = serde_json::from_str(MANIFEST_1).unwrap();
+    newer["items"][0]["track"]["mood"] = "calm".into();
+    newer["items"][0]["loudness"] = (-9).into();
+    let dir = folder(&newer.to_string());
+    let mut store = open(&dir);
+    let again = download_again(&mut store);
+    let row = read(&dir)["items"][1].clone();
+    assert_eq!(row["file"], again.file);
+    assert_eq!(row["track"]["mood"], "calm");
+    assert!(row.get("loudness").is_none());
+}
+
+/// A song read back, then removed, stays removed, its file's deletion lost with the power or not.
+#[test]
+fn a_song_read_back_then_removed_stays_removed() {
+    let dir = folder(&MANIFEST_1[..MANIFEST_1.len() - 40]);
+    let mut store = open(&dir);
+    assert_eq!(store.items().count(), 2, "read back");
+    store.remove(&[full().id]).unwrap();
+    drop(store);
+    leftover(&dir, &items()[0].file);
+    let store = open(&dir);
+    assert!(store.get(&full().id).is_none());
+    assert_eq!(store.items().count(), 1);
+}
+
+/// As a build before this one left it: a manifest aside, and a song it names downloaded again
+/// since. Removed, it doesn't come back from the manifest aside.
+#[test]
+fn a_song_kept_since_then_removed_stays_removed() {
+    let dir = folder(r#"{"version":1,"items":[],"confirmed":{},"unnamed_songs":true}"#);
+    download_again(&mut open(&dir));
+    std::fs::write(dir.0.join(PUT_ASIDE), MANIFEST_1).unwrap();
+    let mut store = open(&dir);
+    let (protected, original) = (full().id, items()[1].track.id.clone());
+    assert_ne!(
+        store.get(&protected).unwrap().file,
+        items()[0].file,
+        "the one kept since"
+    );
+    store.remove(&[protected, original]).unwrap();
+    drop(store);
+    assert_eq!(open(&dir).items().count(), 0);
+}
+
+#[test]
+fn of_two_copies_put_aside_the_last_downloaded_comes_back() {
+    let later = MANIFEST_1
+        .replacen("00aa.sealed", "00cc.sealed", 1)
+        .replacen("\"added\":1700000000", "\"added\":1700009999", 1);
+    for [first, second] in [[MANIFEST_1, &later], [&later, MANIFEST_1]] {
+        let dir = folder(r#"{"version":1,"items":[],"confirmed":{}}"#);
+        leftover(&dir, "000000000000000000000000000000cc.sealed");
+        std::fs::write(dir.0.join(PUT_ASIDE), first).unwrap();
+        std::fs::write(dir.0.join(format!("{PUT_ASIDE}.1")), second).unwrap();
+        assert_eq!(open(&dir).get(&full().id).unwrap().added, 1_700_009_999);
+    }
+}
+
+/// The copy a newer Opium left put back, renamed or copied, as the refusal says to: the songs
+/// downloaded since stay on the disk, at this opening and the next.
+#[test]
+fn an_older_manifest_put_back_costs_no_song() {
+    for renamed in [true, false] {
+        let dir = folder(MANIFEST_1);
+        let since = "000000000000000000000000000000dd.sealed";
+        let (manifest, copy) = (dir.0.join(MANIFEST), dir.0.join("manifest.json.v1"));
+        std::fs::rename(&manifest, &copy).unwrap();
+        leftover(&dir, since);
+        let old = File::options().write(true).open(&copy).unwrap();
+        old.set_modified(std::time::SystemTime::now() - Duration::from_secs(3_600))
+            .unwrap();
+        if renamed {
+            std::fs::rename(&copy, &manifest).unwrap();
+        } else {
+            std::fs::copy(&copy, &manifest).unwrap();
+        }
+        for _ in 0..2 {
+            let store = open(&dir);
+            assert_eq!(store.items().count(), 2);
+            store.save().unwrap();
+            assert!(dir.0.join(since).exists(), "renamed: {renamed}");
+        }
+    }
+    // The copy of an older format than this build's says nothing of the kind.
+    let dir = folder(MANIFEST_1);
+    std::fs::write(dir.0.join("manifest.json.v0"), b"{}").unwrap();
+    leftover(&dir, "unnamed.sealed");
+    drop(open(&dir));
+    assert!(!dir.0.join("unnamed.sealed").exists());
 }

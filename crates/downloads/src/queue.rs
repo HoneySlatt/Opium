@@ -592,6 +592,48 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// What a removal says, and what it says of each song after.
+    #[derive(Default)]
+    struct Removed {
+        failed: Mutex<Vec<String>>,
+        states: Mutex<Vec<Downloading>>,
+    }
+    impl Listener for Removed {
+        fn state(&self, _: ItemId, state: Downloading) {
+            lock(&self.states).push(state);
+        }
+        fn kept(&self, _: Vec<KeptSong>) {}
+        fn failed(&self, message: String) {
+            lock(&self.failed).push(message);
+        }
+    }
+
+    /// The manifest can't be written: the removal says so, and that the song is still kept.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_removal_that_fails_says_so_and_the_song_stays() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("queue-{:016x}", rand::random::<u64>()));
+        let mut store = Store::open(&dir, sealed::new_key()).unwrap();
+        let pending = store.begin().unwrap();
+        store.keep(pending, soundcloud_song("1", false), 1).unwrap();
+        let told = Arc::new(Removed::default());
+        let downloads = Downloads::new(Arc::new(Songs), told.clone());
+        downloads.opened(Ok(store));
+        lock(&told.states).clear();
+        let mode = |m| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(m)).unwrap();
+        mode(0o500);
+        downloads.remove(vec![soundcloud_track("1").id]);
+        while lock(&told.states).is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        mode(0o700);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(lock(&told.failed).len(), 1);
+        let states = lock(&told.states);
+        assert!(matches!(states[..], [Downloading::Kept(Standing::Plays)]));
+    }
+
     // The stage 1 audit's W6: a confirmation said before the store opens.
 
     #[derive(Default)]

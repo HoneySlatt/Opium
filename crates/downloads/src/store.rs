@@ -61,6 +61,9 @@ const LOCK: &str = "store.lock";
 /// Where a manifest that doesn't read is put aside: this name, or this name
 /// followed by `.1`, `.2`… ([`put_aside`]).
 const PUT_ASIDE: &str = "manifest.corrupt.json";
+/// What such a file is renamed once its songs are read back and saved: this
+/// name, or this name followed by `.1`, `.2`….
+const READ_BACK: &str = "manifest.read-back.json";
 const VERSION: u32 = 1;
 /// The store's list, at the version this build writes.
 pub const FORMAT: Format = Format {
@@ -111,6 +114,28 @@ struct KeptItem {
     more: More,
 }
 
+impl Item {
+    /// This song, its row kept as `track` if that says more than this build
+    /// knows.
+    fn with_row(mut self, track: KeptTrack) -> Self {
+        if track.holds_unknown() {
+            self.row = Some(Box::new(KeptItem {
+                track,
+                file: self.file.clone(),
+                len: self.len,
+                extension: self.extension.clone(),
+                priming: self.priming,
+                protected: self.protected,
+                kbps: self.kbps,
+                spatial: self.spatial,
+                added: self.added,
+                more: More::default(),
+            }));
+        }
+        self
+    }
+}
+
 impl KeptItem {
     /// The song, or the row itself when its service isn't one this build
     /// knows.
@@ -157,6 +182,7 @@ pub struct Song {
 /// from its confirmation, as if the clock was last read then.
 #[derive(Default, Serialize, Deserialize)]
 struct Manifest {
+    #[serde(default, deserialize_with = "kept::version_judged")]
     version: u32,
     items: Vec<KeptItem>,
     /// When each service last confirmed its subscription, in seconds since
@@ -166,10 +192,11 @@ struct Manifest {
     /// last confirmed ([`Elapsed`]).
     #[serde(default)]
     elapsed: BTreeMap<String, Elapsed>,
-    /// The folder was once found with sealed files beside no manifest read
-    /// whole (none, or one put aside): any sealed file this manifest doesn't
-    /// name may be one of its songs, and is never swept. Never cleared, by
-    /// design: nothing tells such a file from a leftover.
+    /// The folder was once found with sealed files that another manifest than
+    /// the one read may name (none was read whole, one was put aside, or an
+    /// older one was put back): any sealed file this manifest doesn't name
+    /// may be one of its songs, and is never swept. Never cleared, by design:
+    /// nothing tells such a file from a leftover.
     #[serde(default)]
     unnamed_songs: bool,
     #[serde(flatten)]
@@ -178,13 +205,15 @@ struct Manifest {
 
 /// How far the clock moved forward since a service last confirmed its
 /// subscription, counted from the clock's readings.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Elapsed {
     /// The last reading, in seconds since the epoch.
     last: u64,
     /// The seconds the clock moved forward, from one reading to the next,
     /// since the confirmation. A reading lower than the last adds nothing.
     progress: u64,
+    #[serde(flatten)]
+    more: More,
 }
 
 impl Elapsed {
@@ -193,6 +222,7 @@ impl Elapsed {
         Self {
             last: now,
             progress: 0,
+            more: More::default(),
         }
     }
 
@@ -301,14 +331,16 @@ impl Store {
     /// manifest put aside names, now or at an earlier opening, are read
     /// back, whatever else in it is damaged: those whose sealed file is
     /// still there and which no song kept since replaces. Its confirmations
-    /// aren't: a sign-out may have ended them since.
+    /// aren't: a sign-out may have ended them since. Once its songs are saved
+    /// in the new manifest it is renamed `manifest.read-back.json` (or `.1`,
+    /// `.2`…), and not read again: a song removed since stays removed.
     ///
     /// Then the files no kept song names are swept: leftovers of a download
     /// or a save cut short (`.part`) at every opening; sealed files only
-    /// when the manifest was read whole, while no manifest put aside lies in
-    /// the folder, and in a folder never found with sealed files beside no
-    /// manifest read whole. Each of those may mean the sealed files are
-    /// songs a lost manifest named, so they stay for the user to recover.
+    /// when the manifest was read whole, in a folder where no other manifest
+    /// was ever found that may name them (`Manifest::unnamed_songs`): one
+    /// put aside, or a newer Opium's, this one being an older copy put back
+    /// (see `Store::is_put_back`). They then stay for the user to recover.
     ///
     /// # Errors
     ///
@@ -316,7 +348,9 @@ impl Store {
     /// in this process or another; the folder's lock can't be taken
     /// otherwise; the folder can't be made or listed; the manifest can't be
     /// read (but for a missing one) or put aside; it comes from a newer
-    /// Opium ([`kept::Newer`]), and is left as it is, as is all the folder.
+    /// Opium ([`kept::Newer`]), and is left as it is, as are the songs. The
+    /// apps refuse such a profile before they come here, which has closed the
+    /// folder to other users and made its lock.
     pub fn open(dir: &Path, key: Key) -> io::Result<Self> {
         private_dir(dir)?;
         let lock = lock_folder(dir)?;
@@ -344,17 +378,24 @@ impl Store {
         // Listed after the manifest is put aside, so as to see it.
         let names = file_names(dir)?;
         let holds_songs = names.iter().any(|name| name.ends_with(".sealed"));
-        // Kept on in the manifest, so that deleting a copy put aside later
-        // doesn't let the sweep take its songs.
-        let unnamed_songs = manifest.unnamed_songs || (!read_whole && holds_songs);
-        let put_aside_here = names.iter().any(|name| name.starts_with(PUT_ASIDE));
+        let aside: Vec<&String> = names
+            .iter()
+            .filter(|name| name.starts_with(PUT_ASIDE))
+            .collect();
+        // Kept on in the manifest, so that a copy put aside, once read back
+        // or deleted, doesn't let the sweep take its songs.
+        let unnamed_songs =
+            manifest.unnamed_songs || !aside.is_empty() || (!read_whole && holds_songs);
         // Each confirmed service's count, as kept, or from its confirmation.
         let elapsed: BTreeMap<String, Elapsed> = manifest
             .confirmed
             .iter()
             .map(|(name, &at)| {
-                let kept = manifest.elapsed.get(name).copied();
-                (name.clone(), kept.unwrap_or(Elapsed::confirmed_at(at)))
+                let kept = manifest.elapsed.get(name).cloned();
+                (
+                    name.clone(),
+                    kept.unwrap_or_else(|| Elapsed::confirmed_at(at)),
+                )
             })
             .collect();
         let progress_saved = manifest
@@ -377,11 +418,45 @@ impl Store {
         for row in manifest.items {
             store.hold(row);
         }
-        if put_aside_here {
-            store.read_back(&names);
+        store.unnamed_songs |= store.is_put_back(&names);
+        if !aside.is_empty() {
+            store.read_back(&names, &aside);
         }
-        store.sweep(&names, !unnamed_songs && !put_aside_here);
+        store.sweep(&names);
         Ok(store)
+    }
+
+    /// Whether the manifest is an older copy put back, as the refusal of a
+    /// newer Opium's profile says to: the songs downloaded since are then
+    /// among `names`, the folder's, and not in it. Told by the copy a newer
+    /// Opium made of a manifest of this version, still there, or by a sealed
+    /// file no song names, written after the manifest: a song's is always
+    /// written before the manifest that names it.
+    fn is_put_back(&self, names: &[String]) -> bool {
+        let copied = |name: &String| {
+            let version = name.strip_prefix(MANIFEST)?.strip_prefix(".v")?;
+            version.split('.').next()?.parse::<u32>().ok()
+        };
+        if names.iter().filter_map(copied).any(|v| v >= VERSION) {
+            return true;
+        }
+        let written = |name: &str| std::fs::metadata(self.dir.join(name))?.modified();
+        let Ok(manifest) = written(MANIFEST) else {
+            return false;
+        };
+        self.unnamed(names)
+            .into_iter()
+            .any(|name| written(name).is_ok_and(|at| at > manifest))
+    }
+
+    /// The sealed files among `names`, the folder's, that no song names.
+    fn unnamed<'a>(&self, names: &'a [String]) -> HashSet<&'a str> {
+        let named = self.files();
+        names
+            .iter()
+            .map(String::as_str)
+            .filter(|name| name.ends_with(".sealed") && !named.contains(name))
+            .collect()
     }
 
     /// Hold `row`, from a manifest.
@@ -401,28 +476,25 @@ impl Store {
         items.chain(foreign).collect()
     }
 
-    /// Hold again the songs named by the manifests put aside among `names`,
-    /// the folder's, as [`Store::open`] says; of two copies of a song, the
-    /// one downloaded last.
-    fn read_back(&mut self, names: &[String]) {
-        let named = self.files();
-        let mut unnamed: HashSet<&str> = names
-            .iter()
-            .map(String::as_str)
-            .filter(|name| name.ends_with(".sealed") && !named.contains(name))
-            .collect();
-        // Once they are all read back, or there were none, nothing to read.
-        if unnamed.is_empty() {
-            return;
+    /// Hold again the songs named by the manifests put `aside`, among
+    /// `names`, the folder's, as [`Store::open`] says; of two copies of a
+    /// song, the one downloaded last. A newer Opium's are left for it.
+    fn read_back(&mut self, names: &[String], aside: &[&String]) {
+        let mut rows: Vec<KeptItem> = Vec::new();
+        let mut read: Vec<PathBuf> = Vec::new();
+        for path in aside.iter().map(|name| self.dir.join(name)) {
+            let bytes = std::fs::read(&path).unwrap_or_default();
+            if kept::json_version(&bytes) > VERSION {
+                continue;
+            }
+            let named = rows_in(&bytes);
+            if !named.is_empty() {
+                read.push(path);
+                rows.extend(named);
+            }
         }
-        let mut rows: Vec<KeptItem> = names
-            .iter()
-            .filter(|name| name.starts_with(PUT_ASIDE))
-            .filter_map(|name| std::fs::read(self.dir.join(name)).ok())
-            .filter(|bytes| kept::json_version(bytes) <= VERSION)
-            .flat_map(|bytes| rows_in(&bytes))
-            .collect();
         rows.sort_by(|a, b| (b.added, &b.file).cmp(&(a.added, &a.file)));
+        let mut unnamed = self.unnamed(names);
         let mut count = 0;
         for row in rows {
             let kept_since = row
@@ -434,6 +506,13 @@ impl Store {
                 count += 1;
             }
         }
+        // Read again at the next opening if they can't be saved.
+        if read.is_empty() || self.save().is_err() {
+            return;
+        }
+        for path in read {
+            let _ = put_aside(&path, &self.dir.join(READ_BACK));
+        }
         if count > 0 {
             eprintln!(
                 "downloads: {count} songs of a manifest put aside in {} read back",
@@ -443,14 +522,16 @@ impl Store {
     }
 
     /// Take away, among `names`, the folder's, the files no song is kept
-    /// in: leftovers (`.part`), and with `songs`, sealed files.
-    fn sweep(&self, names: &[String], songs: bool) {
-        let kept = self.files();
-        for name in names {
-            let unnamed_song = songs && name.ends_with(".sealed") && !kept.contains(name.as_str());
-            if name.ends_with(".part") || unnamed_song {
-                let _ = std::fs::remove_file(self.dir.join(name));
-            }
+    /// in: leftovers (`.part`), and sealed files unless they may be songs
+    /// ([`Manifest::unnamed_songs`]).
+    fn sweep(&self, names: &[String]) {
+        let leftovers = names.iter().map(String::as_str);
+        let mut gone: Vec<&str> = leftovers.filter(|name| name.ends_with(".part")).collect();
+        if !self.unnamed_songs {
+            gone.extend(self.unnamed(names));
+        }
+        for name in gone {
+            let _ = std::fs::remove_file(self.dir.join(name));
         }
     }
 
@@ -542,11 +623,11 @@ impl Store {
             return Standing::Plays;
         }
         let name = service(item.track.id.provider);
-        let Some(elapsed) = lock(&self.elapsed).get(&name).copied() else {
+        let Some(progress) = lock(&self.elapsed).get(&name).map(|e| e.progress) else {
             return Standing::Expired;
         };
-        if elapsed.progress < PROTECTED_FOR {
-            Standing::PlaysUntil(now.saturating_add(PROTECTED_FOR - elapsed.progress))
+        if progress < PROTECTED_FOR {
+            Standing::PlaysUntil(now.saturating_add(PROTECTED_FOR - progress))
         } else {
             Standing::Expired
         }
@@ -642,6 +723,10 @@ impl Store {
             self.note_subscription(song.track.id.provider, true, now);
         }
         let id = song.track.id.clone();
+        // What a newer build said of the song stays; what it said of the file
+        // before, or of its download, isn't true of this one.
+        let before = self.items.get(&id).and_then(|item| item.row.as_deref());
+        let track = KeptTrack::keeping(song.track.clone(), before.map(|row| &row.track));
         let item = Item {
             track: song.track,
             file,
@@ -653,7 +738,8 @@ impl Store {
             spatial: song.spatial,
             added: now,
             row: None,
-        };
+        }
+        .with_row(track);
         let before = self.items.insert(id.clone(), item);
         if let Err(e) = self.save() {
             // The manifest on disk still names the copy kept before: so does
@@ -735,7 +821,14 @@ impl Store {
         let mut elapsed = lock(&self.elapsed);
         if active {
             self.confirmed.insert(name.clone(), now);
-            elapsed.insert(name, Elapsed::confirmed_at(now));
+            let more = elapsed.remove(&name).map(|e| e.more).unwrap_or_default();
+            elapsed.insert(
+                name,
+                Elapsed {
+                    more,
+                    ..Elapsed::confirmed_at(now)
+                },
+            );
             true
         } else {
             let confirmed = self.confirmed.remove(&name).is_some();
