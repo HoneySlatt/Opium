@@ -24,6 +24,10 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
     PLAN's *Errors and the log*);
   - not checked: a sign-out while the desktop's browser sign-in is still open, whose browser may
     write its profile back after the deletion.
+  - two tests not written, the owner's choice of 2026-12-24: Kotlin's `Core` under a sign-out on
+    the JVM (it needs Android's classes and the core's native library), and on the desktop the
+    subscription's answer and the browser sign-ins under a sign-out (the backend's test has no fake
+    Apple nor browser).
 
 ## Waiting for Stage 5, the move to uwui
 
