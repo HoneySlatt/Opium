@@ -38,7 +38,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use opium_core::files::{Mode, put_aside, write_whole};
+use opium_core::files::{Mode, put_aside};
+use opium_core::kept::{self, Format, KeptTrack, More};
 use opium_core::model::{ItemId, ProviderKind, Track};
 use serde::{Deserialize, Serialize};
 
@@ -61,9 +62,14 @@ const LOCK: &str = "store.lock";
 /// followed by `.1`, `.2`… ([`put_aside`]).
 const PUT_ASIDE: &str = "manifest.corrupt.json";
 const VERSION: u32 = 1;
+/// The store's list, at the version this build writes.
+pub const FORMAT: Format = Format {
+    file: MANIFEST,
+    version: VERSION,
+};
 
-/// A downloaded song.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// A downloaded song. Serialized as a [`KeptItem`] is.
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Item {
     pub track: Track,
     /// Its sealed file, in the store's folder.
@@ -82,6 +88,53 @@ pub struct Item {
     pub spatial: bool,
     /// When it was downloaded, in seconds since the epoch.
     pub added: u64,
+    /// As the manifest has it, if it says more than this build knows:
+    /// written back in place of the rest.
+    #[serde(skip)]
+    row: Option<Box<KeptItem>>,
+}
+
+/// An [`Item`] in the manifest: its song perhaps of a service this build
+/// doesn't know, or saying more than it knows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct KeptItem {
+    track: KeptTrack,
+    file: String,
+    len: u64,
+    extension: String,
+    priming: u32,
+    protected: bool,
+    kbps: Option<u32>,
+    spatial: bool,
+    added: u64,
+    #[serde(flatten)]
+    more: More,
+}
+
+impl KeptItem {
+    /// The song, or the row itself when its service isn't one this build
+    /// knows.
+    fn item(self) -> Result<Item, Box<Self>> {
+        let Some(track) = self.track.track() else {
+            return Err(Box::new(self));
+        };
+        let mut item = Item {
+            track,
+            file: self.file.clone(),
+            len: self.len,
+            extension: self.extension.clone(),
+            priming: self.priming,
+            protected: self.protected,
+            kbps: self.kbps,
+            spatial: self.spatial,
+            added: self.added,
+            row: None,
+        };
+        if self.track.holds_unknown() || !self.more.is_empty() {
+            item.row = Some(Box::new(self));
+        }
+        Ok(item)
+    }
 }
 
 /// What a download says of the song it brought, to keep it.
@@ -94,17 +147,18 @@ pub struct Song {
     pub spatial: bool,
 }
 
-/// The list of the songs kept, in `manifest.json`, written whole each time.
+/// The list of the songs kept, in `manifest.json`, written whole each time,
+/// with what a newer build said in it that this one doesn't know.
 ///
-/// `elapsed` and `unnamed_songs` came within version 1, and are optional: an
-/// older build reads such a manifest whole, ignores them, and drops them when
-/// it writes it again; it may then sweep the sealed files `unnamed_songs`
-/// kept. A manifest without `elapsed` counts each confirmed service's time
+/// `elapsed` and `unnamed_songs` came within version 1, and are optional: a
+/// build older than them (of 2026-11 at the latest) reads such a manifest
+/// whole, ignores them, and drops them when it writes it again; it may then
+/// sweep the sealed files `unnamed_songs` kept. A manifest without `elapsed` counts each confirmed service's time
 /// from its confirmation, as if the clock was last read then.
 #[derive(Default, Serialize, Deserialize)]
 struct Manifest {
     version: u32,
-    items: Vec<Item>,
+    items: Vec<KeptItem>,
     /// When each service last confirmed its subscription, in seconds since
     /// the epoch, by its name.
     confirmed: BTreeMap<String, u64>,
@@ -118,6 +172,8 @@ struct Manifest {
     /// design: nothing tells such a file from a leftover.
     #[serde(default)]
     unnamed_songs: bool,
+    #[serde(flatten)]
+    more: More,
 }
 
 /// How far the clock moved forward since a service last confirmed its
@@ -173,6 +229,11 @@ pub struct Store {
     dir: PathBuf,
     key: Key,
     items: HashMap<ItemId, Item>,
+    /// The songs kept of services this build doesn't know: not shown, their
+    /// rows and sealed files left for one that does.
+    foreign: Vec<KeptItem>,
+    /// What else the manifest says that this build doesn't know.
+    more: More,
     confirmed: BTreeMap<String, u64>,
     /// By service's name, how far the clock moved forward since its last
     /// confirmation: an entry for each service `confirmed` names, and no
@@ -235,9 +296,12 @@ impl Store {
     /// it is dropped: the folder's lock is taken first, before anything is
     /// read or swept.
     ///
-    /// A manifest that doesn't read (damaged, or a later version's) is put
-    /// aside as `manifest.corrupt.json`, or that name followed by `.1`,
-    /// `.2`… when taken, and the store starts empty.
+    /// A manifest that doesn't read is put aside as `manifest.corrupt.json`,
+    /// or that name followed by `.1`, `.2`… when taken. The songs that a
+    /// manifest put aside names, now or at an earlier opening, are read
+    /// back, whatever else in it is damaged: those whose sealed file is
+    /// still there and which no song kept since replaces. Its confirmations
+    /// aren't: a sign-out may have ended them since.
     ///
     /// Then the files no kept song names are swept: leftovers of a download
     /// or a save cut short (`.part`) at every opening; sealed files only
@@ -251,27 +315,29 @@ impl Store {
     /// [`io::ErrorKind::ResourceBusy`] while another store holds the folder,
     /// in this process or another; the folder's lock can't be taken
     /// otherwise; the folder can't be made or listed; the manifest can't be
-    /// read (but for a missing one) or put aside.
+    /// read (but for a missing one) or put aside; it comes from a newer
+    /// Opium ([`kept::Newer`]), and is left as it is, as is all the folder.
     pub fn open(dir: &Path, key: Key) -> io::Result<Self> {
         private_dir(dir)?;
         let lock = lock_folder(dir)?;
         let path = dir.join(MANIFEST);
         let (manifest, read_whole) = match std::fs::read(&path) {
-            Ok(bytes) => match serde_json::from_slice::<Manifest>(&bytes) {
-                Ok(m) if m.version <= VERSION => (m, true),
-                read => {
-                    let why = read
-                        .err()
-                        .map_or_else(|| format!("version {VERSION} at most"), |e| e.to_string());
-                    let aside = put_aside(&path, &dir.join(PUT_ASIDE))?;
-                    eprintln!(
-                        "downloads: {} doesn't read ({why}): put aside as {}, the songs left alone",
-                        path.display(),
-                        aside.display()
-                    );
-                    (Manifest::default(), false)
+            Ok(bytes) => {
+                kept::not_newer(&path, kept::json_version(&bytes), VERSION)?;
+                match serde_json::from_slice::<Manifest>(&bytes) {
+                    Ok(m) => (m, true),
+                    Err(why) => {
+                        let aside = put_aside(&path, &dir.join(PUT_ASIDE))?;
+                        eprintln!(
+                            "downloads: {} doesn't read ({why}): put aside as {}, the songs \
+                             left alone",
+                            path.display(),
+                            aside.display()
+                        );
+                        (Manifest::default(), false)
+                    }
                 }
-            },
+            }
             Err(e) if e.kind() == io::ErrorKind::NotFound => (Manifest::default(), false),
             Err(e) => return Err(e),
         };
@@ -296,28 +362,90 @@ impl Store {
             .iter()
             .map(|(name, elapsed)| (name.clone(), elapsed.progress))
             .collect();
-        let store = Self {
+        let mut store = Self {
             dir: dir.to_owned(),
             key,
-            items: manifest
-                .items
-                .into_iter()
-                .map(|item| (item.track.id.clone(), item))
-                .collect(),
+            items: HashMap::with_capacity(manifest.items.len()),
+            foreign: Vec::new(),
+            more: manifest.more,
             confirmed: manifest.confirmed,
             elapsed: Mutex::new(elapsed),
             progress_saved: Mutex::new(progress_saved),
             unnamed_songs,
             _lock: lock,
         };
+        for row in manifest.items {
+            store.hold(row);
+        }
+        if put_aside_here {
+            store.read_back(&names);
+        }
         store.sweep(&names, !unnamed_songs && !put_aside_here);
         Ok(store)
+    }
+
+    /// Hold `row`, from a manifest.
+    fn hold(&mut self, row: KeptItem) {
+        match row.item() {
+            Ok(item) => {
+                self.items.insert(item.track.id.clone(), item);
+            }
+            Err(row) => self.foreign.push(*row),
+        }
+    }
+
+    /// The sealed files the store's songs are in.
+    fn files(&self) -> HashSet<&str> {
+        let foreign = self.foreign.iter().map(|row| row.file.as_str());
+        let items = self.items.values().map(|item| item.file.as_str());
+        items.chain(foreign).collect()
+    }
+
+    /// Hold again the songs named by the manifests put aside among `names`,
+    /// the folder's, as [`Store::open`] says; of two copies of a song, the
+    /// one downloaded last.
+    fn read_back(&mut self, names: &[String]) {
+        let named = self.files();
+        let mut unnamed: HashSet<&str> = names
+            .iter()
+            .map(String::as_str)
+            .filter(|name| name.ends_with(".sealed") && !named.contains(name))
+            .collect();
+        // Once they are all read back, or there were none, nothing to read.
+        if unnamed.is_empty() {
+            return;
+        }
+        let mut rows: Vec<KeptItem> = names
+            .iter()
+            .filter(|name| name.starts_with(PUT_ASIDE))
+            .filter_map(|name| std::fs::read(self.dir.join(name)).ok())
+            .filter(|bytes| kept::json_version(bytes) <= VERSION)
+            .flat_map(|bytes| rows_in(&bytes))
+            .collect();
+        rows.sort_by(|a, b| (b.added, &b.file).cmp(&(a.added, &a.file)));
+        let mut count = 0;
+        for row in rows {
+            let kept_since = row
+                .track
+                .track()
+                .is_some_and(|track| self.items.contains_key(&track.id));
+            if !kept_since && unnamed.remove(row.file.as_str()) {
+                self.hold(row);
+                count += 1;
+            }
+        }
+        if count > 0 {
+            eprintln!(
+                "downloads: {count} songs of a manifest put aside in {} read back",
+                self.dir.display()
+            );
+        }
     }
 
     /// Take away, among `names`, the folder's, the files no song is kept
     /// in: leftovers (`.part`), and with `songs`, sealed files.
     fn sweep(&self, names: &[String], songs: bool) {
-        let kept: HashSet<&str> = self.items.values().map(|i| i.file.as_str()).collect();
+        let kept = self.files();
         for name in names {
             let unnamed_song = songs && name.ends_with(".sealed") && !kept.contains(name.as_str());
             if name.ends_with(".part") || unnamed_song {
@@ -334,16 +462,35 @@ impl Store {
     }
 
     fn save(&self) -> io::Result<()> {
-        let mut items: Vec<&Item> = self.items.values().collect();
-        items.sort_by_key(|i| (i.added, i.file.as_str()));
+        #[cfg(test)]
+        tests::SAVES.set(tests::SAVES.get() + 1);
+        #[derive(Serialize)]
+        #[serde(untagged)]
+        enum Row<'a> {
+            Known(&'a Item),
+            AsRead(&'a KeptItem),
+        }
         #[derive(Serialize)]
         struct Out<'a> {
             version: u32,
-            items: Vec<&'a Item>,
+            items: Vec<Row<'a>>,
             confirmed: &'a BTreeMap<String, u64>,
             elapsed: &'a BTreeMap<String, Elapsed>,
             unnamed_songs: bool,
+            #[serde(flatten)]
+            more: &'a More,
         }
+        let known = self.items.values().map(|item| {
+            let row = item.row.as_deref().map_or(Row::Known(item), Row::AsRead);
+            ((item.added, item.file.as_str()), row)
+        });
+        let foreign = self
+            .foreign
+            .iter()
+            .map(|row| ((row.added, row.file.as_str()), Row::AsRead(row)));
+        let mut items: Vec<_> = known.chain(foreign).collect();
+        items.sort_by_key(|(order, _)| *order);
+        let items = items.into_iter().map(|(_, row)| row).collect();
         let elapsed = lock(&self.elapsed).clone();
         let json = serde_json::to_vec(&Out {
             version: VERSION,
@@ -351,9 +498,10 @@ impl Store {
             confirmed: &self.confirmed,
             elapsed: &elapsed,
             unnamed_songs: self.unnamed_songs,
+            more: &self.more,
         })
         .map_err(io::Error::other)?;
-        write_whole(&self.dir.join(MANIFEST), &json, Mode::Default)?;
+        kept::write(&self.dir.join(MANIFEST), &json, Mode::Default, VERSION)?;
         *lock(&self.progress_saved) = elapsed
             .into_iter()
             .map(|(name, elapsed)| (name, elapsed.progress))
@@ -504,6 +652,7 @@ impl Store {
             kbps: song.kbps,
             spatial: song.spatial,
             added: now,
+            row: None,
         };
         let before = self.items.insert(id.clone(), item);
         if let Err(e) = self.save() {
@@ -524,9 +673,23 @@ impl Store {
         Ok(&self.items[&id])
     }
 
-    pub fn remove(&mut self, id: &ItemId) -> io::Result<()> {
-        if let Some(item) = self.items.remove(id) {
-            self.save()?;
+    /// The songs of `ids` no longer kept: the manifest saved once, then
+    /// their sealed files gone.
+    ///
+    /// # Errors
+    ///
+    /// The manifest can't be saved: they are all still kept.
+    pub fn remove(&mut self, ids: &[ItemId]) -> io::Result<()> {
+        let gone: Vec<Item> = ids.iter().filter_map(|id| self.items.remove(id)).collect();
+        if gone.is_empty() {
+            return Ok(());
+        }
+        if let Err(e) = self.save() {
+            let back = gone.into_iter().map(|item| (item.track.id.clone(), item));
+            self.items.extend(back);
+            return Err(e);
+        }
+        for item in gone {
             let _ = std::fs::remove_file(self.dir.join(item.file));
         }
         Ok(())
@@ -593,6 +756,28 @@ impl Store {
     }
 }
 
+/// The songs' rows that `bytes`, a manifest put aside, still holds whole,
+/// whatever is damaged around them.
+fn rows_in(bytes: &[u8]) -> Vec<KeptItem> {
+    /// How every build so far starts a row; within a text, its quotes would
+    /// be escaped.
+    const START: &[u8] = br#"{"track":"#;
+    let mut rows = Vec::new();
+    let mut at = 0;
+    while let Some(found) = bytes[at..].windows(START.len()).position(|w| w == START) {
+        at += found;
+        let mut read = serde_json::Deserializer::from_slice(&bytes[at..]).into_iter();
+        match read.next() {
+            Some(Ok(row)) => {
+                rows.push(row);
+                at += read.byte_offset();
+            }
+            _ => at += START.len(),
+        }
+    }
+    rows
+}
+
 /// The names of the files in `dir`; those that aren't UTF-8, none of the
 /// store's, are left out.
 fn file_names(dir: &Path) -> io::Result<Vec<String>> {
@@ -650,6 +835,11 @@ mod format_tests;
 mod tests {
     use super::*;
     use std::io::Read;
+
+    thread_local! {
+        /// How many times this test's thread saved a manifest.
+        pub(super) static SAVES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    }
 
     fn track(provider: ProviderKind, id: &str) -> Track {
         Track {
@@ -794,14 +984,44 @@ mod tests {
         };
         assert_eq!(files(), 2);
         store
-            .remove(&ItemId::new(ProviderKind::AppleMusic, "1"))
+            .remove(&[ItemId::new(ProviderKind::AppleMusic, "1")])
             .unwrap();
         assert_eq!(files(), 1);
         store
-            .remove(&ItemId::new(ProviderKind::Navidrome, "2"))
+            .remove(&[ItemId::new(ProviderKind::Navidrome, "2")])
             .unwrap();
         assert_eq!(files(), 0);
         assert_eq!(store.items().count(), 0);
+    }
+
+    /// DON-8: many songs go in one save of the manifest, and when it fails, none goes.
+    #[test]
+    fn many_songs_are_removed_in_one_save_or_not_at_all() {
+        let dir = dir();
+        let mut store = Store::open(&dir.0, sealed::new_key()).unwrap();
+        let ids: Vec<ItemId> = (0..20)
+            .map(|n| {
+                let id = n.to_string();
+                keep(
+                    &mut store,
+                    song(ProviderKind::Navidrome, &id, false),
+                    b"a",
+                    0,
+                );
+                ItemId::new(ProviderKind::Navidrome, id)
+            })
+            .collect();
+        block_the_manifest(&dir.0);
+        assert!(store.remove(&ids).is_err());
+        unblock_the_manifest(&dir.0);
+        assert_eq!((store.items().count(), sealed_files(&dir.0)), (20, 20));
+        SAVES.set(0);
+        store.remove(&ids[1..]).unwrap();
+        assert_eq!(SAVES.get(), 1);
+        assert_eq!((store.items().count(), sealed_files(&dir.0)), (1, 1));
+        // None of them kept: nothing to save.
+        store.remove(&ids[1..]).unwrap();
+        assert_eq!(SAVES.get(), 1);
     }
 
     #[test]
@@ -853,8 +1073,8 @@ mod tests {
                 10,
             );
         }
-        // As a later version's manifest would read here, or a damaged one.
-        std::fs::write(dir.0.join(MANIFEST), br#"{"version":99,"items":[]}"#).unwrap();
+        // JSON still, of another shape.
+        std::fs::write(dir.0.join(MANIFEST), br#"{"version":1,"items":{}}"#).unwrap();
         let store = Store::open(&dir.0, key).unwrap();
         assert!(store.get(&id).is_none(), "it says nothing is kept");
         assert!(dir.0.join("manifest.corrupt.json").exists());
@@ -1002,10 +1222,10 @@ mod tests {
                 10,
             );
         }
-        // A later version's, whole: it reaches the version check.
+        // JSON still, of another shape.
         std::fs::write(
             dir.0.join(MANIFEST),
-            br#"{"version":99,"items":[],"confirmed":{}}"#,
+            br#"{"version":1,"items":{},"confirmed":{}}"#,
         )
         .unwrap();
         {

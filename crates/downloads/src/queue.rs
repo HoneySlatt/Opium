@@ -86,7 +86,7 @@ enum StoreState {
     /// meanwhile, in order, each with whether it is active and when, in
     /// seconds since the epoch, told the store once it opens.
     Opening(Vec<(ProviderKind, bool, u64)>),
-    Open(Store),
+    Open(Box<Store>),
     /// It couldn't be opened: why.
     Failed(String),
 }
@@ -137,7 +137,7 @@ impl Downloads {
                     if let Err(e) = store.note_time(now()) {
                         eprintln!("downloads: couldn't save the manifest: {e}");
                     }
-                    StoreState::Open(store)
+                    StoreState::Open(Box::new(store))
                 }
                 Err(e) => StoreState::Failed(e),
             };
@@ -233,7 +233,8 @@ impl Downloads {
         lock(&self.queue).running
     }
 
-    /// No longer kept, nor to be downloaded.
+    /// No longer kept, nor to be downloaded: the manifest saved once for all
+    /// of `ids`. When it can't be, they are still kept, and told so.
     pub fn remove(&self, ids: Vec<ItemId>) {
         {
             let mut queue = lock(&self.queue);
@@ -246,20 +247,29 @@ impl Downloads {
         }
         let (store, listener) = (self.store.clone(), self.listener.clone());
         self.runtime.spawn_blocking(move || {
+            let mut states = Vec::new();
             if let StoreState::Open(store) = &mut *lock(&store) {
-                for id in &ids {
-                    if let Err(e) = store.remove(id) {
-                        listener.failed(format!("Couldn't remove the download: {e}"));
-                    }
+                if let Err(e) = store.remove(&ids) {
+                    listener.failed(format!("Couldn't remove the downloads: {e}"));
                 }
+                // Those that couldn't be removed play on.
+                let now = now();
+                states.extend(ids.iter().map(|id| match store.get(id) {
+                    Some(item) => Downloading::Kept(store.judge(item, now)),
+                    None => Downloading::Gone,
+                }));
             }
-            for id in ids {
-                listener.state(id, Downloading::Gone);
+            let states = states
+                .into_iter()
+                .chain(std::iter::repeat(Downloading::Gone));
+            for (id, state) in ids.into_iter().zip(states) {
+                listener.state(id, state);
             }
         });
     }
 
-    /// Every song gone, and none to come.
+    /// Every song shown gone, and none to come; those of a service this
+    /// build doesn't know stay.
     pub fn remove_all(&self) {
         let ids: Vec<ItemId> = match &*lock(&self.store) {
             StoreState::Open(store) => store.items().map(|i| i.track.id.clone()).collect(),
