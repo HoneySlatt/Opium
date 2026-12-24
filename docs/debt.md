@@ -253,7 +253,8 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
     layer's design*;
   - at Stage 5, with the shared layer: replies applied as they arrive (ARC-3), a dead backend unseen
     (ERR-4), downloads waiting lost at exit (ARC-5), the collision points (CTB-6), the window's
-    unused dependencies (CTB-7);
+    nine unused dependencies (CTB-7), of which Cargo 1.100's new warning says nothing: it is silent
+    on a dependency that another one in the tree also uses;
   - at Stage 2: the supported machines and the lowest Rust (CTB-2), what a contributor checks on
     fakes (CTB-5), the keyring's key made again silently, under Flatpak too (DON-10), and the Nix
     package, which CI does not build, so that `nix build` can fail on a green `main` (CTB-1's other
