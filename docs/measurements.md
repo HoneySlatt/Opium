@@ -11,6 +11,26 @@ cited live in [`scripts/measure/`](../scripts/measure/), each described at its h
 ([CONTRIBUTING.md](../CONTRIBUTING.md#measuring)), but `weston.sh`, the headless Weston of the
 figures before 2026-12-24, removed for [Yuna](../CONTRIBUTING.md#a-headless-compositor).
 
+## Every file's version read at start, *The files' formats and versions* (2026-12-24)
+
+What the milestone had to leave no worse: the start up to the first useful frame. Release builds of
+`bea103e` (before) and `1add0bf` (after), on the machine [below](#rust-199-against-1100-rust-1100-2026-12-24);
+`library.py`'s 8,500 songs, read from the index the runs before left; nothing signed in, no network, no CDM, in a
+headless Yuna (`agent-headless --gpu --output 2560x1440@240,1`); the two builds in turn, each on a profile of its own.
+
+**Disturbed**: other projects were being built, 9 to 16 cores busy during the runs. The times compare the two
+builds under one load; they are no baseline. Instructions, which that load hardly moves, compare them better.
+
+| Measure | Before | After |
+|---|---|---|
+| Start to the first useful frame, `frames.py … start`, 6 runs each | median 301 ms (178 to 708) | median 263 ms (198 to 492) |
+| Instructions of the program in the whole scenario, start and 3 s at rest, `perf stat -e instructions:u`, 5 runs each | median 2.912 billion (2.889 to 2.921) | median 2.954 billion (2.924 to 3.014) |
+| Highest resident memory, median | 219 MiB | 223 MiB |
+
+No start is shown slower. The work grows by 1.4 %: the versions, and the day each file joined the library, now read
+from a file of its own. Not measured: a service's lists, read again once by the first start after the update, as
+nothing was signed in; the phone's start.
+
 ## Rust 1.99 against 1.100, *Rust 1.100* (2026-12-24)
 
 What the update had to leave no worse: start-up, rest and the program's size. **A new machine**: AMD
