@@ -310,6 +310,49 @@ fn the_profiles_lock_is_in_its_config_folder() {
     assert!(dir.0.join("opium").join(LOCK_FILE).is_file());
 }
 
+/// Every file of the profile that is no cache, at a version of a newer Opium's: refused, and
+/// left as it is.
+#[test]
+fn a_profile_a_newer_opium_wrote_is_not_taken() {
+    if be_a_child() {
+        return;
+    }
+    let _turn = one_at_a_time();
+    for file in [
+        "config/opium/settings.toml",
+        "config/opium/shared.json",
+        "config/opium/playlists.json",
+        "config/opium/connect.json",
+        "config/opium/apple-seen.json",
+        "config/opium/files-added.json",
+        "config/opium/soundcloud/tokens.json",
+        "config/opium/navidrome/credentials.json",
+        "data/opium/downloads/manifest.json",
+    ] {
+        let dir = Dir::new("newer");
+        let path = dir.0.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let newer = if file.ends_with(".toml") {
+            "version = 99\n"
+        } else {
+            "{\"version\":99}"
+        };
+        std::fs::write(&path, newer).unwrap();
+        let said = take_with(
+            "a_profile_a_newer_opium_wrote_is_not_taken",
+            &[
+                ("XDG_CONFIG_HOME", dir.0.join("config").as_os_str()),
+                ("XDG_DATA_HOME", dir.0.join("data").as_os_str()),
+            ],
+        );
+        assert!(
+            said.contains("refused: Newer(") && said.contains(file),
+            "{file}: {said}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
+    }
+}
+
 #[test]
 fn without_a_config_folder_there_is_no_lock_to_take() {
     if be_a_child() {
