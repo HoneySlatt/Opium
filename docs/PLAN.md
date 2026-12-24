@@ -22,7 +22,7 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
   [the history](history.md#documentation-under-the-methods-new-rules-done-on-2026-12-24).
 - **Done: The files' formats and versions** (2026-12-24), in
   [the history](history.md#the-files-formats-and-versions-done-on-2026-12-24); the new desktop and APK
-  are still to install, together, with the owner.
+  installed together that day, and found working by the owner.
 - **Next: Connect's versions**, [below](#connects-versions).
 - **Then Stage 5**, the move to uwui, from the design of the last milestone
   ([ROADMAP](ROADMAP.md#stage-5--on-uwui)), and the stages after it in the

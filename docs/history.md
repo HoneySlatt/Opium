@@ -27,6 +27,10 @@ build nor to an older one ([ADR-0087](adr/0087-the-files-formats-and-versions.md
   cost; fixed before this build is the older one
   ([ADR-0088](adr/0088-what-an-older-opium-keeps-and-going-back-to-it.md)).
 - A downloads' manifest put aside is read back at the next opening; removing many songs saves it once.
+- Clearing the phone's recent searches deletes their copies too
+  ([ADR-0089](adr/0089-the-copies-of-what-the-user-clears-deleted.md)).
+- By hand: the desktop and the APK of `6e16a2d` installed together, on the owner's profiles, which
+  the owner found working; no file was put aside on the desktop.
 - The day each file joined the library moved from the cache to `files-added.json`.
 - The phone plays, tags and reads the lyrics of a file of its own only: a `content://` id stamped by
   another phone is checked against Android's index first.
