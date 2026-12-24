@@ -4,13 +4,13 @@
 //! joined the library.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use opium_core::files::{Mode, put_aside};
+use opium_core::files::Mode;
 use opium_core::kept::{self, Format, More};
 use serde::{Deserialize, Serialize};
 
-use crate::scan::{Index, roots};
+use crate::scan::Index;
 
 /// The file the dates are kept in, at the version this build writes.
 pub const FORMAT: Format = Format {
@@ -29,61 +29,27 @@ pub(crate) struct Dates {
 }
 
 impl Dates {
-    /// The dates at `path`; none when nothing is kept there yet, as before
-    /// they had a file of their own: they are then the index's. A file that
-    /// doesn't read is put aside as `files-added.json.bad`, or the first of
-    /// `.bad.1`, `.2`… free.
+    /// The dates at `path`; none when nothing is kept there yet, or nothing
+    /// that reads ([`kept::read`]).
     pub fn read(path: &Path) -> Self {
-        let Ok(bytes) = std::fs::read(path) else {
-            return Self::default();
-        };
-        // A newer Opium's is left alone: [`Dates::write`] refuses it too.
-        if kept::json_version(&bytes) > FORMAT.version {
-            return Self::default();
-        }
-        serde_json::from_slice(&bytes).unwrap_or_else(|why| {
-            match put_aside(path, &path.with_extension("json.bad")) {
-                Ok(aside) => eprintln!(
-                    "files: {} doesn't read ({why}): put aside as {}",
-                    path.display(),
-                    aside.display()
-                ),
-                Err(e) => eprintln!(
-                    "files: {} doesn't read ({why}), and can't be put aside: {e}",
-                    path.display()
-                ),
-            }
-            Self::default()
+        kept::read(path, FORMAT.version, |bytes| {
+            serde_json::from_slice(bytes).ok()
         })
+        .unwrap_or_default()
     }
 
     pub fn of(&self, path: &str) -> Option<u64> {
         self.added.get(path).copied()
     }
 
-    /// The dates once `folders` were read as `index`: those of its songs,
-    /// and those of songs not found where nothing was, as in a drive
-    /// unplugged or a share not mounted: they are the songs' again once
-    /// they are back. A song gone from a folder that has others is gone.
-    pub fn after(&self, index: &Index, folders: &[PathBuf]) -> Self {
-        let (silent, found): (Vec<PathBuf>, Vec<PathBuf>) =
-            roots(folders).into_iter().partition(|root| {
-                !index
-                    .entries
-                    .iter()
-                    .any(|entry| Path::new(&entry.path).starts_with(root))
-            });
-        let mut added: BTreeMap<String, u64> = index
-            .entries
-            .iter()
-            .map(|entry| (entry.path.clone(), entry.added))
-            .collect();
-        if !silent.is_empty() {
-            let away = self
-                .added
-                .iter()
-                .filter(|(path, _)| !found.iter().any(|root| Path::new(path).starts_with(root)));
-            added.extend(away.map(|(path, at)| (path.clone(), *at)));
+    /// These dates, and those `index` gives the songs that have none here.
+    /// None is dropped for a song not found: a drive unplugged, a folder that
+    /// doesn't read or is taken out of the library, look just like songs
+    /// deleted, and are back another day.
+    pub fn with_those_of(&self, index: &Index) -> Self {
+        let mut added = self.added.clone();
+        for entry in &index.entries {
+            added.entry(entry.path.clone()).or_insert(entry.added);
         }
         Self {
             version: FORMAT.version,
@@ -109,6 +75,8 @@ impl Dates {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
     use crate::Local;
 
@@ -160,7 +128,7 @@ mod tests {
         }
     }
 
-    /// DON-11: the cache cleared, each song keeps the day it joined.
+    /// DON-8: the cache cleared, each song keeps the day it joined.
     #[test]
     fn the_dates_survive_a_cache_that_goes() {
         let dir = dir("cache");
@@ -195,10 +163,54 @@ mod tests {
             std::fs::rename(&drive, &music).unwrap();
             assert_eq!(dir.opened(), [1_000, 2_000]);
         }
-        // Gone from a folder that has others: gone.
-        std::fs::remove_file(music.join("a.wav")).unwrap();
+        // Gone from a folder that has others, for one reading: a drive mounted inside, a file
+        // another program was writing.
+        std::fs::rename(music.join("a.wav"), dir.0.join("a.wav")).unwrap();
         assert_eq!(dir.opened(), [2_000]);
-        assert_eq!(Dates::read(&dir.dates()).added.len(), 1);
+        std::fs::rename(dir.0.join("a.wav"), music.join("a.wav")).unwrap();
+        assert_eq!(dir.opened(), [1_000, 2_000]);
+    }
+
+    /// The first start after the dates left the index, its drive away or its mount point empty.
+    #[test]
+    fn the_indexs_dates_are_kept_though_their_songs_are_away() {
+        for empty_mount_point in [false, true] {
+            let dir = dir(&format!("first-{empty_mount_point}"));
+            dir.index_says([1_000, 2_000]);
+            let (music, drive) = (dir.0.join("music"), dir.0.join("drive"));
+            std::fs::rename(&music, &drive).unwrap();
+            if empty_mount_point {
+                std::fs::create_dir(&music).unwrap();
+            }
+            dir.opened();
+            let _ = std::fs::remove_dir(&music);
+            std::fs::rename(&drive, &music).unwrap();
+            assert_eq!(dir.opened(), [1_000, 2_000]);
+        }
+    }
+
+    /// A folder taken out of the library and chosen again, another one staying; the dates are
+    /// the user's alone to read.
+    #[test]
+    fn a_folder_chosen_again_has_its_dates_back() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = dir("again");
+        dir.index_says([1_000, 2_000]);
+        std::fs::create_dir(dir.0.join("other")).unwrap();
+        std::fs::write(dir.0.join("other/c.wav"), crate::scan::tests::wav()).unwrap();
+        let opened = |folders: &[&str]| {
+            let folders = folders.iter().map(|name| dir.0.join(name)).collect();
+            let library = Local::open(folders, &dir.0.join("cache"), &dir.dates());
+            library.rescan();
+            let index = library.index();
+            let added = index.entries.iter().map(|entry| entry.added);
+            added.filter(|at| *at <= 2_000).collect::<Vec<_>>()
+        };
+        assert_eq!(opened(&["music", "other"]), [1_000, 2_000]);
+        assert!(opened(&["other"]).is_empty());
+        assert_eq!(opened(&["music", "other"]), [1_000, 2_000]);
+        let mode = std::fs::metadata(dir.dates()).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
     }
 
     #[test]

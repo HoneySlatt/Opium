@@ -170,8 +170,9 @@ impl Local {
         let _reading = self.reading.lock().unwrap_or_else(|e| e.into_inner());
         let before = self.index();
         let dates = added::Dates::read(&self.dates);
-        let (index, changed) = scan::scan(&self.folders, &before, &dates, &self.covers);
-        let after = dates.after(&index, &self.folders);
+        let known = dates.with_those_of(&before);
+        let (index, changed) = scan::scan(&self.folders, &before, &known, &self.covers);
+        let after = known.with_those_of(&index);
         if after != dates
             && let Err(e) = after.write(&self.dates)
         {
