@@ -156,7 +156,9 @@ pub(crate) async fn lend(
         Ok(lent) => lent,
         Err(reason) => {
             let answer = serde_json::to_vec(&Answer::Refused(reason)).map_err(io::Error::other)?;
-            return within(STEP, wire::send(&mut stream, &keys, &mut sent, &answer)).await;
+            within(STEP, wire::send(&mut stream, &keys, &mut sent, &answer)).await?;
+            wire::hang_up(stream).await;
+            return Ok(());
         }
     };
     let answer = serde_json::to_vec(&Answer::Coming(lent)).map_err(io::Error::other)?;
@@ -191,5 +193,7 @@ pub(crate) async fn lend(
     while let Some(piece) = pieces.recv().await {
         within(LENDING, wire::send(&mut stream, &keys, &mut sent, &piece?)).await?;
     }
-    within(LENDING, wire::send(&mut stream, &keys, &mut sent, &[])).await
+    within(LENDING, wire::send(&mut stream, &keys, &mut sent, &[])).await?;
+    wire::hang_up(stream).await;
+    Ok(())
 }

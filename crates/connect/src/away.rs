@@ -94,3 +94,124 @@ impl AsyncWrite for Quic {
         Pin::new(&mut self.send).poll_shutdown(cx)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io::Read;
+
+    use opium_core::model::Track;
+    use tokio::io::AsyncReadExt;
+
+    use super::*;
+    use crate::{Lender, Lent, lend, wire};
+
+    /// On iroh on this machine alone: no relay, nothing published.
+    async fn on_loopback(secret: u8) -> iroh::Endpoint {
+        iroh::Endpoint::builder(iroh::endpoint::presets::Minimal)
+            .secret_key(iroh::SecretKey::from_bytes(&[secret; 32]))
+            .alpns(vec![ALPN.to_vec()])
+            .relay_mode(iroh::RelayMode::Disabled)
+            .bind()
+            .await
+            .unwrap()
+    }
+
+    /// A connection between two endpoints, the end that made it first; the
+    /// endpoints stay up as long as they are held.
+    async fn connected() -> ([iroh::Endpoint; 2], Quic, Quic) {
+        let (a, b) = (on_loopback(1).await, on_loopback(2).await);
+        let sockets = b.bound_sockets();
+        let port = sockets.iter().find(|s| s.is_ipv4()).unwrap().port();
+        let to = iroh::EndpointAddr::new(b.id()).with_ip_addr(([127, 0, 0, 1], port).into());
+        let made = async {
+            let connection = a.connect(to, ALPN).await.unwrap();
+            let (send, recv) = connection.open_bi().await.unwrap();
+            let mut quic = Quic {
+                _connection: connection,
+                send,
+                recv,
+            };
+            // Nothing is there to accept until something is said.
+            wire::write_plain(&mut quic, b"hello").await.unwrap();
+            quic
+        };
+        let reached = async {
+            let mut quic = answer(b.accept().await.unwrap(), |_| true).await.unwrap();
+            wire::read_plain(&mut quic).await.unwrap();
+            quic
+        };
+        let (made, reached) = tokio::join!(made, reached);
+        ([a, b], made, reached)
+    }
+
+    struct Lends(Vec<u8>);
+
+    #[async_trait::async_trait]
+    impl Lender for Lends {
+        async fn lend(&self, _: Track, _: bool) -> Result<(Lent, Box<dyn Read + Send>), String> {
+            if self.0.is_empty() {
+                return Err("not this one".into());
+            }
+            let lent = Lent {
+                len: self.0.len() as u64,
+                extension: "m4a".into(),
+                priming: 0,
+                protected: false,
+                kbps: None,
+                spatial: false,
+            };
+            Ok((lent, Box::new(std::io::Cursor::new(self.0.clone()))))
+        }
+    }
+
+    /// What `lender` lends over iroh, as the device borrowing gets it.
+    async fn borrowed(lender: Lends) -> io::Result<Vec<u8>> {
+        let (_endpoints, mut made, mut reached) = connected().await;
+        let key = [7; 32];
+        let (borrower, lending) = tokio::join!(
+            wire::handshake(&mut made, true, &key, b"x"),
+            wire::handshake(&mut reached, false, &key, b"x"),
+        );
+        let (borrower, lending) = (borrower.unwrap(), lending.unwrap());
+        let lending =
+            tokio::spawn(
+                async move { lend::lend(Box::new(reached), lending, Some(&lender)).await },
+            );
+        let song = crate::message_tests::song();
+        let got = lend::borrow(Box::new(made), borrower, song, false).await;
+        let got = match got {
+            Ok((_, mut song)) => tokio::task::spawn_blocking(move || {
+                let mut bytes = Vec::new();
+                song.read_to_end(&mut bytes).map(|_| bytes)
+            })
+            .await
+            .unwrap(),
+            Err(e) => Err(e),
+        };
+        lending.await.unwrap().unwrap();
+        got
+    }
+
+    /// A song borrowed away from home came short each time: the connection was dropped with its end
+    /// not sent yet.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_song_borrowed_away_from_home_comes_whole() {
+        let song: Vec<u8> = (0..1_000_003u32).map(|i| (i * 7) as u8).collect();
+        assert!(borrowed(Lends(song.clone())).await.unwrap() == song);
+        let refused = borrowed(Lends(Vec::new())).await.unwrap_err();
+        assert_eq!(refused.to_string(), "not this one");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn what_is_said_last_is_heard() {
+        let (_endpoints, mut made, mut reached) = connected().await;
+        let said = tokio::spawn(async move {
+            wire::write_plain(&mut reached, &[7; 60_000]).await.unwrap();
+            wire::hang_up(reached).await;
+        });
+        assert_eq!(wire::read_plain(&mut made).await.unwrap(), [7; 60_000]);
+        assert_eq!(made.read(&mut [0]).await.unwrap(), 0, "it left after");
+        drop(made);
+        said.await.unwrap();
+    }
+}

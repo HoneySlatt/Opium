@@ -170,6 +170,22 @@ pub async fn receive<R: AsyncReadExt + Unpin>(
     }
 }
 
+/// How long the other end has to take what was said last: see [`hang_up`].
+const LEAVING: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// End a connection on which something was just said, once the other end has
+/// it and leaves in its turn, or [`LEAVING`] passed. A connection dropped
+/// instead takes with it, through iroh, what it had not sent yet.
+pub async fn hang_up<S: AsyncReadExt + AsyncWriteExt + Unpin>(mut stream: S) {
+    let left = async {
+        stream.shutdown().await?;
+        let mut more = [0; 1024];
+        while stream.read(&mut more).await? > 0 {}
+        io::Result::Ok(())
+    };
+    let _ = tokio::time::timeout(LEAVING, left).await;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -11,7 +11,7 @@ use super::*;
 const MESSAGES: &str = include_str!("../formats/messages.v1.jsonl");
 
 /// A song saying everything a service can say of one.
-fn song() -> Track {
+pub(crate) fn song() -> Track {
     let id = |id: &str| ItemId::new(ProviderKind::AppleMusic, id);
     Track {
         id: id("1440857781"),
