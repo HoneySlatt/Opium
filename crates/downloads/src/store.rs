@@ -68,7 +68,7 @@ pub const FORMAT: Format = Format {
     version: VERSION,
 };
 
-/// A downloaded song. Serialized as a [`KeptItem`] is.
+/// A downloaded song. Serialized as a `KeptItem` is.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Item {
     pub track: Track,

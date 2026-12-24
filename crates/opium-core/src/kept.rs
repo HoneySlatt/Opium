@@ -2,7 +2,7 @@
 //! ([ADR-0087](../../../docs/adr/0087-the-files-formats-and-versions.md)):
 //! the version each says, a profile from a newer Opium refused
 //! ([`refuse_newer`]), the bytes of an older format copied before they are
-//! written over ([`write`]), and the types songs are kept as ([`KeptTrack`]),
+//! written over ([`write()`]), and the types songs are kept as ([`KeptTrack`]),
 //! which hold on to what this build doesn't know.
 //!
 //! A version goes up only when an older build would get the file wrong. A
@@ -173,8 +173,8 @@ fn toml_version(bytes: &[u8]) -> u32 {
 
 /// Write `bytes`, at `version` of their format, to `path`, whole or not at
 /// all as [`write_whole`] does. A file there at an older version is first
-/// copied beside it, as [`back_up`] says, so that an older build can be
-/// gone back to.
+/// copied beside it, as `<path>.v<version>` (then `.1`, `.2`… if taken),
+/// readable by the user alone, so that an older build can be gone back to.
 ///
 /// Not for a cache, whose older versions are only thrown away, nor for a
 /// file that holds a sign-in, whose copy would outlive a sign-out.
