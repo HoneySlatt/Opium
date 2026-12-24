@@ -5028,6 +5028,7 @@ dependencies = [
  "image",
  "rand 0.10.3",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "toml",
  "uniffi",

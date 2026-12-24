@@ -3,6 +3,7 @@ pub mod cover;
 pub mod dedupe;
 pub mod files;
 pub mod growing;
+pub mod kept;
 pub mod model;
 pub mod palette;
 pub mod provider;
