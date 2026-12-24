@@ -6,3 +6,6 @@
 /android/app/build/
 /android/build/
 /android/local.properties
+
+# Python keeps the measuring scripts' shared module compiled beside them.
+__pycache__/
