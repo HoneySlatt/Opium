@@ -1398,3 +1398,6 @@ fn what_a_change_here_returns_brings_it_to_another_device() {
     close(b);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[path = "meeting_tests.rs"]
+mod meeting_tests;
