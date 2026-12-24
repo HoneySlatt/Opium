@@ -34,13 +34,19 @@ fn index() -> Index {
 
 #[test]
 fn the_index_is_written_and_read_as_its_first_version() {
-    assert_eq!(serde_json::to_string(&index()).unwrap(), INDEX);
     let dir = std::env::temp_dir().join(format!("local-formats-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("index.json");
     std::fs::write(&path, INDEX).unwrap();
     let read = Index::read(&path);
-    std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(read.entries, index().entries);
     assert_eq!(read.skipped, index().skipped);
+    index().write(&path).unwrap();
+    let written = std::fs::read_to_string(&path).unwrap();
+    // Its version first, then as the first version did.
+    assert_eq!(written, INDEX.replacen('{', "{\"version\":1,", 1));
+    // A cache: another version's is thrown away.
+    std::fs::write(&path, INDEX.replacen('{', "{\"version\":2,", 1)).unwrap();
+    assert!(Index::read(&path).entries.is_empty());
+    std::fs::remove_dir_all(&dir).unwrap();
 }

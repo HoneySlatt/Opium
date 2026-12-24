@@ -2,6 +2,7 @@
 //! service like the others: their tags make the songs, albums and artists,
 //! their pictures the covers. They play as they are.
 
+mod added;
 mod scan;
 mod tag_writes;
 mod tags;
@@ -19,6 +20,7 @@ use opium_core::model::{
 use opium_core::text::fold;
 use opium_core::{Error, Provider, Result};
 
+pub use added::FORMAT;
 pub use scan::{EXTENSIONS, is_music};
 pub use tag_writes::{
     Unfinished, undo_tag_write, unfinished_tag_writes, write_tags, write_tags_over,
@@ -42,6 +44,8 @@ const FOUND: usize = 50;
 pub struct Local {
     folders: Vec<PathBuf>,
     index_path: PathBuf,
+    /// Where the files' dates of adding are kept, for good.
+    dates: PathBuf,
     covers: PathBuf,
     catalog: RwLock<Arc<Catalog>>,
     /// Held while reading the folders, so that two reads at once (a change
@@ -108,14 +112,16 @@ pub struct Audio {
 
 impl Local {
     /// The library of `folders` as it was indexed last, at once; `dir` keeps
-    /// the index and the covers.
-    pub fn open(folders: Vec<PathBuf>, dir: &Path) -> Self {
+    /// the index and the covers, which can be read again, and the file
+    /// `dates` ([`FORMAT`]) when each song joined the library, which can't.
+    pub fn open(folders: Vec<PathBuf>, dir: &Path, dates: &Path) -> Self {
         let index_path = dir.join("index.json");
         let index = Index::read(&index_path);
         Self {
             folders,
             covers: dir.join(COVERS_FOLDER),
             index_path,
+            dates: dates.to_owned(),
             catalog: RwLock::new(Catalog::of(Arc::new(index))),
             reading: Mutex::new(()),
         }
@@ -127,6 +133,7 @@ impl Local {
         Self {
             folders: Vec::new(),
             index_path: PathBuf::new(),
+            dates: PathBuf::new(),
             covers: PathBuf::new(),
             catalog: RwLock::new(Catalog::of(Arc::new(Index {
                 entries,
@@ -162,7 +169,14 @@ impl Local {
         }
         let _reading = self.reading.lock().unwrap_or_else(|e| e.into_inner());
         let before = self.index();
-        let (index, changed) = scan::scan(&self.folders, &before, &self.covers);
+        let dates = added::Dates::read(&self.dates);
+        let (index, changed) = scan::scan(&self.folders, &before, &dates, &self.covers);
+        let after = dates.after(&index, &self.folders);
+        if after != dates
+            && let Err(e) = after.write(&self.dates)
+        {
+            eprintln!("files: when they were added isn't kept: {e}");
+        }
         if changed || index.skipped != before.skipped {
             let _ = index.write(&self.index_path);
             // The albums and artists are built here, with the files they
@@ -722,6 +736,7 @@ mod tests {
         Local {
             folders: Vec::new(),
             index_path: PathBuf::new(),
+            dates: PathBuf::new(),
             covers: PathBuf::new(),
             catalog: RwLock::new(Catalog::of(Arc::new(Index {
                 entries,
@@ -796,7 +811,7 @@ mod tests {
         std::fs::create_dir_all(&music).unwrap();
         let path = music.join("song.wav");
         std::fs::write(&path, scan::tests::wav()).unwrap();
-        let library = Local::open(vec![music.clone()], &dir.join("cache"));
+        let library = Local::open(vec![music.clone()], &dir.join("cache"), &dir.join("dates"));
         library.rescan();
         assert_eq!(library.tracks()[0].title, "song");
         // A picture made a square JPEG as a picked one is.
@@ -861,7 +876,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("song.wav");
         std::fs::write(&path, scan::tests::wav()).unwrap();
-        let library = Local::open(vec![dir.clone()], &dir.join("cache"));
+        let library = Local::open(vec![dir.clone()], &dir.join("cache"), &dir.join("dates"));
         library.rescan();
         let id = ItemId::new(ProviderKind::Local, path.to_string_lossy());
         assert!(library.lyrics(&id).await.unwrap().is_none());

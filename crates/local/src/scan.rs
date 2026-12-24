@@ -12,8 +12,11 @@ use lofty::file::{AudioFile, FileType, TaggedFileExt};
 use lofty::picture::PictureType;
 use lofty::tag::{ItemKey, Tag};
 use opium_core::files::{Mode, write_whole};
+use opium_core::kept;
 use opium_core::model::Codec;
 use serde::{Deserialize, Serialize};
+
+use crate::added::Dates;
 
 /// The files read as music: what the player decodes.
 pub const EXTENSIONS: [&str; 12] = [
@@ -50,6 +53,10 @@ pub struct Entry {
     pub cover: Option<String>,
 }
 
+/// The version of the index's format. A cache: one of another version is
+/// thrown away, and the files read again.
+const VERSION: u32 = 1;
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Index {
     pub entries: Vec<Entry>,
@@ -63,6 +70,7 @@ impl Index {
     pub fn read(path: &Path) -> Self {
         std::fs::read(path)
             .ok()
+            .filter(|bytes| kept::json_version(bytes) == VERSION)
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default()
     }
@@ -79,7 +87,17 @@ impl Index {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        write_whole(path, &serde_json::to_vec(self)?, Mode::Cache)
+        #[derive(Serialize)]
+        struct Versioned<'a> {
+            version: u32,
+            #[serde(flatten)]
+            index: &'a Index,
+        }
+        let versioned = Versioned {
+            version: VERSION,
+            index: self,
+        };
+        write_whole(path, &serde_json::to_vec(&versioned)?, Mode::Cache)
     }
 }
 
@@ -147,8 +165,9 @@ pub(crate) fn walk(folders: &[PathBuf]) -> Vec<(PathBuf, u64, u64)> {
 }
 
 /// Read `folders` again: the files kept as they were reused, the others
-/// read; whether anything changed.
-pub fn scan(folders: &[PathBuf], before: &Index, covers: &Path) -> (Index, bool) {
+/// read, each at its date in `dates`, else in `before`, else when it last
+/// changed; whether anything changed.
+pub fn scan(folders: &[PathBuf], before: &Index, dates: &Dates, covers: &Path) -> (Index, bool) {
     let covers = Covers::new(covers);
     let known: HashMap<&str, &Entry> = before
         .entries
@@ -230,6 +249,9 @@ pub fn scan(folders: &[PathBuf], before: &Index, covers: &Path) -> (Index, bool)
             Ok(entry) => entries.push(entry),
             Err(file) => skipped.push(file),
         }
+    }
+    for entry in &mut entries {
+        entry.added = dates.of(&entry.path).unwrap_or(entry.added);
     }
     folder_covers(&mut entries, &covers);
     entries.sort_by(|a, b| a.path.cmp(&b.path));
@@ -530,7 +552,12 @@ pub(crate) mod tests {
             "hidden folders are left out"
         );
         let covers = dir.join("covers");
-        let (index, changed) = scan(std::slice::from_ref(&music), &Index::default(), &covers);
+        let (index, changed) = scan(
+            std::slice::from_ref(&music),
+            &Index::default(),
+            &Dates::default(),
+            &covers,
+        );
         assert!(changed);
         assert_eq!(index.entries.len(), 1);
         assert_eq!(index.skipped.len(), 1);
@@ -539,11 +566,21 @@ pub(crate) mod tests {
         assert_eq!(song.codec, Codec::Wav);
         assert_eq!((song.sample_rate, song.bit_depth), (Some(44_100), Some(16)));
         assert!((990..=1010).contains(&song.duration_ms));
-        let (again, changed) = scan(std::slice::from_ref(&music), &index, &covers);
+        let (again, changed) = scan(
+            std::slice::from_ref(&music),
+            &index,
+            &Dates::default(),
+            &covers,
+        );
         assert!(!changed);
         assert_eq!(again.entries, index.entries);
         std::fs::remove_file(music.join("Song.wav")).unwrap();
-        let (gone, changed) = scan(std::slice::from_ref(&music), &again, &covers);
+        let (gone, changed) = scan(
+            std::slice::from_ref(&music),
+            &again,
+            &Dates::default(),
+            &covers,
+        );
         assert!(changed && gone.entries.is_empty());
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -569,13 +606,23 @@ pub(crate) mod tests {
         std::fs::create_dir_all(&music).unwrap();
         std::fs::create_dir_all(&covers).unwrap();
         std::fs::write(music.join("song.wav"), wav()).unwrap();
-        let (index, _) = scan(std::slice::from_ref(&music), &Index::default(), &covers);
+        let (index, _) = scan(
+            std::slice::from_ref(&music),
+            &Index::default(),
+            &Dates::default(),
+            &covers,
+        );
         assert_eq!(index.entries.len(), 1);
         let added = index.entries[0].added;
 
         // The drive away: the folder is gone, not emptied.
         std::fs::remove_dir_all(&music).unwrap();
-        let (after, changed) = scan(std::slice::from_ref(&music), &index, &covers);
+        let (after, changed) = scan(
+            std::slice::from_ref(&music),
+            &index,
+            &Dates::default(),
+            &covers,
+        );
         assert_eq!(after.entries.len(), 1, "its songs stay as they were");
         assert_eq!(
             after.entries[0].added, added,
@@ -585,7 +632,7 @@ pub(crate) mod tests {
 
         // Emptied for real, with the folder there: the song goes.
         std::fs::create_dir_all(&music).unwrap();
-        let (empty, changed) = scan(&[music], &index, &covers);
+        let (empty, changed) = scan(&[music], &index, &Dates::default(), &covers);
         assert!(empty.entries.is_empty() && changed);
         std::fs::remove_dir_all(dir).unwrap();
     }

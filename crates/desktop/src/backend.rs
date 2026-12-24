@@ -795,7 +795,11 @@ fn open_local(
         replies.send(Reply::Files(None));
         return (None, None);
     };
-    let files = Arc::new(local::Local::open(folders.to_vec(), &dir));
+    let files = Arc::new(local::Local::open(
+        folders.to_vec(),
+        &dir,
+        &crate::settings::dir().join(local::FORMAT.file),
+    ));
     show_local(&files, true, replies);
     let changed = again.clone();
     let watching = files.watch(move || {
