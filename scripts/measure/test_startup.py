@@ -10,6 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # `python3 -I` leaves it out
 import startup  # noqa: E402
@@ -52,6 +53,16 @@ class Watching(unittest.TestCase):
     def test_times_are_in_milliseconds_and_none_for_what_was_not_seen(self):
         self.assertEqual(startup.milliseconds(10.0, 10.25), 250.0)
         self.assertIsNone(startup.milliseconds(10.0, None))
+
+
+class Main(unittest.TestCase):
+    def test_it_refuses_to_start_beside_an_opium(self):
+        found = mock.Mock(returncode=0)
+        with mock.patch.object(startup.subprocess, "run", return_value=found), \
+             mock.patch.object(startup.load, "before_the_run", side_effect=AssertionError("it went on")), \
+             mock.patch.object(startup.sys, "argv", ["startup.py", "profile", "1", "out.json"]):
+            with self.assertRaisesRegex(SystemExit, "an Opium already runs"):
+                startup.main()
 
 
 class Streams(unittest.TestCase):

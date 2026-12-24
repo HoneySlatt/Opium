@@ -72,7 +72,9 @@ class ARecorder(unittest.TestCase):
 
     def test_a_build_beside_the_app_is_counted_and_the_run_called_disturbed(self):
         # 4 cores busy, whatever the time between two readings.
-        with mock.patch.object(load, "busy_ticks", side_effect=lambda stat: time.monotonic() * 4 * load.TICKS):
+        # No GPU: this machine's own may be busy with a game.
+        with mock.patch.object(load, "busy_ticks", side_effect=lambda stat: time.monotonic() * 4 * load.TICKS), \
+             mock.patch.object(load, "gpu_device", return_value=None):
             recorder = load.Recorder()
             time.sleep(1.3)
             summary = recorder.summary()
