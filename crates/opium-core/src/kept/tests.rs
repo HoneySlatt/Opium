@@ -224,6 +224,12 @@ fn an_unknown_field_service_or_value_is_written_back_unchanged() {
         assert_eq!(kept.is_shown(), shown);
         assert!(kept.holds_unknown());
     }
+    // Each place alone is noticed.
+    for place in ["", "/id", "/album_id", "/artwork", "/quality"] {
+        let mut row = serde_json::to_value(track()).unwrap();
+        row.pointer_mut(place).unwrap()["new"] = json!(1);
+        assert!(read(&row).holds_unknown(), "{place}");
+    }
 }
 
 #[test]

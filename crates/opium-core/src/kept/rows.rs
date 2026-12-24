@@ -262,9 +262,19 @@ impl KeptTrack {
         self.id.provider.known().is_some()
     }
 
-    /// Whether `track`, made a row again, would lose something of this one.
+    /// Whether [`KeptTrack::track`], made a row again, would lose something
+    /// of this one.
     pub fn holds_unknown(&self) -> bool {
-        self.track().is_none_or(|track| Self::from(track) != *self)
+        let in_id = |id: &KeptId| !id.more.is_empty() || id.provider.known().is_none();
+        !self.more.is_empty()
+            || in_id(&self.id)
+            || self.album_id.as_ref().is_some_and(in_id)
+            || self.library_id.as_ref().is_some_and(in_id)
+            || self.artwork.as_ref().is_some_and(|a| !a.more.is_empty())
+            || self
+                .quality
+                .as_ref()
+                .is_some_and(|q| !q.more.is_empty() || q.codec.known().is_none())
     }
 }
 
