@@ -184,6 +184,6 @@ Put to the owner one at a time on 2026-11-16, each decided the same day:
 6. **The scenarios**: all six, in the [ROADMAP](../ROADMAP.md#architecture-and-stability-scenarios).
 7. **`AGENTS.md`**: aligned with the method's template, the lines that repeat the owner's global
    rules dropped to stay under 1,500 words; done by the PLAN's
-   [documentation milestone](../PLAN.md#documentation-under-the-methods-new-rules), which also
+   [documentation milestone](../history.md#documentation-under-the-methods-new-rules-done-on-2026-12-24), which also
    brings the method's rules of 2026-11-16 on documents: one ADR per topic, the generated index, the
    changelog's fragments.

@@ -20,8 +20,9 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
 - **Done: Final sign-outs** (2026-12-24), in
   [the history](history.md#final-sign-outs-done-on-2026-12-24).
 - **Done: Rust 1.100** (2026-12-24), in [the history](history.md#rust-1100-done-on-2026-12-24).
-- **Next: Documentation under the method's new rules**, not started,
-  [below](#documentation-under-the-methods-new-rules).
+- **Done: Documentation under the method's new rules** (2026-12-24), in
+  [the history](history.md#documentation-under-the-methods-new-rules-done-on-2026-12-24).
+- **Next: The files' formats and versions**, not started, [below](#the-files-formats-and-versions).
 - **Then Stage 5**, the move to uwui, from the design of the last milestone
   ([ROADMAP](ROADMAP.md#stage-5--on-uwui)), and the stages after it in the
   [ROADMAP's order](ROADMAP.md#4-stages).
@@ -34,31 +35,6 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
 Each milestone below starts by reading its findings in the
 [audit](audits/2026-11-17-architecture.md); its conventions a newcomer would question are put to the
 owner at its start, then written in an ADR.
-
-## Documentation under the method's new rules
-
-Not started. No code of the app changes.
-
-- **Goal.** Each topic is read in one ADR; the documents follow the method's rules of 2026-11-16; a
-  stranger finds how to start, how to report a flaw in private and how to file an issue.
-- **Delivers.**
-  - Each chain of ADRs that amend one another replaced by one ADR per topic that supersedes the
-    chain and states its rule whole, nothing added nor dropped.
-  - From the method's templates: the rules of `docs/adr/README.md` and `scripts/adr-index.py`;
-    `changelog.d/` and `scripts/changelog.py`; both checked by `scripts/check.sh`.
-  - `ARCHITECTURE.md` opened by a page a newcomer reads first; its ownership, limits and drift
-    corrected (audit CTB-7, DON-11, ARC-5).
-  - `AGENTS.md` aligned with the method's template, with room under 1,500 words (audit CTB-4).
-  - `SECURITY.md`, through GitHub's private reporting, turned on in the repository's settings;
-    templates for issues and pull requests.
-  - `CONTRIBUTING.md`: "private" corrected (audit SEC-7); a short section for an outside contributor:
-    clone, `nix develop`, `scripts/check.sh`, a run on a throwaway profile, what a pull request
-    proves and what the owner checks. The full split waits for Stage 2.
-  - The measuring scripts on Niri, recording the load of other programs
-    ([debt](debt.md#not-waiting-for-a-stage)).
-- **Done when.** `scripts/check.sh` passes with its new steps; no accepted ADR is amended by another;
-  a fresh reviewer has read each new ADR against the chain it replaces and found nothing lost or
-  added.
 
 ## The files' formats and versions
 

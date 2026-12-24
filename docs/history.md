@@ -9,6 +9,32 @@ milestone delivered, its figures and the decisions taken on the way. The current
 The milestones of [ADR-0051](adr/0051-what-opium-builds-while-it-waits-for-uwui.md), built while
 Opium waits for its port in uwui's first stage; those still to build are in [the PLAN](PLAN.md).
 
+### Documentation under the method's new rules (done on 2026-12-24)
+
+Each topic is read in one ADR, and a stranger finds how to start, how to report a flaw in private and
+how to file an issue. No code of the app changed.
+
+- Forty ADRs that amended one another are superseded by 23, ADR-0061 to ADR-0083, one per topic,
+  each stating its rule whole; the owner chose to cut the direction's ADRs by topic too. A reviewer
+  read each against those it replaces: 22 losses and rewordings, four of them important, put right.
+  It also found the code short of two rules, on the words of the lyrics and on the addresses in
+  errors ([debt](debt.md#not-waiting-for-a-stage)).
+- `scripts/check.sh docs` also checks the ADRs' index, that no ADR in force is amended by another,
+  and the changelog's fragments (`changelog.d/`), tools and rules from the method's templates.
+- `ARCHITECTURE.md` opens with [one page](ARCHITECTURE.md#in-one-page); who owns the state, what
+  only grows and what an exit loses are now said (audit CTB-7, DON-11, ARC-5).
+- `AGENTS.md` follows the method's template, with room again under its 1,500 words (CTB-4). One
+  rule changed with it: an abstraction needs a concrete benefit today, no longer a second use.
+- [`SECURITY.md`](../SECURITY.md), GitHub's private reporting turned on, templates for issues and
+  pull requests, a section of [`CONTRIBUTING.md`](../CONTRIBUTING.md#from-outside-the-project) for
+  outside contributors, the README rewritten in order at the owner's request.
+- The measuring scripts read Niri and Yuna where they read Umbriel, and record the machine and the
+  load of other programs; a disturbed run says so.
+
+Every measuring script but the phone's and the CDM's was run once in a headless Yuna, on a
+throwaway profile, the machine loaded by another session; no figure is kept. On
+the owner's desktop, Niri's events were read but `startup.py … map` was not run.
+
 ### Rust 1.100 (done on 2026-12-24)
 
 The desktop shell, the Nix package and the phone's shell moved together to Rust 1.100

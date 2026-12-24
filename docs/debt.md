@@ -7,11 +7,18 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 
 ## Not waiting for a stage
 
-- **The measuring scripts and the machine** ([audit E1, E2](audits/2026-11-16-architecture.md#drift-found-on-the-owners-machine)):
-  `scripts/measure/startup.py map` still runs Umbriel, which the owner's machine no longer has
-  (Niri replaced it), and `CONTRIBUTING.md` names it three times; `rest.sh`, `sample.py`,
-  `startup.py` and `memwatch.py` record no load from other programs, which a timed measure must.
-  Taken up by the PLAN's [documentation milestone](PLAN.md#documentation-under-the-methods-new-rules).
+- **The code's comments name superseded ADRs** (ADR-0014, ADR-0017, ADR-0044…): the milestone that
+  gave each topic one ADR changed no code. Each opens on the one in force, by its status; a change
+  that touches such a comment names that one.
+
+- **A failed request still prints the address asked**: SoundCloud's changes, with the web player's
+  client id (`crates/desktop/src/soundcloud_browser.rs`), which
+  [ADR-0078](adr/0078-secrets-and-what-is-kept-on-disk.md) says they do not, and Apple Music's, with
+  the words searched (`crates/apple-music/src/lib.rs`, `motion.rs`, `radio.rs`). No user's token was
+  found in it. For the PLAN's *Errors and the log*, which strips secrets in one place.
+- **Words timed by the sites and the files are dropped** where
+  [ADR-0074](adr/0074-the-lyrics.md) shows them wherever the source gives them: the sites' were judged
+  too rough. Whether the rule or the code gives way is the owner's to say.
 
 - **CI compiles clippy and rustfmt at every run**, 9 to 10 minutes of the warm `check` job's
   [19, for a budget of 20](measurements.md#rust-199-against-1100-rust-1100-2026-12-24): nixpkgs'
@@ -78,6 +85,8 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 - **`frames.py` checks Songs' scroll only**: the record does not give the Albums grid's length
   (W12).
 - **Frozen with `app-desktop`** ([ADR-0065](adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)):
+  - "Add Folder…" does nothing and says nothing when the desktop's folder window cannot open, as
+    without a session bus (`app.rs`);
   - Space toggles playback again on each key repeat while held (`ui/mod.rs:922`);
   - files dropped on the window do nothing under Wayland, where winit 0.30 has no drag and drop;
   - Opium cannot be driven by an agent: nothing scrolls, clicks or types, but for M1.14's scripted
@@ -225,7 +234,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 - **A protected download plays under any account of its service**: the subscription is confirmed by
   service, so songs one account downloaded play again under another account signed in later. The
   owner decided on 2026-11-11 to tie each protected download to its account (`Expired` under
-  another, never deleted), with an ADR amending ADR-0080 when it is built.
+  another, never deleted), with an ADR superseding ADR-0080 when it is built.
 - **The examples** (`am`, `sc`, `spike`, `am_cost`, `cdm_cost`) still take an empty
   `XDG_CONFIG_HOME` for a relative folder, where the apps no longer do (W8).
 - **Gradle's verification file** lists what `assembleRelease` and `testDebugUnitTest` resolve;
@@ -235,32 +244,30 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 
 - **Found by the [architecture audit](audits/2026-11-16-architecture.md#before-the-first-release)**,
   before 0.1.0 makes them permanent. Taken up by the PLAN: Connect's versions and the unknown
-  service (A2, A3) in *Connect's versions* and *The files' formats and versions*; error kinds and the log (A5, A6) in *Errors and the
-  log*; `SECURITY.md` and the templates (A7) in the documentation milestone. Left for Stage 2: the
-  desktop's id set in the code and the packages
-  ([ADR-0049](adr/0049-the-apps-names-and-its-desktop-id.md), A4); the code of conduct and SPDX
-  headers (A7); CONTRIBUTING split between what every contributor needs and the owner's machine
-  (D3); what a contributor proves with fakes and what the owner checks (D6).
+  service (A2, A3) in *Connect's versions* and *The files' formats and versions*; error kinds and
+  the log (A5, A6) in *Errors and the log*. Left for Stage 2: the desktop's id set in the code and
+  the packages ([ADR-0049](adr/0049-the-apps-names-and-its-desktop-id.md), A4); the code of conduct
+  and SPDX headers (A7); CONTRIBUTING split between what every contributor needs and the owner's
+  machine (D3); what a contributor proves with fakes and what the owner checks (D6).
 
 - **Found by the [architecture audit of 2026-11-17](audits/2026-11-17-architecture.md)**, each
   placed in a milestone ([ADR-0051](adr/0051-what-opium-builds-while-it-waits-for-uwui.md)) or a
   stage:
-  - in the PLAN: Kotlin's cancellations that never reach Rust (SEC-6), weighed in *Final
-    sign-outs* and left to *The shared layer's design*: a sign-out voids their effects, but their
-    work runs on to its end;
-    "private", `AGENTS.md`'s room and ARCHITECTURE's drift (SEC-7, CTB-4, CTB-7) in the
-    documentation milestone; downgrades that delete, `Track` as four contracts, unknown fields lost,
-    the files' dates in a cache, the manifest rewritten per removal (DON-1, DON-2, DON-5, DON-6,
-    DON-8, DON-11) and a `content://` id from another phone played as this one's (DON-7) in *The
-    files' formats and versions*; whole messages dropped, the version's three places, forgetting
-    local only, the merge's tests by example (DON-3, DON-4, SEC-4, DON-9) in *Connect's versions*;
-    silent writes, sentences for errors, nothing logged on the phone (ERR-1 to ERR-3) in *Errors and
-    the log*; no application layer and services' abilities by matches (ARC-1, ARC-2) in *The shared
-    layer's design*;
+  - in the PLAN: Kotlin's cancellations that never reach Rust (SEC-6), weighed in *Final sign-outs*
+    and left to *The shared layer's design*: a sign-out voids their effects, but their work runs on
+    to its end; downgrades that delete, `Track` as four contracts, unknown fields lost, the files'
+    dates in a cache, the manifest rewritten per removal (DON-1, DON-2, DON-5, DON-6, DON-8, DON-11)
+    and a `content://` id from another phone played as this one's (DON-7) in *The files' formats and
+    versions*; whole messages dropped, the version's three places, forgetting local only, the
+    merge's tests by example (DON-3, DON-4, SEC-4, DON-9) in *Connect's versions*; silent writes,
+    sentences for errors, nothing logged on the phone (ERR-1 to ERR-3) in *Errors and the log*; no
+    application layer and services' abilities by matches (ARC-1, ARC-2) in *The shared layer's
+    design*;
   - at Stage 5, with the shared layer: replies applied as they arrive (ARC-3), a dead backend unseen
     (ERR-4), downloads waiting lost at exit (ARC-5), the collision points (CTB-6), the window's
     nine unused dependencies (CTB-7), of which Cargo 1.100's new warning says nothing: it is silent
-    on a dependency that another one in the tree also uses;
+    on a dependency that another one in the tree also uses; the three enums for a search's
+    scope (CTB-7);
   - at Stage 2: the supported machines and the lowest Rust (CTB-2), what a contributor checks on
     fakes (CTB-5), the keyring's key made again silently, under Flatpak too (DON-10), and the Nix
     package, which CI does not build, so that `nix build` can fail on a green `main` (CTB-1's other
