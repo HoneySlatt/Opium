@@ -17,6 +17,7 @@
 mod away;
 mod lend;
 mod pair;
+mod reading;
 mod store;
 mod wire;
 
@@ -1172,7 +1173,14 @@ impl Inner {
                 Err(e) => break e,
             };
             // Something a later version says is passed over.
-            if let Ok(message) = serde_json::from_slice::<Message>(&bytes) {
+            let (message, left_out) = reading::read(&bytes);
+            if left_out > 0 {
+                eprintln!(
+                    "opium connect: {} sent {left_out} things this Opium can't read: left out",
+                    peer.id
+                );
+            }
+            if let Some(message) = message {
                 self.heard(&peer.id, message);
             }
         };

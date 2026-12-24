@@ -11,7 +11,9 @@ use std::collections::BTreeMap;
 use opium_core::kept::{KeptTrack, More};
 use opium_core::model::{ItemId, ProviderKind, Track};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
+use crate::sift::Sift;
 use crate::{Latest, PIECE_SLACK, Parts, Stamp, is_playlist_id, json_len, latest, place};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -176,6 +178,18 @@ impl List {
 }
 
 impl Playlists {
+    /// Take out of `sent`, playlists as JSON, what doesn't read: a song, a
+    /// name, a description, a cover or a deletion.
+    pub(crate) fn sift(sift: &mut Sift, sent: &mut Value) {
+        sift.entries::<List>(sent, "lists", |sift, list| {
+            sift.entries::<Entry>(list, "songs", |_, _| {});
+            sift.field::<Latest<String>>(list, "name");
+            sift.field::<Latest<String>>(list, "description");
+            sift.field::<Latest<Option<String>>>(list, "cover");
+            sift.field::<Stamp>(list, "deleted");
+        });
+    }
+
     /// The playlists, by name.
     pub fn all(&self) -> Vec<Playlist> {
         let mut all: Vec<Playlist> = self.lists.keys().filter_map(|id| self.get(id)).collect();

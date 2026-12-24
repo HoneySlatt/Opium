@@ -14,6 +14,7 @@ mod digest;
 mod history;
 mod place;
 mod playlists;
+mod sift;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;

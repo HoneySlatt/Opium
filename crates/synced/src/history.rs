@@ -6,8 +6,10 @@ use std::collections::BTreeMap;
 use opium_core::kept::{KeptTrack, More};
 use opium_core::model::{ItemId, Track};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::Stamp;
+use crate::sift::Sift;
 
 /// How many songs the history keeps, the latest played.
 pub const KEPT: usize = 100;
@@ -34,6 +36,12 @@ struct Play {
 }
 
 impl History {
+    /// Take out of `sent`, a history as JSON, the plays that don't read.
+    pub(crate) fn sift(sift: &mut Sift, sent: &mut Value) {
+        sift.entries::<Play>(sent, "played", |_, _| {});
+        sift.field::<Stamp>(sent, "cleared");
+    }
+
     /// The song of `id`, kept as `track`, played `at`, as a change to send.
     pub(crate) fn play(id: &ItemId, track: KeptTrack, at: Stamp) -> Self {
         let play = Play {
