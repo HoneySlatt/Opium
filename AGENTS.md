@@ -17,8 +17,8 @@ Rules for AI agents working here, read fully at the start of every session.
 
 - `docs/PLAN.md`, *Current* section and current milestone: what to do now.
 - When planning or touching a decision: `docs/ROADMAP.md`, `docs/ARCHITECTURE.md`, `docs/adr/`.
-- Before running anything: [`CONTRIBUTING.md`](CONTRIBUTING.md),
-  [known pitfalls](CONTRIBUTING.md#known-pitfalls) first.
+- Before running anything: [`CONTRIBUTING.md`](CONTRIBUTING.md), [known
+  pitfalls](CONTRIBUTING.md#known-pitfalls) first.
 
 ## Scope
 
@@ -30,8 +30,8 @@ Rules for AI agents working here, read fully at the start of every session.
   asks otherwise.
 - `crates/app-desktop` and the phone's Compose screens (`ui/`) are frozen until then
   ([ADR-0065](docs/adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)): change them only
-  for data loss, a crash or a security flaw; `app-desktop` also for M1.14's measuring and
-  [ADR-0060](docs/adr/0060-what-a-fetch-is-for-said-by-the-frozen-window.md)'s messages. The phone's
+  for data loss, a crash or a security flaw, mechanically where a milestone of the wait needs it,
+  showing nothing new, or, in `app-desktop`, for M1.14's measuring. The phone's
   Kotlin system layer is not frozen. Start no other interface framework.
 - When experience contradicts the roadmap, propose a change, recorded in an ADR once accepted.
 
@@ -117,12 +117,13 @@ why. Never weaken a check (a skipped test, a raised budget, a silenced lint) wit
 
 - Never edit `settings.toml` while Opium runs, nor without a backup
   ([why](CONTRIBUTING.md#settings-care)).
-- An unreadable downloads manifest is put aside, never swept ([ADR-0080](docs/adr/0080-downloads-sealed-for-thirty-days.md)).
+- An unreadable downloads manifest is put aside, never swept
+  ([ADR-0080](docs/adr/0080-downloads-sealed-for-thirty-days.md)).
 - The shared state's merge ignores order and repetition, deletions are final; a change to it extends
   `crates/synced/src/tests.rs`
   ([ADR-0079](docs/adr/0079-the-shared-state-merged-and-sent-in-parts.md)).
 - One instance per profile ([ADR-0081](docs/adr/0081-one-instance-per-profile.md)).
-- No code reads the old "Music" names ([ADR-0023](docs/adr/0023-the-rename-to-opium.md)).
+- No code reads the old "Music" names ([ADR-0049](docs/adr/0049-the-apps-names-and-its-desktop-id.md)).
 - Tests write only in their own folder under `std::env::temp_dir()`.
 
 ### Honesty towards the services
@@ -130,8 +131,7 @@ why. Never weaken a check (a skipped test, a raised budget, a silenced lint) wit
 - A service's behaviour is "verified" only against the real service, with the owner; fakes never
   prove it.
 - Reverse-engineered behaviour cites its source; copied code is GPL-compatible, source and revision
-  noted
-  ([ADR-0062](docs/adr/0062-apple-music-through-its-web-player.md)).
+  noted ([ADR-0062](docs/adr/0062-apple-music-through-its-web-player.md)).
 - SoundCloud's changes go through `soundcloud::Browser` only; reads stay plain.
 - When Apple moves its developer token, the error names the step that broke.
 
@@ -160,7 +160,8 @@ why. Never weaken a check (a skipped test, a raised budget, a silenced lint) wit
 
 ## Documentation
 
-- Everything in the repository is in English, written for a newcomer: plain words, the essential first, as short as complete.
+- Everything in the repository is in English, written for a newcomer: plain words, the essential
+  first, as short as complete.
 - Describe the code as it is now, limits and debt plainly.
 - No reference to conversations the reader cannot see; coined terms go in `docs/glossary.md`.
 - Every public item says what it does, its invariants, errors and panics.

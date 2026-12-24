@@ -36,13 +36,13 @@ screens are in Jetpack Compose until uwui replaces them
   bit-perfect USB output ([ADR-0070](0070-the-sound-unchanged-by-default.md)).
 - **No Google Play Services library**: the app runs on Android builds without them.
 
-**Android Auto is kept, and made complete** within Google's rules for driving: the library browsed,
-voice search, text search when parked, the queue, the favourites, every source, protected songs
+**Android Auto is kept, and made complete at Stage 3**, within Google's rules for driving: the library
+browsed, voice search, text search when parked, the queue, the favourites, every source, protected songs
 included. It stays for those who find Android Auto's "Unknown sources" setting, as Android Auto hides an
 app not installed from Google Play: Opium ships no store build for it and does not document the setting.
 
-**The watch**: Wear OS's own media controls, checked to work with Opium. An app of its own is weighed
-after 1.0, once uwui says whether it aims at watches.
+**The watch**: Wear OS's own media controls, checked at Stage 3 to work with Opium. An app of its own is
+weighed after 1.0, once uwui says whether it aims at watches.
 
 ## Alternatives considered
 

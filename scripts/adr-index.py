@@ -99,8 +99,9 @@ class Adr:
                 position += len(word[0])
             elif token and relation:
                 if relation == "superseded_by" and not self.named[relation]:
-                    note = re.match(r"\s*([^;,]*)", text[token.end():]).group(1)
-                    self.supersession_note = TOKEN.sub(r"\1", note).strip()
+                    until_the_next = TOKEN.split(text[token.end():], maxsplit=1)[0]
+                    note = re.match(r"\s*([^;,]*)", until_the_next).group(1)
+                    self.supersession_note = re.sub(r"\s*\band$", "", note.strip())
                 self.named[relation].append(token.group(1))
                 position = token.end()
             else:

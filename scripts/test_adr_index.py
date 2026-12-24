@@ -15,17 +15,21 @@ adr_index = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(adr_index)
 
 
-def problems_of(statuses):
-    """What the check says of ADRs that hold these statuses, by number."""
+def read(statuses):
+    """ADRs that hold these statuses, by number; their relations; what the check says of them."""
     with tempfile.TemporaryDirectory(prefix="adr-index-test-") as folder:
         adrs = []
         for number, status in statuses.items():
             path = Path(folder) / f"{number}-one.md"
             path.write_text(f"# {number}. One\n\n- Status: {status}\n- Date: 2026-12-24\n", encoding="utf-8")
             adrs.append(adr_index.Adr(path))
-        problems = []
-        adr_index.relations_of(adrs, problems)
-        return problems
+    problems = []
+    relations = adr_index.relations_of(adrs, problems)
+    return adrs, relations, problems
+
+
+def problems_of(statuses):
+    return read(statuses)[2]
 
 
 class Relations(unittest.TestCase):
@@ -48,6 +52,19 @@ class Relations(unittest.TestCase):
     def test_a_supersession_named_by_one_side_is_refused(self):
         problems = problems_of({"0001": "Accepted", "0002": "Accepted; supersedes [0001](0001-one.md)"})
         self.assertEqual(problems, ["0001's status does not say that 0002 supersedes it"])
+
+    def test_the_index_names_each_adr_that_supersedes_once(self):
+        for status, said in (
+            ("[0002](0002-one.md) and [0003](0003-one.md)", "Superseded by 0002, and 0003"),
+            ("[0002](0002-one.md), [0003](0003-one.md) and [0004](0004-one.md)",
+             "Superseded by 0002, and 0003 and 0004"),
+            ("[0002](0002-one.md) for the engine and [0003](0003-one.md)",
+             "Superseded by 0002 for the engine, and 0003"),
+        ):
+            later = {f"000{n}": "Accepted; supersedes [0001](0001-one.md)" for n in (2, 3, 4) if f"000{n}" in status}
+            adrs, relations, problems = read({"0001": f"Superseded by {status}", **later})
+            self.assertEqual(problems, [])
+            self.assertEqual(adr_index.index_status(adrs[0], relations["0001"]), said)
 
 
 if __name__ == "__main__":

@@ -92,12 +92,12 @@ build can leave out whole.
 These lists are the whole of the optional pieces.
 
 **Order.** After Stage 1 comes the move to uwui
-([ADR-0066](0066-opium-moves-to-uwui-before-anything-else.md)). The first public release, 0.1.0, is
-then today's Opium with its desktop on uwui, clean, translated into French and accessible, with Stage
-2's decisions; the phone, still on Compose, gets French with uwui at Stage 3. New functions come after,
-release by release: listening first (with a spike of Widevine on Windows already in Stage 2), then
-Windows, then the library, then Connect with the player without a screen, then Jellyfin and Plex, then
-macOS.
+([ADR-0066](0066-opium-moves-to-uwui-before-anything-else.md)). The first public release, 0.1.0, is then
+today's Opium with its desktop on uwui, clean, translated into French and accessible, with Stage 2's
+decisions; the phone, still on Compose, gets French with uwui at Stage 3. New functions come after,
+release by release: after the phone on uwui, listening first (with a spike of Widevine on Windows
+already in Stage 2), then Windows, then the library, then Connect with the player without a screen, then
+Jellyfin and Plex, then macOS.
 
 Of the new needs, only those the quality bar asks of 0.1.0 belong to the move to uwui, and so to the
 end of uwui's first stage: WCAG 2.2 AA with the high-contrast theme, the translation, remappable
@@ -129,7 +129,7 @@ screen of reference ([ADR-0071](0071-themes-and-the-interface.md)) and the actio
 ## Consequences
 
 - Each optional piece becomes a Cargo feature, and CI builds the combinations that ship.
-- Six outside services are accepted, each off by default: ListenBrainz, Last.fm, MusicBrainz, the Cover
+- Six new outside services are accepted, each off by default: ListenBrainz, Last.fm, MusicBrainz, the Cover
   Art Archive, Wikimedia's and Discord. Jellyfin and Plex are servers the user chooses; UPnP speaks to
   devices on the local network.
 - The public target raises the weight of Stage 2's DRM decision, of the name, and of the stores' rules.

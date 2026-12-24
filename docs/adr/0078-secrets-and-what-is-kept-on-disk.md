@@ -13,9 +13,10 @@ Opium holds Apple Music's `media-user-token`, SoundCloud's OAuth tokens and its 
 Navidrome server's address, user and tokens, the sign-in browsers' profiles with their cookies, the
 Opium Connect keys, and the key that seals downloads. It also keeps the user's history, playlists and
 settings. An audit on 2026-10-31 found secrets that could leave through error messages and stored
-addresses, and files other local users could read. The
-[stage 1 audit](../audits/2026-11-10-stage-1.md) (S9) found that Navidrome's password was used more than
-the documents said, and crossed the network in clear when an address was typed without a scheme.
+addresses, and files other local users could read. The [stage 1 audit](../audits/2026-11-10-stage-1.md)
+(S9) found that Navidrome's password was used more than the documents said, and that the password and
+the salted token, which signs in as well as the password does, crossed the network in clear when an
+address was typed without a scheme.
 
 ## Decision
 
@@ -23,7 +24,7 @@ the documents said, and crossed the network in clear when an address was typed w
 `0700`, aside then renamed over the old one (`desktop::backend::write_private`), under the config folder:
 `apple-music/media-user-token`, `soundcloud/tokens.json` and `soundcloud/datadome`,
 `navidrome/credentials.json`. The sign-in browsers' profiles, the settings, the history, the session and
-the shared state are made private the same way.
+the shared state are made private the same way, those made before included.
 
 **Every token of the desktop is to move to the system's keyring** (Secret Service, Windows'
 credentials), as the phone's sign-ins are already in its vault. Not built yet.
@@ -44,8 +45,8 @@ the server's address, as the other tokens are.
 
 **Secrets go nowhere else**:
 
-- never printed, logged or put in an error message: errors carry no address asked, and a station that
-  fails says so without its signed address;
+- never printed, logged or put in an error message: SoundCloud's errors carry no address asked,
+  and a station that fails says so without its signed address;
 - a Navidrome cover's address is kept and shown unsigned, and signed only as it is fetched;
 - an address holding a user and a password (`https://me:pass@host`) is refused;
 - Apple Music's token goes to Apple's hosts only: a redirect elsewhere is refused.

@@ -57,9 +57,9 @@ sets another in Settings → Devices.
 - **The phone is reachable away from home only while the app shows and a minute after**, so that the
   relay does not keep its radio awake; the desktop is while it runs, within the rule above.
 
-**Resuming and handing over at their best**: playback resumed on whichever device is opened next, at
-the song and the position left, without a gesture; a song handed over live without a gap the ear
-notices, to [the quality bar](0067-the-quality-bar.md)'s figures.
+**Resuming and handing over, which Connect does today, are at their best at Stage 8**: playback resumed
+on whichever device is opened next, at the song and the position left, without a gesture; a song handed
+over live without a gap the ear notices, to [the quality bar](0067-the-quality-bar.md)'s figures.
 
 **A guest on the local network** may join the queue by a code, without being paired and without seeing
 the owner's data, off by default. Its trust model, the code included, is designed first, in an ADR at

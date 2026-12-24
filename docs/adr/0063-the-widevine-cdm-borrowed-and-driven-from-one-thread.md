@@ -19,9 +19,9 @@ profile, and loads it through the interface published in Chromium's sources
 ## Decision
 
 **On the desktop, Opium loads the CDM the user's browser installed** (`crates/widevine`):
-`widevine::locate` looks for Chrome's, Chromium's, Brave's and Vivaldi's
-`WidevineCdm/*/_platform_specific/linux_x64/libwidevinecdm.so`, then in Firefox's profiles, newest
-version first; `WIDEVINE_CDM` names another one.
+`widevine::find_cdm` takes the highest version among the CDMs of the Chromium-family browsers (Brave,
+Chromium, Chrome, Edge, Opera, Vivaldi, most under Flatpak too) and of Firefox's profiles;
+`WIDEVINE_CDM` names another one.
 
 **The host is thin C++, with the logic in Rust, on one thread.** A C++ layer, specific to one version
 of the interface (`cdm::ContentDecryptionModule_11`), implements the interface's classes and only
@@ -31,8 +31,9 @@ when nothing is due, and destroys the instance at shutdown. It is written from
 [its specification](../specs/widevine-host.md).
 
 **Sessions are temporary and nothing persists**: no distinctive identifier, no persistent state, no
-file storage given to the CDM, `SessionType::kTemporary`. Licences are asked for each time a song is
-opened. When a paused song's session closes is in
+file storage given to the CDM, `SessionType::kTemporary`. No licence is kept: one is asked for each time a
+song is played; when, and how fast, is in [ADR-0052](0052-apples-licences-paced-in-one-place.md) and
+[ADR-0060](0060-what-a-fetch-is-for-said-by-the-frozen-window.md). When a paused song's session closes is in
 [ADR-0041](0041-a-paused-protected-songs-session-closes-after-a-long-pause.md).
 
 **On Android the crate is a stub**: the phone's own MediaDrm decrypts, inside ExoPlayer
@@ -60,6 +61,6 @@ opened. When a paused song's session closes is in
 - The CDM is Widevine L3, software: what it decrypts is limited by what the licence allows it, and it
   decrypts at its own pace (about 11.6 times real time, measured in commit `33a995e`, before the
   rewrite). Opium works around neither.
-- `widevine::locate` reads `XDG_CONFIG_HOME`, and looks under `HOME` too: what a test run must set is
-  in [CONTRIBUTING.md](../../CONTRIBUTING.md#what-the-folders-do-not-redirect).
+- `widevine::find_cdm` reads `XDG_CONFIG_HOME`, and looks under `HOME` and in `/opt/google/chrome` too:
+  what a test run must set is in [CONTRIBUTING.md](../../CONTRIBUTING.md#what-the-folders-do-not-redirect).
 - A Windows port needs the CDM's host verification, which this host does not do yet (ROADMAP).

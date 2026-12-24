@@ -31,9 +31,9 @@ and the phone, and dropped.
 Each can be turned off in Settings while staying signed in.
 
 **Jellyfin and Plex join them one day**, at Stage 9. A service stays a crate of Opium's, reviewed and
-tested; no service comes through an extension. Each online service is an optional piece, which a build
-can leave out ([ADR-0068](0068-what-opium-is-to-become.md)). What a service can do, it declares
-([ADR-0057](0057-what-a-service-can-do-declared-by-the-service.md)).
+tested; no service comes through an extension. Each online service is to be an optional piece, which a
+build can leave out, from Stage 2 ([ADR-0068](0068-what-opium-is-to-become.md)). What a service can do,
+it will declare, from Stage 5 ([ADR-0057](0057-what-a-service-can-do-declared-by-the-service.md)).
 
 **YouTube Music is not one of them**: its trial was removed whole.
 

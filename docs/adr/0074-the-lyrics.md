@@ -24,18 +24,17 @@ same name beside it, else the lyrics in its tags (`crates/local`).
 seconds so that another version's lyrics are not taken.
 
 **Only LRCLIB is on unless the user turns the others on** (setting `lyrics_on`). LRCLIB is native;
-NetEase and KuGou are an optional piece, which a build can leave out
+NetEase and KuGou are to be an optional piece, which a build can leave out, from Stage 2
 ([ADR-0068](0068-what-opium-is-to-become.md)). The order the sites are asked in, and whether they come
 before the song's own source, are settings too, shared between the user's devices.
 
-**Lyrics show word by word where the source times the words well enough to follow.** Today that is
-Apple Music alone: the sites' lyrics are shown line by line, as their timing of words is too rough
-(commits `6987da3`, `871ad2b`), and so are the files' and a server's. ADR-0034 said that the files' and
-the sites' came word by word already; the code never did so after 2026-11-04. Navidrome gives words
-from its 0.63, which Opium does not read yet.
+**Lyrics show word by word where the source gives it.** Today only Apple Music's do, though ADR-0034
+said that the files' and the sites' did too: since 2026-11-04 the code drops the words' timing of the
+sites, too rough to follow (commits `6987da3`, `871ad2b`), and of the files (commit `5fd8b4c`). Navidrome
+gives words from its 0.63, which Opium does not read yet.
 
-**Lyrics are translated and transliterated where the service gives that**, and kept with downloads for
-offline use.
+**At Stage 6, lyrics are translated and transliterated where the service gives that**, and kept with
+downloads for offline use.
 
 ## Alternatives considered
 

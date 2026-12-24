@@ -13,17 +13,18 @@ Opium's quality bar. The budgets live in the [ROADMAP](../ROADMAP.md#quality-bar
 is measured; this ADR says how they were chosen.
 
 The owner wants Opium to be the best music player on the market. The first bar, of 2026-11-05, was
-absolute: beating a line by 1 % passed, and no rival was named but Spotify, for the phone's battery.
-A survey of 2026-11-08 found that no player publishes reproducible figures on the time to first
-sound, the gap between tracks, the battery or a handoff between devices. On the desktop, Opium under
-egui already did better than Spotify and Cider on its start, memory, rest and a song playing; on the
-phone it used about twice Spotify's processor time for an Apple Music song.
+absolute: beating a line by 1 % passed, and no rival was named but Spotify, for the phone's battery. A
+survey of 2026-11-08 found that no player publishes reproducible figures on the time to first sound, the
+gap between tracks, the battery or a handoff between devices; Spotify published a median playback
+latency of 265 ms (Kreitz and Niemelä, IEEE P2P 2010). On the desktop, Opium under egui already did
+better than Spotify and Cider on its start, memory, rest and a song playing; on the phone it used about
+twice Spotify's processor time for an Apple Music song.
 
 Limits that a review of the proposal found:
 
 - A window drawn on the GPU costs its driver's memory, which a light GTK player does not pay.
 - A cold Apple Music song needs at least four round trips to Apple before any sound: about 120 to
-  240 ms.
+  240 ms. Searching Apple's catalogue goes through the API that Apple's own player uses.
 - Timing a rival's first sound by recording its output would capture protected sound, against the DRM
   rules and the services' terms.
 - On a display of fixed rate, a late frame shows one refresh later: a bound of 1.5 frames means none
@@ -36,7 +37,7 @@ only loses detail.
 
 | | Lowest | Highest |
 |---|---|---|
-| Desktop | The owner's HP Laptop 17-ca2xxx: AMD Athlon Silver 3050U, its Vega GPU, 4 GiB on one channel; the one uwui measures first | The owner's desktop: 4K at 240 Hz, scale 1.5 |
+| Desktop | The owner's HP Laptop 17-ca2xxx: AMD Athlon Silver 3050U, its Vega GPU, 4 GiB on one channel; the one uwui measures first; held at 60 Hz | The owner's desktop: 4K at 240 Hz, scale 1.5 |
 | Phone | uwui's entry-level phone, today an Android 14 phone of the Helio G99's class (4 GB, 90 Hz) | The owner's Pixel (120 Hz) |
 | Without a screen | A Raspberry Pi 5, bought when its stage comes | |
 
@@ -46,10 +47,12 @@ only loses detail.
   speaks to it. While a device is paired, the relay's ping gets a budget of its own
   ([ADR-0076](0076-opium-connect-at-home-and-away.md)).
 - **A warm start of at most 100 ms** on the high tier, below the method's default of 150 ms.
-- **At most 150 MiB resident at rest**; the peak while scrolling no higher than on 2026-11-05.
+- **At most 150 MiB resident at rest**, so that the 4 GB tier keeps room; the peak while scrolling no
+  higher than on 2026-11-05.
 - **Playing costs only playback**: nothing drawn while hidden; while shown, a frame only when the
   progress moves a pixel or the time a second.
-- A CI job under 20 minutes; full accessibility; HDR stated as unsupported; bad input never a crash.
+- A warm CI run, whose cache hit, under 20 minutes ([ADR-0042](0042-ci-keeps-one-job-of-checks.md));
+  full accessibility; HDR stated as unsupported; bad input never a crash.
 
 **Rivals in two families**, each measured from outside on the owner's desktop and Pixel, each figure
 with its rival's version, the client measured and its date; the lists are confirmed when measured:
@@ -93,9 +96,9 @@ own Android app on the same song, and as Spotify. Measured first by Perfetto's p
 stated margin of noise; hours on one charge checked from time to time. Connect's keepalives and each
 treatment of the sound get a budget of their own.
 
-**The library.** Every budget holds with 100,000 songs on every tier, and with 500,000 on the high
-tier, which come from files and Navidrome, generated for the test. The first scan has a budget of its
-own, apart from the start.
+**The library.** Every budget holds with 100,000 songs on every tier, and with 500,000 on the high tier,
+which come from files and Navidrome, generated for the test. Apple states that its cloud library holds
+up to 100,000 songs (not checked here). The first scan has a budget of its own, apart from the start.
 
 **Handoff between devices.** The music resumes within 10 ms of where it was left, with at most 50 ms
 of silence or overlap between the two devices. Measured on files from both devices' output
@@ -121,7 +124,7 @@ asks that Stock, Spotify and M3E read as Opium's, not as uwui's look.
   natives alone**: no bar for streaming and Connect. **One list for all**: a local player compared on
   lines that mean nothing to it.
 - **1.5 times more frugal than the best native**: memory against players without a GPU, a debt no work
-  would settle. **Beating each line**: a lead of 1 % passes.
+  would settle. **Beating each line, on the network too**: a lead of 1 % passes.
 - **2.5 times everywhere, with preloading**: more network, battery and licences asked for songs never
   played.
 - **Sound proven by hand only**: a regression slips between milestones. **The signal path alone**: a

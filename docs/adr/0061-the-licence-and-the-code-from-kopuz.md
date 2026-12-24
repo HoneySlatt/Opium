@@ -32,11 +32,11 @@ reading, not legal advice.
 **The workspace is licensed GPL-3.0-or-later**, set once in the root `Cargo.toml`
 (`[workspace.package] license`) and in `LICENSE`, since the first commit.
 
-**The code adapted from Kopuz is written again in a clean room**, by an agent that never read Kopuz
-nor the adapted code, from specifications that describe behaviour only
+**The code adapted from Kopuz is written again in a clean room**, by an agent that never read Kopuz nor
+the adapted code, from specifications that describe behaviour only
 ([`docs/specs/`](../specs/README.md)): `cenc`'s `fmp4.rs`, all of `widevine`, and the identified items
-of `apple-music`. Done in M1.10 to M1.12. The method, in
-[the specifications' README](../specs/README.md), holds for any later rewrite:
+of `apple-music`. Done in M1.10 to M1.12. The method, in [the specifications'
+README](../specs/README.md), holds for any later rewrite:
 
 - the clean side reads an allow-list, exported without history;
 - the call sites are renamed beforehand;
@@ -52,7 +52,8 @@ follows Kopuz's `daemon/server/src/cookies/cdp.rs` at `a58c385`; M1.13's
 [comparison of the whole tree](../audits/2026-11-06-kopuz-whole-tree.md) found it. It is used under
 the GPL through the EUPL-1.2's compatibility clause, which lists the GPL-3.0. The crate's
 documentation gives Kopuz's revision, file, copyright and licence; both apps' about screens and the
-README name it. Any code taken from elsewhere says as much at the top of its file.
+README name it. A file that adapts Kopuz's code says so at its top: the project, the
+revision, the path it came from, its copyright and its licence.
 
 **Kopuz stays credited for the facts it found** about Apple's service, which are not code.
 
@@ -82,12 +83,15 @@ README name it. Any code taken from elsewhere says as much at the top of its fil
   asking to add it (AGENTS.md).
 - uwui, under MIT OR Apache-2.0, can be used by Opium. Code goes from uwui into Opium; from Opium
   into uwui only when the owner relicenses it.
-- The owner stays free to choose another licence later, once `DevTools` is written again: until then
-  Opium rests on the EUPL's debated clause for those lines. The clean room stays possible at any time.
+- While the owner is its sole author, Opium can still take another licence, once `DevTools` is written
+  again: until then it rests on the EUPL's debated clause for those lines. Once others have
+  contributed, each contributor's consent is needed
+  ([ADR-0050](0050-contributions-under-githubs-terms-alone.md)). The clean room stays possible at any
+  time.
 - The phone's core holds `browser-signin` too, through `apple-music`, though the phone signs in
   through a WebView: its about screen says the same as the desktop's.
-- Versions before M1.13 stay under GPL-3.0-or-later with the code they had, the public history
-  included.
+- The versions before M1.13, and the public history, hold the code adapted from Kopuz, used under the
+  GPL through the EUPL's clause.
 - A rewrite may still carry what a model remembers of public code: the comparison catches it.
   Behaviour rewritten is verified again with the owner against the real service.
 - What is bundled under other licences ships with its texts: Geist (SIL OFL 1.1) and Lucide (ISC),

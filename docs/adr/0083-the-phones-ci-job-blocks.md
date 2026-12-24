@@ -23,9 +23,10 @@ red CI on `main` fixed before any new work.
 **The job runs at every push and pull request, and a red caused by Google, or by a repository Gradle
 downloads from, counts as any red.**
 
-**The remedy** is in [CONTRIBUTING.md](../../CONTRIBUTING.md#the-checks): the job run again first; then,
-with the owner's go, the version that Google no longer serves moved where it is chosen, in `flake.nix` for
-most tools, in `flake.lock` for platform-tools alone.
+**The remedy** is in [CONTRIBUTING.md](../../CONTRIBUTING.md#the-checks). For Google's SDK, with
+the owner's go: the version it no longer serves is moved where it is chosen, in `flake.nix` for most
+tools, in `flake.lock` for platform-tools alone. For Gradle's repositories: the job is run again first; a
+file whose checksum changed is read, and the verification file written again only with the owner's go.
 
 ## Alternatives considered
 
@@ -37,5 +38,5 @@ most tools, in `flake.lock` for platform-tools alone.
 ## Consequences
 
 - A gap at Google may stop the work on `main` until the version is moved or Google serves it again.
-- What the job costs is in
-  [the measurements](../measurements.md#cis-android-job-with-the-kotlin-and-the-apk-kotlins-ci-2026-11-18).
+- What the job costs is in [the
+  measurements](../measurements.md#cis-android-job-with-the-kotlin-and-the-apk-kotlins-ci-2026-11-18).

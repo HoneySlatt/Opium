@@ -17,16 +17,13 @@ its displays, its phone).
    reported in private, never in an issue ([`SECURITY.md`](SECURITY.md)).
 2. **Clone, then enter the shell** that holds every tool:
 
-   ```sh
-   git clone https://github.com/HoneySlatt/Opium.git && cd Opium
-   nix develop
-   ```
+   ```sh git clone https://github.com/HoneySlatt/Opium.git && cd Opium nix develop ```
 
 3. **Check**: `scripts/check.sh` runs all that CI runs for the desktop; its first run is slow
    ([the commands](#commands)). The phone's is [apart](#the-phones-build).
 4. **Run it on a [throwaway profile](#a-throwaway-profile)**, never on your own: no sign-in, no
-   network, nothing of yours read or written. A few music files copied into a folder, chosen in Settings,
-   are enough to try most of it.
+   network, nothing of yours read or written. A few music files copied into a folder, chosen in
+   Settings, are enough to try most of it.
 5. **Open the pull request.** It proves what can be proved without an account: the checks pass, a
    bug's fix comes with the test that failed before it, new behaviour is tested, and you say how
    you ran it and what you could not check. A change that users see adds
@@ -44,27 +41,27 @@ Development happens on NixOS, under Wayland. Everything runs inside the Nix deve
 
 - `nix develop`, loaded by direnv through `.envrc`: the workspace's shell. It provides Rust (cargo,
   rustc, clippy, rustfmt, rust-analyzer), pkg-config, PipeWire, FFmpeg and libopus to link against,
-  cmake and perl for BoringSSL, libclang for bindgen, git and lychee for the links between
-  Markdown files, `dbus-run-session` for the tests of the one instance, and Python and
-  hyperfine for measurements. Every tool `scripts/check.sh` uses comes from it; the measuring
-  scripts also use the system's `unshare`, the compositor's own command (`niri`, or `yuna` inside
-  [`agent-headless`](#a-headless-compositor)), `adb` for the phone
-  (`nix shell nixpkgs#android-tools`) and `heaptrack` for the memory's detail.
+  cmake and perl for BoringSSL, libclang for bindgen, git and lychee for the links between Markdown
+  files, `dbus-run-session` for the tests of the one instance, and Python and hyperfine for
+  measurements. Every tool `scripts/check.sh` uses comes from it; the measuring scripts also use the
+  system's `unshare`, the compositor's own command (`niri`, or `yuna` inside
+  [`agent-headless`](#a-headless-compositor)), `adb` for the phone (`nix shell
+  nixpkgs#android-tools`) and `heaptrack` for the memory's detail.
 - `nix develop .#android`: the phone's shell, x86_64 only. It provides Rust with the Android
   targets, `cargo-ndk`, the Android SDK and NDK (Google's, under its own licence, accepted for this
   shell only), JDK 17 and Gradle 9.
 - `nix develop .#fuzz`: a nightly Rust and `cargo-fuzz`, for [fuzzing](#fuzzing) only
   ([ADR-0064](docs/adr/0064-the-parsers-of-untrusted-data-fuzzed-two-ways.md)).
 
-Rust comes from two places, moved together ([ADR-0055](docs/adr/0055-rust-1-100-after-final-sign-outs.md)):
-`desktopRust` in `flake.nix` names the version nixpkgs provides to the workspace's shell and the Nix
-package; the phone's shell takes the latest stable of the locked rust-overlay. To move them, change
-that name, run `nix flake update`, then every check of both platforms and `nix build`, which CI does
-not run. The lock also moves Gradle, whose own libraries the
-[verification file](#the-phones-build) lists. While 1.100 is not nixpkgs' default, its binary cache
-lacks 1.100's clippy and rustfmt: each CI run compiles them, 9 minutes, and so does a machine whose
-Nix store was cleaned. Moving the lock once nixpkgs' default is 1.100 ends it
-([debt](docs/debt.md#not-waiting-for-a-stage)).
+Rust comes from two places, moved together
+([ADR-0055](docs/adr/0055-rust-1-100-after-final-sign-outs.md)): `desktopRust` in `flake.nix` names
+the version nixpkgs provides to the workspace's shell and the Nix package; the phone's shell takes
+the latest stable of the locked rust-overlay. To move them, change that name, run `nix flake
+update`, then every check of both platforms and `nix build`, which CI does not run. The lock also
+moves Gradle, whose own libraries the [verification file](#the-phones-build) lists. While 1.100 is
+not nixpkgs' default, its binary cache lacks 1.100's clippy and rustfmt: each CI run compiles them,
+9 minutes, and so does a machine whose Nix store was cleaned. Moving the lock once nixpkgs' default
+is 1.100 ends it ([debt](docs/debt.md#not-waiting-for-a-stage)).
 
 What the app needs besides, at run time (the [README](README.md#requirements) says it for users):
 
@@ -78,8 +75,9 @@ The app keeps its files in three folders, each following its XDG variable:
 
 - `$XDG_CONFIG_HOME/opium`: settings, themes, sign-ins, the sign-in browsers' profiles,
   `connect.json`, `shared.json`, `playlists.json`, the playlists' chosen covers (`covers/`), Apple's
-  first-seen times (`apple-seen.json`), files that did not read set aside (`*.bad`, `*.bad.1`…),
-  the session, and `instance.lock`, which one instance holds per profile ([ADR-0081](docs/adr/0081-one-instance-per-profile.md)).
+  first-seen times (`apple-seen.json`), files that did not read set aside (`*.bad`, `*.bad.1`…), the
+  session, and `instance.lock`, which one instance holds per profile
+  ([ADR-0081](docs/adr/0081-one-instance-per-profile.md)).
 - `$XDG_CACHE_HOME/opium`: the library as last read, covers, animated covers, the files' index,
   `exit.log`.
 - `$XDG_DATA_HOME/opium`: downloads.
@@ -103,13 +101,13 @@ scripts/check.sh docs       # the documents only: sizes, ADRs' index, changelog,
   errors, the build and the tests, and the code documentation with warnings as errors. Its head
   says what it checks and what it does not.
 - `scripts/check.sh docs` checks the documents alone. It fails when `AGENTS.md` passes 1,500 words
-  or `docs/PLAN.md` 2,000 (`wc -w`): every agent reads both at every session, so their size is
-  paid each time. Then it checks that the ADRs' index matches the ADRs and that none in force is amended by
-  another (`scripts/adr-index.py`), that each changelog fragment reads
-  (`scripts/changelog.py`), and the links between the tracked Markdown files (lychee, offline,
-  anchors included). Shorten a file that fails by moving its detail to its home: finished
-  milestones to [`docs/history.md`](docs/history.md), debt to [`docs/debt.md`](docs/debt.md),
-  commands to this file.
+  or `docs/PLAN.md` 2,000 (`wc -w`): every agent reads both at every session, so their size is paid
+  each time. Then it checks that the ADRs' index matches the ADRs and that none in force is amended
+  by another (`scripts/adr-index.py`), that each changelog fragment reads (`scripts/changelog.py`),
+  and the links between the tracked Markdown files (lychee, offline, anchors included). Shorten a
+  file that fails by moving its detail to its home: finished milestones to
+  [`docs/history.md`](docs/history.md), debt to [`docs/debt.md`](docs/debt.md), commands to this
+  file.
 - `scripts/check.sh android` runs clippy on `opium-ffi` for arm64 Android, warnings as errors, in
   `target-android`: the phone's core builds without the desktop's crates. Then it runs
   `./android/build-core.sh` and `gradle --no-daemon testDebugUnitTest assembleRelease`
@@ -118,25 +116,24 @@ scripts/check.sh docs       # the documents only: sizes, ADRs' index, changelog,
   changed) fails here, as do the JVM tests, R8 and lint's fatal checks of the release build. What
   breaks only when the app runs on the phone is still checked by hand. Gradle needs the network for
   what its cache lacks. The release APK is left in `android/app/build`, as by hand.
-- CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs
-  `nix develop --no-update-lock-file --command scripts/check.sh` on every push to `main`, every
-  pull request, and every Monday at 06:53 UTC, but for a push or a pull request that changes only
-  Markdown files. The flag makes an incomplete `flake.lock` an error instead of a silent update.
-  A second job runs `scripts/check.sh android` in `nix develop .#android` at the same times. It
-  uploads nothing it builds, the APK included; like the first, it caches Cargo's downloads and its
-  target folder. Gradle's cache is not kept: an empty one checks the verification file as a fresh
-  clone resolves it.
-  cache.nixos.org holds none of Google's SDK but an old `sdk-tools` archive, so each run downloads
-  the rest from Google: a version missing from Google's server fails that job, as it did by hand on
-  2026-11-04 and 2026-11-05. That red blocks work as any other
-  ([ADR-0083](docs/adr/0083-the-phones-ci-job-blocks.md)). The fix, with
-  the owner's go, is a version that Google serves, chosen in `flake.nix` where it can be: the NDK,
-  the build-tools and the platform are pinned there (`ndk`, `buildTools`, `platformVersions`), and
-  CMake and the command-line tools can be (`cmakeVersions`, `cmdLineToolsVersion`, arguments of
-  `composeAndroidPackages`), each among the versions nixpkgs' `androidenv` lists in its
-  `repo.json`. Only platform-tools has a single version there: for it, a newer nixpkgs in
-  `flake.lock`, which also moves the desktop's and the fuzzing shell's tools and the packaged app,
-  but not the Android shell's Rust, which rust-overlay pins.
+- CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `nix develop
+  --no-update-lock-file --command scripts/check.sh` on every push to `main`, every pull request, and
+  every Monday at 06:53 UTC, but for a push or a pull request that changes only Markdown files. The
+  flag makes an incomplete `flake.lock` an error instead of a silent update. A second job runs
+  `scripts/check.sh android` in `nix develop .#android` at the same times. It uploads nothing it
+  builds, the APK included; like the first, it caches Cargo's downloads and its target folder.
+  Gradle's cache is not kept: an empty one checks the verification file as a fresh clone resolves
+  it. cache.nixos.org holds none of Google's SDK but an old `sdk-tools` archive, so each run
+  downloads the rest from Google: a version missing from Google's server fails that job, as it did
+  by hand on 2026-11-04 and 2026-11-05. That red blocks work as any other
+  ([ADR-0083](docs/adr/0083-the-phones-ci-job-blocks.md)). The fix, with the owner's go, is a
+  version that Google serves, chosen in `flake.nix` where it can be: the NDK, the build-tools and
+  the platform are pinned there (`ndk`, `buildTools`, `platformVersions`), and CMake and the
+  command-line tools can be (`cmakeVersions`, `cmdLineToolsVersion`, arguments of
+  `composeAndroidPackages`), each among the versions nixpkgs' `androidenv` lists in its `repo.json`.
+  Only platform-tools has a single version there: for it, a newer nixpkgs in `flake.lock`, which
+  also moves the desktop's and the fuzzing shell's tools and the packaged app, but not the Android
+  shell's Rust, which rust-overlay pins.
 - The same job's Gradle downloads, at every run, from the repositories of
   [`android/settings.gradle.kts`](android/settings.gradle.kts): Google's Maven, Maven Central, the
   Gradle Plugin Portal and the GitHub branch of `rustls-platform-verifier`. A red caused by one of
@@ -145,14 +142,13 @@ scripts/check.sh docs       # the documents only: sizes, ADRs' index, changelog,
   changed: read what changed, and only with the owner's go write the
   [verification file](#the-phones-build) again.
 - [`documents.yml`](.github/workflows/documents.yml) runs `scripts/check.sh docs` at every push to
-  `main` and on every pull request, documents only included, with lychee and Python from the pinned nixpkgs: a minute or two,
-  where the whole check takes ten or more.
-- The weekly run tells a project at rest that a dependency or CI's environment has changed: a
-  broken build or a moved toolchain, not a new advisory, which nothing checks before Stage 2's
-  `cargo deny` ([debt](docs/debt.md)).
-  GitHub stops scheduled runs after 60 days without activity on a public repository, which this one
-  is; a click in the Actions tab starts them again. Its runs cost nothing: GitHub's standard
-  machines are free for a public repository.
+  `main` and on every pull request, documents only included, with lychee and Python from the pinned
+  nixpkgs: a minute or two, where the whole check takes ten or more.
+- The weekly run tells a project at rest that a dependency or CI's environment has changed: a broken
+  build or a moved toolchain, not a new advisory, which nothing checks before Stage 2's `cargo deny`
+  ([debt](docs/debt.md)). GitHub stops scheduled runs after 60 days without activity on a public
+  repository, which this one is; a click in the Actions tab starts them again. Its runs cost
+  nothing: GitHub's standard machines are free for a public repository.
 - CI sets `CARGO_PROFILE_DEV_DEBUG=0` (the tests' binaries without debug info) and
   `CARGO_INCREMENTAL=0` (no incremental data, which a fresh runner never reuses): the same checks in
   a smaller, faster build. Set them locally to reproduce a CI build.
@@ -196,10 +192,9 @@ In `nix develop .#android`:
   `target-android`, then generates the Kotlin bindings with UniFFI into the app's generated
   sources.
 - `testDebugUnitTest` runs the app's JVM tests, on JUnit 5 with kotlin-test (the owner's go,
-  2026-11-10), both for the tests
-  only and never in the APK. They check the data layer's decisions that need no Android
-  (`data/Rules.kt`), on the computer: no phone, no emulator. They need the bindings
-  `build-core.sh` makes. AGP 9 makes unit tests for the debug build only; the task compiles
+  2026-11-10), both for the tests only and never in the APK. They check the data layer's decisions
+  that need no Android (`data/Rules.kt`), on the computer: no phone, no emulator. They need the
+  bindings `build-core.sh` makes. AGP 9 makes unit tests for the debug build only; the task compiles
   classes and builds no APK. `scripts/check.sh android` runs them, after `build-core.sh`.
 - Gradle checks every file it resolves, plugins and test libraries included, against its SHA-256
   in [`android/gradle/verification-metadata.xml`](android/gradle/verification-metadata.xml), and
@@ -208,11 +203,9 @@ In `nix develop .#android`:
   is added or changes version, write the file again over the build and the tests, every task run
   again so that each resolves what it uses, with an empty Gradle cache, as CI's:
 
-  ```sh
-  home=$(mktemp -d)
-  (cd android && GRADLE_USER_HOME=$home gradle --no-daemon --write-verification-metadata sha256 --rerun-tasks assembleRelease testDebugUnitTest)
-  rm -r "$home"
-  ```
+  ```sh home=$(mktemp -d) (cd android && GRADLE_USER_HOME=$home gradle --no-daemon
+  --write-verification-metadata sha256 --rerun-tasks assembleRelease testDebugUnitTest) rm -r
+  "$home" ```
 
   A warm cache resolves some libraries' metadata differently and hides what an empty one needs:
   written over the owner's cache, the file lacked 11 metadata files of 10 Maven BOMs and parent
@@ -290,11 +283,11 @@ headless scripts/measure/power-compare.sh <profile> <out>     # GPU power, close
   names one: the search would otherwise find the owner's under `$HOME`. The figures before M1.15 do
   not say whether one was loaded.
 - `<profile>` is a [throwaway profile](#a-throwaway-profile)'s folder, the scripts run inside
-  `agent-headless`, which gives no network; or a
-  [copy of the owner's profile](#tests-on-a-copy-of-the-owners-profile) made by
-  `scripts/measure/copy-profile.sh`, with the owner's go. The figures at rest recorded before the
-  stage 1 audit were taken online; offline Opium wakes more
-  ([measurements](docs/measurements.md#1-at-rest-cpu-time-and-wake-ups)): compare like with like.
+  `agent-headless`, which gives no network; or a [copy of the owner's
+  profile](#tests-on-a-copy-of-the-owners-profile) made by `scripts/measure/copy-profile.sh`, with
+  the owner's go. The figures at rest recorded before the stage 1 audit were taken online; offline
+  Opium wakes more ([measurements](docs/measurements.md#1-at-rest-cpu-time-and-wake-ups)): compare
+  like with like.
 - **Every figure says which machine took it, and what else ran.** The scripts record the machine and
   the load other programs put on it, before and during a run (`scripts/measure/load.py`), and say
   `DISTURBED` on standard error when a build, a game or another session weighed on it: take that
@@ -346,7 +339,8 @@ WAYLAND_DISPLAY=wayland-0 OPIUM_MEASURE_PIXELS=3840x2160 \
   albums, and sets the interface's scale so that the window draws at 1.65 pixels a point, the
   owner's, on a display of the scale given: 1.5 for the owner's, 1 (the default) for a headless
   compositor. `frames.py` leaves out a run drawn at another scale.
-- What uwui repeats, to be compared ([the figures](docs/measurements.md#the-figures-to-beat-on-uwui-m114-2026-11-07)):
+- What uwui repeats, to be compared ([the
+  figures](docs/measurements.md#the-figures-to-beat-on-uwui-m114-2026-11-07)):
   - the conditions: the library of `library.py`, nothing played and no song shown, the Stock theme,
     the window full screen on the same display, at 1.65 pixels a point, no variable refresh, the
     GPU's power level as it was (`/sys/class/drm/card1/device/power_dpm_force_performance_level`
@@ -413,8 +407,9 @@ The desktop app saves its own window once it has had time to load, then quits
 
 The three XDG variables move every file the app keeps. They do **not** move:
 
-- **the session bus**: the MPRIS name, which an older Opium, from before [ADR-0081](docs/adr/0081-one-instance-per-profile.md),
-  lets a newer one take; and **the keyring**, whose one item "Opium downloads" holds the key every download is sealed with;
+- **the session bus**: the MPRIS name, which an older Opium, from before
+  [ADR-0081](docs/adr/0081-one-instance-per-profile.md), lets a newer one take; and **the keyring**,
+  whose one item "Opium downloads" holds the key every download is sealed with;
 - **the network**: Opium Connect announces the app on the local network and through iroh. A fresh
   profile is a new device on the owner's phone; a copied `connect.json` *is* the owner's computer,
   which merges into the phone's real history, playlists and session;
@@ -531,8 +526,8 @@ setsid -f <the program pgrep showed> >/dev/null 2>&1   # started again, detached
 
 The phone is the owner's daily device, reached over `adb` only with the owner's go.
 
-- Install the release build only:
-  `adb install -r android/app/build/outputs/apk/release/app-release.apk`.
+- Install the release build only: `adb install -r
+  android/app/build/outputs/apk/release/app-release.apk`.
 - Then check that `adb shell dumpsys package io.github.honeyslatt.opium | grep pkgFlags` shows no
   `DEBUGGABLE`.
 - Before each batch of taps (`adb shell input`), right before it, check that Opium is the focused
@@ -553,9 +548,7 @@ from opening. The cause is not found. What follows is decided in
 - Read `exit.log` first, then, from a run on a throwaway profile with `OPIUM_CORE_DUMPS=1`, the core
   dump, before guessing:
 
-  ```sh
-  coredumpctl list opium
-  coredumpctl gdb opium                 # then `thread apply all bt`
+  ```sh coredumpctl list opium coredumpctl gdb opium                 # then `thread apply all bt`
   ```
 
 - One hang seen was still inside eframe's teardown, with the Mesa OpenGL driver's threads alive.
@@ -572,14 +565,15 @@ from opening. The cause is not found. What follows is decided in
 - **The owner's shell is zsh**: an unquoted `$var` is not split into words, and a word starting with
   `=` is replaced by a command's path (`echo ====` fails). Quote, or run scripts with bash.
 - **A test build started on a profile where Opium already runs exits at once**: it raised the
-  running window, or says the bus did not reach it ([ADR-0081](docs/adr/0081-one-instance-per-profile.md)). On a throwaway profile it runs beside
-  the owner's; a second launch there, on the owner's bus, reaches the owner's, which holds the
-  media controls' name.
+  running window, or says the bus did not reach it
+  ([ADR-0081](docs/adr/0081-one-instance-per-profile.md)). On a throwaway profile it runs beside the
+  owner's; a second launch there, on the owner's bus, reaches the owner's, which holds the media
+  controls' name.
 - **A test `XDG_CONFIG_HOME` does not hide the owner's Widevine CDM**: the search also looks in
   Chrome's install folder and under `$HOME`. `WIDEVINE_CDM=/nonexistent` loads none.
 - **The screenshot mode may never save**: it waits for frames the compositor may not send. Its
-  record of runs is in [the debt](docs/debt.md); in
-  [a headless Yuna](#a-headless-compositor) it saved every time.
+  record of runs is in [the debt](docs/debt.md); in [a headless Yuna](#a-headless-compositor) it
+  saved every time.
 - **Take frame times on a real display**: the headless compositor used before Yuna added late frames
   of its own ([measured](docs/measurements.md#the-desktop-window-under-egui)), and Yuna's pacing is
   not measured.

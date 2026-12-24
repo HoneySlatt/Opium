@@ -26,6 +26,9 @@ by both on the owner's 240 Hz display:
 | Playing, window in the background | 0.00 % | 6.5 % | 0 / 28 |
 | Animated cover, 25 fps | 9.1 % | 12.4 % | 25 / 25 |
 
+GPUI drew at scale 2 on this 1.5× monitor, 1.78 times egui's pixels, and could not update a texture in
+place (0.80 ms per animated-cover frame against egui's 0.002 ms).
+
 The owner chose to migrate anyway, about 20,000 lines were ported on a patched fork, and the same day
 set GPUI aside for all of their applications: they move onto uwui, the UI framework of their own
 engine ([ADR-0066](0066-opium-moves-to-uwui-before-anything-else.md)). Work on egui or Compose now
@@ -50,10 +53,13 @@ replaces it, and no other toolkit is started:
 - for the measure of its frames before the port: a frame-time record and a scripted scroll, removed
   with egui;
 - for the messages of [ADR-0060](0060-what-a-fetch-is-for-said-by-the-frozen-window.md), which show
-  nothing new.
+  nothing new;
+- mechanically, where a milestone of the wait changes what the window calls, showing nothing new
+  ([ADR-0051](0051-what-opium-builds-while-it-waits-for-uwui.md)).
 
 **The phone's Compose screens (`ui/`) are frozen likewise**, until uwui replaces them, screen by
-screen. They change only to fix a loss of data, a crash or a security flaw.
+screen. They change only to fix a loss of data, a crash or a security flaw, or mechanically, as the
+desktop window does.
 
 **What is not frozen**: the shared workings (`crates/desktop`, `player`, `connect`, `synced`,
 `opium-core`, the services), the documents, and the phone's Kotlin system layer: playback (ExoPlayer,
@@ -73,8 +79,9 @@ on the branch `spike/gpui`.
 - **Staying on egui for good**: no identity for agents to read and drive, no screen-reader names, and
   a framework apart from the owner's other applications.
 - **Working on the windows as before**: sooner better, and each fix done again on uwui.
-- **A scripted screenshot mode** that scrolls, clicks and types, or **an MCP server inside the egui
-  window**: chosen for a day, then dropped, as code in egui thrown away at the move.
+- **A scripted screenshot mode** that scrolls, clicks and types: chosen, then dropped the same day, as
+  code in egui thrown away at the move. **An MCP server inside the egui window**: rejected, as more
+  code thrown away likewise.
 - **Freezing the whole Android app**: the system layer, which survives any toolkit, would stop too.
 
 ## Consequences
@@ -84,6 +91,7 @@ on the branch `spike/gpui`.
   on the phone, recompositions, accessibility labels, touch targets, the M3E screens.
 - egui lays everything out again at each frame and keeps no identity for its elements: agents cannot
   read or drive the window, and screen readers get no names.
+- Until the move, input to response stays unmeasurable.
 - Fixes to the workings go to `crates/desktop`. The interface's state and logic are taken out of
   `app.rs` as part of the move, not before.
 - Text needs the system's fonts for scripts Geist lacks, found through `fc-list`.

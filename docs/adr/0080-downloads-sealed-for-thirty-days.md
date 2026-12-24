@@ -12,11 +12,11 @@ songs kept for offline listening.
 
 Navidrome's files and SoundCloud's original uploads come unencrypted. Apple Music's songs and
 SoundCloud's encrypted streams come through Widevine, whose licences on the desktop are temporary
-([ADR-0063](0063-the-widevine-cdm-borrowed-and-driven-from-one-thread.md)): keeping them playable offline
-means keeping them decrypted in some form. On the phone (Widevine L1), a spike on 2026-11-03 found that
-Apple and SoundCloud refuse an offline licence. The
-[stage 1 audit](../audits/2026-11-10-stage-1.md) (S5) then found that a clock set back played an expired
-song again.
+([ADR-0063](0063-the-widevine-cdm-borrowed-and-driven-from-one-thread.md)): keeping them playable
+offline means keeping them decrypted in some form. On the phone (Widevine L1), a spike on 2026-11-03
+found that Apple and SoundCloud refuse an offline licence. The [stage 1
+audit](../audits/2026-11-10-stage-1.md) (S5) then found that a clock set back played an expired song
+again.
 
 ## Decision
 
@@ -54,9 +54,9 @@ what comes, as it seals its own downloads (`connect::lend`). Unencrypted songs t
 **The CDM's pace is accepted**: Apple's songs download no faster than the CDM decrypts; the next song's
 licence and first bytes are fetched meanwhile.
 
-**Downloads are made by hand**, an album or a playlist, showing what part of it can be kept (as "23 of
-30"). **An offline mode turned on by hand** shows and plays only what is available and tries no network.
-Both come at Stage 6.
+**Downloads are made by hand**, an album or a playlist. At Stage 6 come the part of it that can be kept,
+shown (as "23 of 30"), and **an offline mode turned on by hand**, which shows and plays only what is
+available and tries no network.
 
 ## Alternatives considered
 

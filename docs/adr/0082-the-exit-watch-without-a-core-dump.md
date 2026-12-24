@@ -54,7 +54,8 @@ throwaway profile, where no real secret is in memory.
 - **Not dumpable** (`prctl(PR_SET_DUMPABLE, 0)`): no dump is even attempted, and other processes of the
   user can no longer read Opium's memory; but xdg-desktop-portal then refuses every call, the folder and
   file windows with it (its issue 1490, which its maintainers keep on purpose). **Both, as ssh-agent
-  does**: the portal lost too.
+  does**: the strongest, but the portal lost too, unless the file windows are made without it, which the
+  frozen window rules out until the move.
 
 ## Consequences
 

@@ -16,7 +16,7 @@ the move to uwui.
 **uwui** (formerly slime-ui) is the owner's own UI framework, the base of the interfaces of all of
 their projects: SlimeEngine's editor and games, the launcher Slatty, Pluto's client, Opium. It is
 under MIT OR Apache-2.0, and is built in SlimeEngine's repository until its code moves to one of its
-own, at the end of SlimeEngine's Stage 6d. Its decisions are kept there. What of them shapes Opium's
+own, during SlimeEngine's Stage 6d. Its decisions are kept there. What of them shapes Opium's
 move:
 
 - **The programs of uwui's first stage come after Stage 6d**: Opium on the desktop and its Android
@@ -25,8 +25,9 @@ move:
   which uwui provides, runs the program. On Android the program stays a Kotlin program, which keeps
   its lifecycle, services, media session, Android Auto, MediaDrm and notifications; uwui draws, by
   Vulkan or GLES, in a surface that Kotlin gives it, so that screens move one at a time.
-- **uwui's targets** are Linux, Windows, Android phones and the web in a canvas. Android TV, consoles,
-  Android Auto and CarPlay stay interfaces the system imposes, fed by the core and the native layer.
+- **uwui's targets** are Linux, Windows, Android phones and the web in a canvas, then macOS at its 1.0
+  ([ADR-0068](0068-what-opium-is-to-become.md)). Android TV, consoles, Android Auto and CarPlay stay
+  interfaces the system imposes, fed by the core and the native layer.
 - **Each port must run at least as well as on its present framework**, on figures measured first:
   start-up, frame times while scrolling and animating, memory (SlimeEngine's ADR-0178).
 

@@ -10,11 +10,11 @@
 This ADR states whole, and unchanged, what three ADRs decided between 2026-10-31 and 2026-11-07 about
 how Opium looks.
 
-The first window had one look, Apple Music's, recoloured by the user's desktop theme switch, Amane. The
-owner wanted drastically different looks beside it, a Spotify one first, without forking the
-interface, and the same looks on the phone. A look is more than colours: Spotify's has its library in a
-sidebar, search in the top bar, a docked player bar and a Now Playing panel, where Apple Music's has
-none of them in the same place.
+The first window had one look, Apple Music's, recoloured by the user's desktop theme switch, Amane,
+through the `theme.toml` it writes in Opium's config folder. The owner wanted drastically different
+looks beside it, a Spotify one first, without forking the interface, and the same looks on the phone. A
+look is more than colours: Spotify's has its library in a sidebar, search in the top bar, a docked
+player bar and a Now Playing panel, where Apple Music's has none of them in the same place.
 
 uwui's core ships one sober look. Glass, Material 3 Expressive and Pro become its official themes, each
 a crate of its own; the glass material is an effect of its core. It also asks for a fifth *screen of
@@ -59,11 +59,11 @@ theme, chosen when the system asks ([ADR-0068](0068-what-opium-is-to-become.md))
 **The desktop and the phone keep two interfaces**, both on uwui, over the same Rust core. What counts
 most: the cover flying from one screen to the next, gestures that drive animations and interrupt them
 without a jump, glass materials, haptics on the phone. On the desktop, a mini-player and an icon in the
-system's tray.
+system's tray come at Stage 6.
 
 **When state changes while the user looks** (a library syncing, another device editing the queue,
-search results arriving service by service), the screen changes in place, animated, what the user looks
-at and the selection kept.
+search results arriving service by service), from Stage 5, on uwui, the screen changes in place, animated,
+what the user looks at and the selection kept.
 
 **At start, Opium returns where the user was**: besides the song, its position and the panels, which
 come back today, the page, the scroll, the selection and the window's size.

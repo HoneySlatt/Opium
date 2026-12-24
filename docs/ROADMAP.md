@@ -241,7 +241,7 @@ push, and the rename to Opium is committed with the owner's data moved.
 - The checks green: the workspace formatted once, dead code removed, the documentation's broken
   links fixed, the flaky test fixed
 - The rename committed, the repository renamed to `HoneySlatt/Opium`, the owner's data on both
-  devices moved to the new names ([ADR-0023](adr/0023-the-rename-to-opium.md))
+  devices moved to the new names ([ADR-0049](adr/0049-the-apps-names-and-its-desktop-id.md))
 - The Android dev shell building again from an empty store, and the phone's core checked
 - What the desktop app needs from a UI framework, in the repository, for SlimeEngine's Stage 6d
   ([`ui-framework-needs.md`](ui-framework-needs.md))
@@ -392,7 +392,7 @@ stage's start.
 - The signal path, shown today, naming each treatment, and proving the sound unchanged when
   nothing changes it; each song's quality shown in plain text in the lists, the album pages and the
   song playing, with the copy that plays
-- Lyrics word by word from Navidrome too (its 0.63 and later), as from the other sources today,
+- Lyrics word by word from Navidrome too (its 0.63 and later), as from Apple Music today,
   translated and transliterated where the service gives it, kept with downloads
 - An offline mode turned on by hand; a download shows what part of a collection can be kept
 - On the phone: bit-perfect USB output from Android 14, an explicit option, off by default; a
