@@ -112,6 +112,53 @@ fn what_a_newer_build_wrote_is_written_back() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A device of a kind this build doesn't know is shown as a computer, and stays of its kind when it
+/// comes back as shown.
+#[test]
+fn a_kind_not_known_is_shown_as_a_computer_and_kept() {
+    let dir = folder(&CONNECT.replacen("\"Phone\"\n", "\"Tablet\"\n", 1));
+    let mut store = Store::open(&dir);
+    let tablet = store.paired().find(|d| d.id == "00000000000000bb").unwrap();
+    assert_eq!(tablet.kind, DeviceKind::Computer);
+    store.update(&tablet);
+    let text = std::fs::read_to_string(dir.join(FORMAT.file)).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(text.contains("\"Tablet\""));
+}
+
+/// The file holds keys: the user's alone, it says its version from the first opening on.
+#[test]
+fn the_file_is_the_users_alone_and_says_its_version() {
+    use std::os::unix::fs::PermissionsExt;
+    for new in [true, false] {
+        let dir = folder(CONNECT);
+        if new {
+            std::fs::remove_file(dir.join(FORMAT.file)).unwrap();
+        }
+        drop(Store::open(&dir));
+        let path = dir.join(FORMAT.file);
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let files = std::fs::read_dir(&dir).unwrap().count();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(mode & 0o777, 0o600);
+        assert!(text.starts_with("{\n  \"version\": 1,"), "{text}");
+        assert_eq!(files, 1, "no copy of a file at this version");
+    }
+}
+
+/// Whatever the file says of its version but a later one costs no pairing.
+#[test]
+fn a_version_that_is_no_number_costs_no_pairing() {
+    for said in ["-1", "\"1\"", "1.0", "null"] {
+        let dir = folder(&CONNECT.replacen('{', &format!("{{\"version\": {said},"), 1));
+        let store = Store::open(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(store.id(), "00000000000000aa", "{said}");
+        assert_eq!(store.paired().count(), 2, "{said}");
+    }
+}
+
 /// A folder opened all the same, though the apps refuse it first: the file isn't touched.
 #[test]
 fn a_later_versions_pairings_are_never_written_over() {

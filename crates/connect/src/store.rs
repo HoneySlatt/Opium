@@ -25,7 +25,7 @@ pub const FORMAT: Format = Format {
 #[derive(Serialize, Deserialize, Default)]
 struct Saved {
     /// [`FORMAT`]'s, once written.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "kept::version_judged")]
     version: u32,
     id: String,
     /// This device's secret key on iroh, in hex: see `away`.
