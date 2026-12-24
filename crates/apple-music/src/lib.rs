@@ -14,7 +14,7 @@ mod motion;
 mod playback;
 mod radio;
 mod resume;
-mod seen;
+pub mod seen;
 pub use seen::SeenElsewhere;
 #[cfg(test)]
 mod mutation_tests;

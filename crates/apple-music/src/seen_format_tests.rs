@@ -1,5 +1,5 @@
-//! `apple-seen.json` as the first version of its format wrote it, in `formats/`, by the build of
-//! 2026-12-24: every later build reads it
+//! `apple-seen.json` as each version of its format wrote it, in `formats/`: every later build reads
+//! them
 //! ([ADR-0087](../../../docs/adr/0087-the-files-formats-and-versions.md)).
 
 use super::*;
@@ -15,14 +15,45 @@ fn times() -> HashMap<String, String> {
     ])
 }
 
+const SEEN_2: &str = include_str!("../formats/apple-seen.v2.json");
+
+fn file(text: &str) -> PathBuf {
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let name = format!("seen-formats-{}-{n}", std::process::id());
+    let dir = std::env::temp_dir().join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(FORMAT.file);
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
 #[test]
-fn the_times_are_written_and_read_as_their_first_version() {
-    let kept: serde_json::Value = serde_json::from_str(SEEN).unwrap();
-    assert_eq!(serde_json::to_value(times()).unwrap(), kept);
-    let path = std::env::temp_dir().join(format!("seen-formats-{}.json", std::process::id()));
-    std::fs::write(&path, SEEN).unwrap();
-    let seen = Seen::open(path.clone(), None);
-    let _ = std::fs::remove_file(&path);
-    assert_eq!(seen.times, times());
-    assert!(!seen.first, "what was seen is known, not a first run");
+fn every_version_is_read_and_the_last_written() {
+    for (text, copied) in [(SEEN, true), (SEEN_2, false)] {
+        let path = file(text);
+        let mut seen = Seen::open(path.clone(), None);
+        assert_eq!(seen.kept.times, times());
+        assert!(!seen.first, "what was seen is known, not a first run");
+        // One less: written again.
+        seen.when(&["i.AbC".into()]);
+        let written = std::fs::read_to_string(&path).unwrap();
+        let copy = std::fs::read_to_string(path.with_extension("json.v1")).ok();
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+        assert_eq!(
+            written,
+            r#"{"version":2,"times":{"i.AbC":"2026-11-10T10:00:00Z"}}"#
+        );
+        assert_eq!(copy.as_deref(), copied.then_some(SEEN), "as it was before");
+    }
+}
+
+#[test]
+fn a_newer_builds_file_is_never_written_over() {
+    let newer = r#"{"version":3,"times":[]}"#;
+    let path = file(newer);
+    Seen::open(path.clone(), None).when(&["a".into()]);
+    let after = std::fs::read_to_string(&path).unwrap();
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    assert_eq!(after, newer);
 }

@@ -350,7 +350,7 @@ impl Session {
             let apple = Arc::new(AppleMusic::connect(&user_token).await?);
             if let Some(dir) = self.dir.read().unwrap_or_else(|e| e.into_inner()).clone() {
                 apple.keep_seen_in(
-                    dir.join("apple-seen.json"),
+                    dir.join(apple_music::seen::FORMAT.file),
                     Some(Arc::new(SeenShared(self.own.clone()))),
                 );
             }

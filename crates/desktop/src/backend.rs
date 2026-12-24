@@ -1244,7 +1244,7 @@ async fn connect(seen: Arc<dyn apple_music::SeenElsewhere>) -> Ended {
     };
     let (am, told) = match AppleMusic::connect(token.trim()).await {
         Ok(am) => {
-            am.keep_seen_in(crate::settings::dir().join("apple-seen.json"), Some(seen));
+            am.keep_seen_in(crate::settings::dir().join(apple_music::seen::FORMAT.file), Some(seen));
             let told = Reply::Connected {
                 storefront: am.storefront().to_owned(),
             };

@@ -11,7 +11,40 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use opium_core::files::{Mode, write_whole};
+use opium_core::files::Mode;
+use opium_core::kept::{self, Format, More};
+use serde::{Deserialize, Serialize};
+
+/// The file the times are kept in, at the version this build writes. The
+/// first held the times alone, with no room for a version.
+pub const FORMAT: Format = Format {
+    file: "apple-seen.json",
+    version: 2,
+};
+
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    version: u32,
+    times: HashMap<String, String>,
+    #[serde(flatten)]
+    more: More,
+}
+
+impl Kept {
+    /// What `bytes`, the file, hold, whichever version wrote them; `None`
+    /// when they don't read, or a newer Opium wrote them.
+    fn read(bytes: &[u8]) -> Option<Self> {
+        match kept::json_version(bytes) {
+            1 => Some(Self {
+                version: FORMAT.version,
+                times: serde_json::from_slice(bytes).ok()?,
+                more: More::default(),
+            }),
+            2 => serde_json::from_slice(bytes).ok(),
+            _ => None,
+        }
+    }
+}
 
 /// The times the user's other devices saw songs first, kept in common.
 pub trait SeenElsewhere: Send + Sync {
@@ -25,9 +58,9 @@ pub trait SeenElsewhere: Send + Sync {
 /// The songs' times, by id, and where they are kept.
 pub(crate) struct Seen {
     path: PathBuf,
-    /// RFC 3339; empty for a song already there the first time, of which
-    /// nothing is known.
-    times: HashMap<String, String>,
+    /// The times are RFC 3339; empty for a song already there the first
+    /// time, of which nothing is known.
+    kept: Kept,
     /// Nothing was kept yet: what is there now is no newer than anything.
     first: bool,
     elsewhere: Option<Arc<dyn SeenElsewhere>>,
@@ -35,13 +68,15 @@ pub(crate) struct Seen {
 
 impl Seen {
     pub fn open(path: PathBuf, elsewhere: Option<Arc<dyn SeenElsewhere>>) -> Self {
-        let times: Option<HashMap<String, String>> = std::fs::read(&path)
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok());
+        let kept = std::fs::read(&path).ok().and_then(|b| Kept::read(&b));
         Self {
             path,
-            first: times.is_none(),
-            times: times.unwrap_or_default(),
+            first: kept.is_none(),
+            kept: kept.unwrap_or_else(|| Kept {
+                version: FORMAT.version,
+                times: HashMap::new(),
+                more: More::default(),
+            }),
             elsewhere,
         }
     }
@@ -65,13 +100,18 @@ impl Seen {
         let here: Vec<Option<u64>> = ids
             .iter()
             .map(|id| {
-                let at = self.times.get(id).cloned().unwrap_or_else(|| new.clone());
+                let at = self
+                    .kept
+                    .times
+                    .get(id)
+                    .cloned()
+                    .unwrap_or_else(|| new.clone());
                 times.insert(id.clone(), at.clone());
                 opium_core::recent::seconds(&at).and_then(|s| u64::try_from(s).ok())
             })
             .collect();
-        if times != self.times || self.first {
-            self.times = times;
+        if times != self.kept.times || self.first {
+            self.kept.times = times;
             self.first = false;
             self.save();
         }
@@ -100,15 +140,15 @@ impl Seen {
         out
     }
 
-    /// Written whole or not at all ([`write_whole`]).
+    /// Written whole or not at all ([`kept::write`]).
     fn save(&self) {
-        let Ok(bytes) = serde_json::to_vec(&self.times) else {
+        let Ok(bytes) = serde_json::to_vec(&self.kept) else {
             return;
         };
         if let Some(dir) = self.path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let _ = write_whole(&self.path, &bytes, Mode::Default);
+        let _ = kept::write(&self.path, &bytes, Mode::Default, FORMAT.version);
     }
 }
 
