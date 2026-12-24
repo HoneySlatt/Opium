@@ -510,7 +510,7 @@ fn last(s: &State) -> Option<(u64, String)> {
     s.shared
         .session
         .as_ref()
-        .map(|l| (l.value.position_ms, l.at.device.clone()))
+        .map(|l| (l.value.handoff().unwrap().position_ms, l.at.device.clone()))
 }
 
 #[test]
@@ -522,7 +522,7 @@ fn where_the_music_last_stopped_is_the_device_that_played_last() {
     b.left(session(&[1, 2], 1, 42_000), 5000);
     meet(&mut a, &mut b);
     assert_eq!(last(&a), Some((42_000, "b".into())));
-    let kept = &a.shared.session.as_ref().unwrap().value;
+    let kept = a.shared.session.as_ref().unwrap().value.handoff().unwrap();
     assert_eq!(kept.at, 1);
     // Taken up again, it starts paused.
     assert!(!kept.playing);
@@ -606,7 +606,7 @@ fn a_setting_set_last_wins_and_one_from_before_gives_way() {
 }
 
 #[test]
-fn songs_of_a_service_taken_out_of_the_app_are_dropped_not_everything() {
+fn songs_of_a_service_not_known_are_kept_and_not_shown() {
     let dir = std::env::temp_dir().join(format!("synced-unknown-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -634,11 +634,18 @@ fn songs_of_a_service_taken_out_of_the_app_are_dropped_not_everything() {
         r#""provider":"Gone","id":"2""#,
     );
     assert_ne!(gone, text);
-    std::fs::write(&path, gone).unwrap();
+    std::fs::write(&path, &gone).unwrap();
     let kept = Kept::open(&dir, Vec::new);
     assert_eq!(titles(kept.history()), ["Song 1"]);
     assert!(kept.session().is_none());
     assert!(!dir.join("shared.json.bad").exists());
+    // Written again, they are still there: a build that knows the service has them back.
+    kept.set_setting("relay", "x".into());
+    kept.flush();
+    drop(kept);
+    let after = std::fs::read_to_string(&path).unwrap();
+    let count = |text: &str| text.matches(r#""provider":"Gone""#).count();
+    assert_eq!(count(&after), count(&gone));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -789,6 +796,56 @@ fn songs_played_before_a_first_run_rank_below_every_real_play() {
         !kept.iter().any(|t| t == "Song 1099"),
         "older than any real play"
     );
+}
+
+/// What a newer build says of plays, playlists and their songs merges as the rest does: cut into
+/// parts, in any order, twice, beside a device that says otherwise.
+#[test]
+fn what_is_not_known_merges_alike_in_any_order() {
+    use serde_json::{Value, json};
+    let common = serde_json::to_value(&a_bit_of_everything().shared).unwrap();
+    let marked = |by: &str, at: u64| -> Shared {
+        let mut copy = common.clone();
+        let latest = json!({"at": {"at": at, "device": by}, "value": by});
+        copy["history"]["limit"] = latest.clone();
+        for play in copy["history"]["played"]
+            .as_object_mut()
+            .unwrap()
+            .values_mut()
+        {
+            play["heard_ms"] = json!(7);
+        }
+        let lists = copy["playlists"]["lists"].as_object_mut().unwrap();
+        lists["short"]["sort"] = latest.clone();
+        lists["short"][by] = json!(true);
+        for entry in lists["short"]["songs"]
+            .as_object_mut()
+            .unwrap()
+            .values_mut()
+        {
+            entry["note"] = latest.clone();
+        }
+        // Said of what is gone: gone with it.
+        lists["gone"]["sort"] = latest;
+        serde_json::from_value(copy).unwrap()
+    };
+    let mut parts = marked("a", 1).into_parts(2_000);
+    parts.extend(marked("b", 2).into_parts(3_000));
+    let taken_in = |parts: &mut dyn Iterator<Item = &Shared>| -> Value {
+        let mut copy = Shared::default();
+        for part in parts {
+            copy.merge(part.clone());
+        }
+        serde_json::to_value(&copy).unwrap()
+    };
+    let forwards = taken_in(&mut parts.iter());
+    assert_eq!(taken_in(&mut parts.iter().rev()), forwards);
+    assert_eq!(taken_in(&mut parts.iter().chain(&parts)), forwards);
+    assert_eq!(forwards["history"]["limit"]["value"], "b");
+    let short = &forwards["playlists"]["lists"]["short"];
+    assert_eq!((&short["a"], &short["b"]), (&json!(true), &json!(true)));
+    assert_eq!(short["sort"]["value"], "b");
+    assert!(forwards["playlists"]["lists"]["gone"].get("sort").is_none());
 }
 
 /// L5: each copy put aside keeps a name of its own, `shared.json`'s and
@@ -1092,15 +1149,12 @@ fn taking_a_song_out_takes_its_entries_and_no_others() {
     assert_eq!(songs(&a, "p"), ["Song 2"]);
 }
 
-/// `playlists.json` with a song of a service this build no longer knows: that song goes, the
-/// playlist and its other songs stay, and the file is not put aside as unreadable. Without the
-/// second reading, every Opium playlist would be gone from the app, and the next change to any
-/// playlist would write the file over without them.
-///
-/// Catches `playlists_without_unknown_services` replaced by `None` (a miss before: no test read
-/// such a file).
+/// `playlists.json` with a song of a service this build doesn't know: the song isn't shown, the
+/// playlist and its other songs are, and the file is not put aside as unreadable. Otherwise every
+/// Opium playlist would be gone from the app, and the next change to any playlist would write the
+/// file over without them.
 #[test]
-fn a_playlist_with_a_song_of_a_service_taken_out_keeps_the_rest() {
+fn a_playlist_with_a_song_of_a_service_not_known_shows_the_rest() {
     let dir = std::env::temp_dir().join(format!("synced-unknown-lists-{}", new_id()));
     let id = {
         let kept = Kept::open(&dir, Vec::new);

@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 
+use opium_core::kept::{KeptTrack, More};
 use opium_core::model::{ItemId, ProviderKind, Track};
 use serde::{Deserialize, Serialize};
 
@@ -16,12 +17,12 @@ use crate::{Latest, PIECE_SLACK, Parts, Stamp, is_playlist_id, json_len, latest,
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Playlists {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    lists: BTreeMap<String, List>,
+    pub(crate) lists: BTreeMap<String, List>,
 }
 
 /// One playlist, or what changed in it: each part may be missing.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-struct List {
+pub(crate) struct List {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     name: Option<Latest<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -34,18 +35,22 @@ struct List {
     /// first song's. The latest wins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cover: Option<Latest<Option<String>>>,
+    #[serde(flatten)]
+    more: More,
 }
 
 /// A song in a playlist, or what changed about it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Entry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    track: Option<Track>,
+    track: Option<KeptTrack>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     place: Option<Latest<String>>,
     /// Taken out: its song is no longer kept.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     removed: bool,
+    #[serde(flatten)]
+    more: More,
 }
 
 /// A playlist as shown.
@@ -122,9 +127,11 @@ impl Entry {
             self.track = other.track;
         }
         latest(&mut self.place, other.place);
+        self.more.merge(other.more);
     }
 
-    fn shown(&self) -> Option<(&str, &Track)> {
+    /// Its place and song, once both are known of.
+    fn placed(&self) -> Option<(&str, &KeptTrack)> {
         Some((self.place.as_ref()?.value.as_str(), self.track.as_ref()?))
     }
 }
@@ -139,22 +146,25 @@ impl List {
             self.description = None;
             self.songs.clear();
             self.cover = None;
+            self.more = More::default();
             return;
         }
         latest(&mut self.name, other.name);
         latest(&mut self.description, other.description);
         latest(&mut self.cover, other.cover);
+        self.more.merge(other.more);
         for (id, entry) in other.songs {
             self.songs.entry(id).or_default().merge(entry);
         }
     }
 
-    /// Its songs in order, each with its entry and place.
-    fn shown(&self) -> Vec<(&str, &str, &Track)> {
-        let mut songs: Vec<(&str, &str, &Track)> = self
+    /// Its songs in order, each with its place and entry: those of a
+    /// service this build doesn't know among them, which aren't shown.
+    fn placed(&self) -> Vec<(&str, &str, &KeptTrack)> {
+        let mut songs: Vec<(&str, &str, &KeptTrack)> = self
             .songs
             .iter()
-            .filter_map(|(id, e)| e.shown().map(|(place, track)| (place, id.as_str(), track)))
+            .filter_map(|(id, e)| e.placed().map(|(place, track)| (place, id.as_str(), track)))
             .collect();
         songs.sort_unstable_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
         songs
@@ -184,11 +194,13 @@ impl Playlists {
                 .map(|d| d.value.clone())
                 .unwrap_or_default(),
             songs: list
-                .shown()
+                .placed()
                 .into_iter()
-                .map(|(_, entry, track)| PlaylistSong {
-                    entry: entry.to_owned(),
-                    track: track.clone(),
+                .filter_map(|(_, entry, track)| {
+                    Some(PlaylistSong {
+                        entry: entry.to_owned(),
+                        track: track.track()?,
+                    })
                 })
                 .collect(),
             cover: None,
@@ -234,8 +246,8 @@ impl Playlists {
     }
 
     /// The playlists put in `parts`, as [`crate::Shared::into_parts`] says:
-    /// each one's name, description, cover and deletion as one piece, then
-    /// each of its songs as a piece of its own. A playlist holding nothing
+    /// each one's name, description, cover, deletion and what this build
+    /// doesn't know of it as one piece, then each of its songs as a piece of its own. A playlist holding nothing
     /// goes too, as one piece, so that the parts make all of it again.
     pub(crate) fn cut(self, parts: &mut Parts) {
         for (id, list) in self.lists {
@@ -245,6 +257,7 @@ impl Playlists {
                 deleted,
                 songs,
                 cover,
+                more,
             } = list;
             let header = List {
                 name,
@@ -252,6 +265,7 @@ impl Playlists {
                 deleted,
                 songs: BTreeMap::new(),
                 cover,
+                more,
             };
             let id_len = json_len(&id);
             if header != List::default() || songs.is_empty() {
@@ -321,9 +335,8 @@ impl Playlists {
                     at: at.clone(),
                     value: description,
                 }),
-                deleted: None,
                 songs: Self::added(None, tracks, entries, at),
-                cover: None,
+                ..List::default()
             },
         )
     }
@@ -382,7 +395,7 @@ impl Playlists {
         else {
             return Self::default();
         };
-        let last = list.shown().last().map(|(place, _, _)| *place);
+        let last = list.placed().last().map(|(place, _, _)| *place);
         Self::change(
             id,
             List {
@@ -405,12 +418,12 @@ impl Playlists {
                 let place = place::between(last.as_deref(), None);
                 last = Some(place.clone());
                 let entry = Entry {
-                    track: Some(track),
+                    track: Some(track.into()),
                     place: Some(Latest {
                         at: at.clone(),
                         value: place,
                     }),
-                    removed: false,
+                    ..Entry::default()
                 };
                 (entries(), entry)
             })
@@ -443,13 +456,13 @@ impl Playlists {
         let Some(list) = self.lists.get(id).filter(|l| l.deleted.is_none()) else {
             return Self::default();
         };
-        if list.songs.get(entry).and_then(Entry::shown).is_none() {
+        if list.songs.get(entry).and_then(Entry::placed).is_none() {
             return Self::default();
         }
         let others: Vec<&str> = list
-            .shown()
+            .placed()
             .into_iter()
-            .filter(|(_, e, _)| *e != entry)
+            .filter(|(_, e, track)| *e != entry && track.is_shown())
             .map(|(place, _, _)| place)
             .collect();
         let to = to.min(others.len());

@@ -21,11 +21,24 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use opium_core::Handoff;
 use opium_core::files::{Mode, put_aside, write_whole};
-use opium_core::model::Track;
+use opium_core::kept::{self, Format, KeptSession, KeptTrack, More};
+use opium_core::model::{ItemId, Track};
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
 pub use history::History;
 pub use playlists::{Playlist, PlaylistSong, Playlists};
+
+const SHARED: Format = Format {
+    file: "shared.json",
+    version: 1,
+};
+const PLAYLISTS: Format = Format {
+    file: "playlists.json",
+    version: 1,
+};
+/// The files [`Kept`] keeps, at the versions this build writes.
+pub const FORMATS: [Format; 2] = [SHARED, PLAYLISTS];
 
 /// When a change was made, and on which device: of two changes to the same
 /// thing, the later wins, and the device decides between two made at the
@@ -109,6 +122,12 @@ fn latest_used(mine: &mut BTreeMap<String, u64>, theirs: BTreeMap<String, u64>) 
 
 /// All that is kept in common, or some changes to it: what one device
 /// sends another.
+///
+/// What a newer build says that this one doesn't know is kept and sent on:
+/// a song's service, fields or values, and the fields of a play, the
+/// history, a playlist or its entry. Of a field given apart on two devices,
+/// see [`More::merge`]. A part beside these ones isn't merged nor sent, only
+/// kept on disk (see `Unknown`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Shared {
     #[serde(default)]
@@ -118,7 +137,7 @@ pub struct Shared {
     /// The queue and where in it the music last stopped, paused or left:
     /// the device that played last says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    session: Option<Latest<Handoff>>,
+    session: Option<Latest<KeptSession>>,
     /// When each new library song was first seen on any of the devices,
     /// by the service's id for it, in seconds since 1970: the earliest
     /// wins. It dates Recently Added where the service doesn't.
@@ -138,7 +157,7 @@ pub struct Shared {
 struct Rest<'a> {
     history: &'a History,
     #[serde(skip_serializing_if = "Option::is_none")]
-    session: &'a Option<Latest<Handoff>>,
+    session: &'a Option<Latest<KeptSession>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     seen: &'a BTreeMap<String, u64>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -442,6 +461,7 @@ struct State {
     /// those it knows of, even with this device's clock behind.
     clock: u64,
     shared: Shared,
+    unknown: Unknown,
     /// The playlists changed since they were last written: kept in a file
     /// of their own, much the largest, they are written only then.
     playlists_changed: bool,
@@ -456,13 +476,65 @@ struct State {
     write_playlists: bool,
 }
 
+/// What the files hold beside what this build knows, written back as read.
+#[derive(Default)]
+struct Unknown {
+    /// In `shared.json`, beside `me` and `shared`.
+    file: More,
+    /// In its `shared`.
+    shared: More,
+    /// In `playlists.json`, beside `lists`.
+    playlists: More,
+}
+
 /// `shared.json`: this device's id and its copy, but for the playlists,
 /// in `playlists.json` (in it too before they had a file of their own).
 #[derive(Deserialize)]
 struct Saved {
+    #[serde(default, rename = "version")]
+    _version: IgnoredAny,
     me: String,
     #[serde(default)]
+    shared: SavedShared,
+    #[serde(flatten)]
+    more: More,
+}
+
+#[derive(Default, Deserialize)]
+struct SavedShared {
+    #[serde(flatten)]
     shared: Shared,
+    #[serde(flatten)]
+    more: More,
+}
+
+/// `playlists.json`.
+#[derive(Deserialize)]
+struct SavedPlaylists {
+    #[serde(default, rename = "version")]
+    _version: IgnoredAny,
+    #[serde(default)]
+    lists: BTreeMap<String, playlists::List>,
+    #[serde(flatten)]
+    more: More,
+}
+
+/// A file as written: its version, `kept`, and what was in it that this
+/// build doesn't know.
+#[derive(Serialize)]
+struct Versioned<'a, T> {
+    version: u32,
+    #[serde(flatten)]
+    kept: With<'a, T>,
+}
+
+/// `known`, and the fields beside its own.
+#[derive(Serialize)]
+struct With<'a, T> {
+    #[serde(flatten)]
+    known: T,
+    #[serde(flatten)]
+    more: &'a More,
 }
 
 /// [`Saved`] as written: `shared` a [`Rest`], or the whole [`Shared`]
@@ -470,7 +542,7 @@ struct Saved {
 #[derive(Serialize)]
 struct SavedRef<'a, S> {
     me: &'a str,
-    shared: S,
+    shared: With<'a, S>,
 }
 
 /// What reading a file kept here found: see [`read_kept`].
@@ -480,22 +552,31 @@ enum Found<T> {
     Missing,
     /// A file that didn't read, put aside: the copy starts without it.
     PutAside,
-    /// A file that didn't read and couldn't be put aside: never to be
-    /// written over, the copy kept in memory only.
+    /// A file that didn't read and couldn't be put aside, or that a newer
+    /// Opium wrote: never to be written over, the copy kept in memory only.
     Stuck,
 }
 
-/// `path` read through `parse`. A file there that can't be read, or that
+/// `path`, of `format`, read through `parse`. A file there of a later
+/// version is left as it is: the apps refuse such a profile before they
+/// open it ([`kept::refuse_newer`]). One that can't be read, or that
 /// `parse` refuses, is put aside rather than written over, as `<name>.bad`
 /// or, when taken, the first of `<name>.bad.1`, `.2`… free
 /// ([`put_aside`]); what was done is said on the standard error.
-fn read_kept<T>(path: &Path, parse: impl FnOnce(&[u8]) -> Option<T>) -> Found<T> {
+fn read_kept<T>(path: &Path, format: Format, parse: impl FnOnce(&[u8]) -> Option<T>) -> Found<T> {
+    let newer = |bytes: &[u8]| kept::not_newer(path, kept::json_version(bytes), format.version);
     let why = match std::fs::read(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Found::Missing,
         Err(e) => format!("can't be read: {e}"),
-        Ok(bytes) => match parse(&bytes) {
-            Some(value) => return Found::Read(value),
-            None => "isn't as this build keeps it".to_owned(),
+        Ok(bytes) => match newer(&bytes) {
+            Err(newer) => {
+                eprintln!("synced: {newer}");
+                return Found::Stuck;
+            }
+            Ok(()) => match parse(&bytes) {
+                Some(value) => return Found::Read(value),
+                None => "isn't as this build keeps it".to_owned(),
+            },
         },
     };
     match put_aside(path, &path.with_extension("json.bad")) {
@@ -515,49 +596,6 @@ fn read_kept<T>(path: &Path, parse: impl FnOnce(&[u8]) -> Option<T>) -> Found<T>
             );
             Found::Stuck
         }
-    }
-}
-
-/// What was kept, read again without the songs of a service this build
-/// doesn't know (one taken out of the app): those history entries and
-/// playlist rows go, and a last session holding any is forgotten.
-fn without_unknown_services(bytes: &[u8]) -> Option<Saved> {
-    use serde_json::Value;
-    let mut saved: Value = serde_json::from_slice(bytes).ok()?;
-    let shared = saved.get_mut("shared")?;
-    if shared.get("session").is_some_and(unknown) {
-        shared["session"] = Value::Null;
-    }
-    prune(shared);
-    serde_json::from_value(saved).ok()
-}
-
-/// The playlists kept, read again so too.
-fn playlists_without_unknown_services(bytes: &[u8]) -> Option<Playlists> {
-    let mut playlists: serde_json::Value = serde_json::from_slice(bytes).ok()?;
-    prune(&mut playlists);
-    serde_json::from_value(playlists).ok()
-}
-
-fn unknown(value: &serde_json::Value) -> bool {
-    use serde_json::Value;
-    match value {
-        Value::Object(map) => map.iter().any(|(key, v)| {
-            (key == "provider"
-                && serde_json::from_value::<opium_core::model::ProviderKind>(v.clone()).is_err())
-                || unknown(v)
-        }),
-        Value::Array(items) => items.iter().any(unknown),
-        _ => false,
-    }
-}
-
-/// The history's entries and the playlists' rows, at any depth: each
-/// holds a `track`; those of an unknown service go.
-fn prune(value: &mut serde_json::Value) {
-    if let serde_json::Value::Object(map) = value {
-        map.retain(|_, v| v.get("track").is_none_or(|track| !unknown(track)));
-        map.values_mut().for_each(prune);
     }
 }
 
@@ -582,6 +620,7 @@ impl State {
             me,
             clock,
             shared,
+            unknown: Unknown::default(),
             playlists_changed: false,
             moving: false,
             write_rest: true,
@@ -606,10 +645,49 @@ impl State {
                 device: self.me.clone(),
             };
             self.merge(Shared {
-                history: History::play(track, at),
+                history: History::play(track, None, at),
                 ..Shared::default()
             });
         }
+    }
+
+    /// `playlists.json`'s bytes.
+    fn playlists_file(&self) -> Option<Vec<u8>> {
+        serde_json::to_vec(&Versioned {
+            version: PLAYLISTS.version,
+            kept: With {
+                known: &self.shared.playlists,
+                more: &self.unknown.playlists,
+            },
+        })
+        .ok()
+    }
+
+    /// `shared.json`'s bytes: the playlists too while they are moving and
+    /// not written to their own file yet, or they would be in neither.
+    fn rest_file(&self) -> Option<Vec<u8>> {
+        if self.moving {
+            self.shared_file(&self.shared)
+        } else {
+            self.shared_file(self.shared.rest())
+        }
+    }
+
+    fn shared_file(&self, shared: impl Serialize) -> Option<Vec<u8>> {
+        serde_json::to_vec(&Versioned {
+            version: SHARED.version,
+            kept: With {
+                known: SavedRef {
+                    me: &self.me,
+                    shared: With {
+                        known: shared,
+                        more: &self.unknown.shared,
+                    },
+                },
+                more: &self.unknown.file,
+            },
+        })
+        .ok()
     }
 
     fn stamp(&mut self, now: u64) -> Stamp {
@@ -644,21 +722,34 @@ impl State {
             .shared
             .session
             .as_ref()
-            .is_some_and(|s| s.value == session)
+            .is_some_and(|s| s.value.handoff().as_ref() == Some(&session))
         {
             return (Shared::default(), false);
         }
         let at = self.stamp(now);
+        let session = KeptSession::of(session, |track| {
+            let older = self.row(&track.id);
+            KeptTrack::keeping(track, older)
+        });
         self.apply(Shared {
             session: Some(Latest { at, value: session }),
             ..Shared::default()
         })
     }
 
+    /// A row of the song of `id`, in the last session or the history.
+    fn row(&self, id: &ItemId) -> Option<&KeptTrack> {
+        let session = self.shared.session.as_ref();
+        session
+            .and_then(|s| s.value.row(id))
+            .or_else(|| self.shared.history.row(id))
+    }
+
     fn played(&mut self, track: Track, now: u64) -> (Shared, bool) {
         let at = self.stamp(now);
+        let history = History::play(track.clone(), self.row(&track.id), at);
         self.apply(Shared {
-            history: History::play(track, at),
+            history,
             ..Shared::default()
         })
     }
@@ -759,11 +850,10 @@ impl Kept {
         // There once opened, rather than once first written to: an error
         // shows as the writes'.
         let _ = std::fs::create_dir_all(dir);
-        let path = dir.join("shared.json");
-        let found = read_kept(&path, |bytes| {
+        let path = dir.join(SHARED.file);
+        let found = read_kept(&path, SHARED, |bytes| {
             serde_json::from_slice::<Saved>(bytes)
                 .ok()
-                .or_else(|| without_unknown_services(bytes))
                 .filter(|s| !s.me.is_empty())
         });
         let first_run = matches!(found, Found::Missing);
@@ -772,16 +862,21 @@ impl Kept {
             Found::Read(saved) => (saved, true),
             _ => (
                 Saved {
+                    _version: IgnoredAny,
                     me: new_id(),
-                    shared: Shared::default(),
+                    shared: SavedShared::default(),
+                    more: More::default(),
                 },
                 false,
             ),
         };
         // In `shared.json` still, as before they had a file of their own:
         // moved to it.
-        let moving = !saved.shared.playlists.is_empty();
-        let mut state = State::new(saved.me, saved.shared);
+        let SavedShared { shared, more } = saved.shared;
+        let moving = !shared.playlists.is_empty();
+        let mut state = State::new(saved.me, shared);
+        state.unknown.file = saved.more;
+        state.unknown.shared = more;
         state.playlists_changed = moving;
         state.moving = moving;
         state.write_rest = write_rest;
@@ -792,22 +887,21 @@ impl Kept {
         let loaded = Arc::new(Loaded::default());
         // The playlists, much the largest, read meanwhile: what needs them
         // waits for them, not the app's start.
-        let lists = dir.join("playlists.json");
+        let lists = dir.join(PLAYLISTS.file);
         let (kept, done) = (state.clone(), loaded.clone());
         let load = move || {
-            let found = read_kept(&lists, |bytes| {
-                serde_json::from_slice::<Playlists>(bytes)
-                    .ok()
-                    .or_else(|| playlists_without_unknown_services(bytes))
+            let found = read_kept(&lists, PLAYLISTS, |bytes| {
+                serde_json::from_slice::<SavedPlaylists>(bytes).ok()
             });
             {
                 let mut state = lock(&kept);
                 match found {
-                    Found::Read(playlists) => {
+                    Found::Read(SavedPlaylists { lists, more, .. }) => {
                         state.merge(Shared {
-                            playlists,
+                            playlists: Playlists { lists },
                             ..Shared::default()
                         });
+                        state.unknown.playlists = more;
                         state.playlists_changed = moving;
                     }
                     Found::Stuck => state.write_playlists = false,
@@ -904,13 +998,15 @@ impl Kept {
     }
 
     /// Where the music last stopped, and on which device: its id in the
-    /// stamp, [`Kept::me`] if here.
+    /// stamp, [`Kept::me`] if here. None when this build can't play all of
+    /// its queue ([`KeptSession::handoff`]): it is kept until the music
+    /// stops again.
     pub fn session(&self) -> Option<(Handoff, Stamp)> {
         lock(&self.state)
             .shared
             .session
             .as_ref()
-            .map(|s| (s.value.clone(), s.at.clone()))
+            .and_then(|s| Some((s.value.handoff()?, s.at.clone())))
     }
 
     /// Everything kept: what a device gets on meeting this one.
@@ -985,7 +1081,10 @@ impl Kept {
                 ..session
             };
             s.apply(Shared {
-                session: Some(Latest { at, value: session }),
+                session: Some(Latest {
+                    at,
+                    value: KeptSession::of(session, KeptTrack::from),
+                }),
                 ..Shared::default()
             })
         });
@@ -1207,12 +1306,10 @@ fn keep(state: &Mutex<State>, path: &Path, saves: &mpsc::Receiver<Save>) {
         let playlists = {
             let mut state = lock(state);
             let changed = state.write_playlists && std::mem::take(&mut state.playlists_changed);
-            changed
-                .then(|| serde_json::to_vec(&state.shared.playlists).ok())
-                .flatten()
+            changed.then(|| state.playlists_file()).flatten()
         };
         if let Some(bytes) = playlists {
-            let written = write(&path.with_file_name("playlists.json"), &bytes);
+            let written = write(&path.with_file_name(PLAYLISTS.file), &bytes, PLAYLISTS);
             let mut state = lock(state);
             if written {
                 state.moving = false;
@@ -1220,27 +1317,12 @@ fn keep(state: &Mutex<State>, path: &Path, saves: &mpsc::Receiver<Save>) {
                 state.playlists_changed = true;
             }
         }
-        // Moving and not written to their own file yet: still in this one,
-        // or they would be in neither.
         let rest = {
             let state = lock(state);
-            let me = state.me.as_str();
-            match (state.write_rest, state.moving) {
-                (false, _) => None,
-                (true, true) => serde_json::to_vec(&SavedRef {
-                    me,
-                    shared: &state.shared,
-                })
-                .ok(),
-                (true, false) => serde_json::to_vec(&SavedRef {
-                    me,
-                    shared: state.shared.rest(),
-                })
-                .ok(),
-            }
+            state.write_rest.then(|| state.rest_file()).flatten()
         };
         if let Some(bytes) = rest {
-            write(path, &bytes);
+            write(path, &bytes, SHARED);
         }
         for done in waiting {
             let _ = done.send(());
@@ -1248,9 +1330,9 @@ fn keep(state: &Mutex<State>, path: &Path, saves: &mpsc::Receiver<Save>) {
     }
 }
 
-/// Write `bytes` to `path` whole or not at all, readable by the user alone
-/// ([`write_whole`]); whether it was written.
-fn write(path: &Path, bytes: &[u8]) -> bool {
+/// Write `bytes`, of `format`, to `path` whole or not at all, readable by the
+/// user alone ([`kept::write`]); whether it was written.
+fn write(path: &Path, bytes: &[u8], format: Format) -> bool {
     #[cfg(test)]
     if tests::write_fails(path) {
         return false;
@@ -1258,7 +1340,7 @@ fn write(path: &Path, bytes: &[u8]) -> bool {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    write_whole(path, bytes, Mode::Private).is_ok()
+    kept::write(path, bytes, Mode::Private, format.version).is_ok()
 }
 
 #[cfg(test)]

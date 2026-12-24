@@ -3,7 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use opium_core::model::Track;
+use opium_core::kept::{KeptTrack, More};
+use opium_core::model::{ItemId, Track};
 use serde::{Deserialize, Serialize};
 
 use crate::Stamp;
@@ -20,36 +21,53 @@ pub struct History {
     /// on every device, however late they hear of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cleared: Option<Stamp>,
+    #[serde(flatten)]
+    more: More,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Play {
     at: Stamp,
-    track: Track,
+    track: KeptTrack,
+    #[serde(flatten)]
+    more: More,
 }
 
 impl History {
     /// `track` played `at`, as a change to send.
-    pub(crate) fn play(track: Track, at: Stamp) -> Self {
+    /// With what `older`, a row of the same song, holds that this build
+    /// doesn't know.
+    pub(crate) fn play(track: Track, older: Option<&KeptTrack>, at: Stamp) -> Self {
+        let play = Play {
+            at,
+            track: KeptTrack::keeping(track.clone(), older),
+            more: More::default(),
+        };
         Self {
-            played: BTreeMap::from([(track.id.to_string(), Play { at, track })]),
-            cleared: None,
+            played: BTreeMap::from([(track.id.to_string(), play)]),
+            ..Self::default()
         }
     }
 
     /// Cleared `at`, as a change to send.
     pub(crate) fn clear(at: Stamp) -> Self {
         Self {
-            played: BTreeMap::new(),
             cleared: Some(at),
+            ..Self::default()
         }
     }
 
-    /// The songs, the last played first.
+    /// The row of the song of `id`.
+    pub(crate) fn row(&self, id: &ItemId) -> Option<&KeptTrack> {
+        self.played.get(&id.to_string()).map(|play| &play.track)
+    }
+
+    /// The songs, the last played first; those of a service this build
+    /// doesn't know are kept, and not among them.
     pub fn tracks(&self) -> Vec<Track> {
         let mut plays: Vec<&Play> = self.played.values().collect();
         plays.sort_by(|a, b| b.at.cmp(&a.at));
-        plays.into_iter().map(|p| p.track.clone()).collect()
+        plays.into_iter().filter_map(|p| p.track.track()).collect()
     }
 
     /// The latest change it holds.
@@ -75,6 +93,7 @@ impl History {
                 }
             }
         }
+        self.more.merge(other.more);
         self.settle();
         *self != before
     }
