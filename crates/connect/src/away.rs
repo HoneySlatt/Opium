@@ -174,10 +174,9 @@ mod tests {
             wire::handshake(&mut reached, false, &key, b"x"),
         );
         let (borrower, lending) = (borrower.unwrap(), lending.unwrap());
-        let lending =
-            tokio::spawn(
-                async move { lend::lend(Box::new(reached), lending, Some(&lender)).await },
-            );
+        let lending = tokio::spawn(async move {
+            lend::lend(Box::new(reached), lending, Some(&lender), || true).await
+        });
         let song = crate::message_tests::song();
         let got = lend::borrow(Box::new(made), borrower, song, false).await;
         let got = match got {

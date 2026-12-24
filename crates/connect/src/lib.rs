@@ -41,7 +41,7 @@ use tokio::time::timeout;
 use greeting::{For, Hello, SPOKEN, Versions};
 pub use lend::{Borrowed, Lender, Lent};
 pub use store::FORMAT;
-use store::Store;
+use store::{Marks, Store};
 use synced::{Digest, Kept, Shared};
 
 #[cfg(feature = "ffi")]
@@ -274,6 +274,10 @@ enum Message {
         key: String,
         away: Option<String>,
     },
+    /// The devices forgotten, all this one knows of: as it connects, before
+    /// anything else, and when it learns of more. A device that went with
+    /// another gets this alone, its own mark among them.
+    Forgotten(Marks),
     Ping,
 }
 
@@ -380,6 +384,15 @@ struct Inner {
     rt: tokio::runtime::Handle,
 }
 
+/// A connection to `peer`, each having proved to the other the `key` they
+/// share.
+struct Proved {
+    peer: Device,
+    key: [u8; 32],
+    stream: Conn,
+    keys: wire::Keys,
+}
+
 /// A connection to another device: on the network, or through iroh.
 trait Stream: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static {}
 impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static> Stream for T {}
@@ -387,6 +400,12 @@ type Conn = Box<dyn Stream>;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// This device's clock, in ms since 1970.
+pub(crate) fn now() -> u64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.map_or(0, |d| d.as_millis() as u64)
 }
 
 pub(crate) fn failed(what: &str) -> io::Error {
@@ -716,26 +735,12 @@ impl Node {
     }
 
     /// Unpair `id`, and the devices it introduced along their chain
-    /// (`Store::forget`): they are no longer listened to, and never
-    /// introduced again. Those forgotten with it are named in the log, as
-    /// the windows show nothing more until uwui.
+    /// (`Store::forget`), here and on every paired device, now or once it
+    /// connects: they are no longer listened to, and never introduced again.
     pub fn forget(&self, id: &str) {
-        let with_it = lock(&self.inner.store).forget(id);
-        if !with_it.is_empty() {
-            eprintln!(
-                "connect: forgot with {id} the devices it introduced: {}",
-                with_it.join(", ")
-            );
-        }
-        let mut seen = lock(&self.inner.seen);
-        for id in std::iter::once(id).chain(with_it.iter().map(String::as_str)) {
-            if let Some(seen) = seen.get_mut(id) {
-                seen.link = None;
-                seen.playing = None;
-                seen.upcoming.clear();
-            }
-        }
-        drop(seen);
+        let gone = lock(&self.inner.store).forget(id, now());
+        self.inner.unpaired(&gone);
+        self.inner.tell_forgotten();
         (self.inner.events)(Event::Changed);
     }
 }
@@ -888,14 +893,19 @@ impl Inner {
     }
 
     /// A connection to `id`, paired, each having proved so to the other.
-    async fn proved(&self, id: &str, is_for: For) -> io::Result<(Conn, Hello, wire::Keys)> {
+    async fn proved(&self, id: &str, is_for: For) -> io::Result<Proved> {
         let key = lock(&self.store)
             .key(id)
             .ok_or_else(|| failed("not paired"))?;
         let mut stream = self.connect(id).await?;
         let (hello, bound) = self.greet(&mut stream, id, is_for).await?;
         let keys = within(STEP, wire::handshake(&mut stream, true, &key, &bound)).await?;
-        Ok((stream, hello, keys))
+        Ok(Proved {
+            peer: hello.device.device(),
+            key,
+            stream,
+            keys,
+        })
     }
 
     /// Borrow `track` from `id`, over a connection of its own.
@@ -905,7 +915,7 @@ impl Inner {
         track: Track,
         original: bool,
     ) -> io::Result<(Lent, Borrowed)> {
-        let (stream, _, keys) = self.proved(&id, For::Borrowing).await?;
+        let Proved { stream, keys, .. } = self.proved(&id, For::Borrowing).await?;
         lend::borrow(stream, keys, track, original).await
     }
 
@@ -938,6 +948,37 @@ impl Inner {
             return false;
         };
         link.tx.send(Self::encode(message)).is_ok()
+    }
+
+    fn forgotten(&self) -> Message {
+        Message::Forgotten(lock(&self.store).marks().clone())
+    }
+
+    /// Tell the devices connected of all those forgotten.
+    fn tell_forgotten(&self) {
+        self.broadcast(&self.forgotten(), None);
+    }
+
+    /// End what goes on with the devices of `gone`, just unpaired: the first,
+    /// and those that went with it, which are told so. They are named in the
+    /// log, as the windows show nothing more until uwui.
+    fn unpaired(&self, gone: &[String]) {
+        eprintln!("opium connect: forgotten: {}", gone.join(", "));
+        let told = Self::encode(&self.forgotten());
+        let store = lock(&self.store);
+        let mut seen = lock(&self.seen);
+        for id in gone {
+            let Some(s) = seen.get_mut(id) else {
+                continue;
+            };
+            if let Some(link) = s.link.take()
+                && store.cut_key(id).is_some()
+            {
+                let _ = link.tx.send(told.clone());
+            }
+            s.playing = None;
+            s.upcoming.clear();
+        }
     }
 
     /// `shared` as the messages that carry it, a part of it each, each
@@ -1054,14 +1095,13 @@ impl Inner {
 
     /// Connect to a paired device, and talk with it until either leaves.
     async fn dial(self: Arc<Self>, id: &str) -> io::Result<()> {
-        let (stream, hello, keys) = self.proved(id, For::Talking).await?;
+        let proved = self.proved(id, For::Talking).await?;
         // Reached: once this connection ends, the next try comes soon.
         if let Some(s) = lock(&self.seen).get_mut(id) {
             s.failures = 0;
         }
-        let peer = hello.device.device();
-        lock(&self.store).update(&peer);
-        self.talk(peer, stream, keys, true).await
+        lock(&self.store).update(&proved.peer);
+        self.talk(proved, true).await
     }
 
     /// A device connected to this one: to talk, or to pair (on the network
@@ -1076,11 +1116,17 @@ impl Inner {
         if hello.pair && away {
             return Err(failed("pairing is on the same network only"));
         }
-        let key = lock(&self.store).key(&peer.id);
-        if key.is_none() && !hello.pair {
+        let (key, cut) = {
+            let store = lock(&self.store);
+            (store.key(&peer.id), store.cut_key(&peer.id))
+        };
+        // One unpaired with another is told so, whatever else it wants.
+        let Some(key) = key.or(cut).or(hello.pair.then_some([0; 32])) else {
             return Err(failed("not paired"));
-        }
-        let ours = Hello::new(self.me.clone(), self.speaks, For::Talking).bytes()?;
+        };
+        let time = hello.pair.then(|| lock(&self.store).next_time(now()));
+        let is_for = time.map_or(For::Talking, For::Pairing);
+        let ours = Hello::new(self.me.clone(), self.speaks, is_for).bytes()?;
         wire::write_plain(&mut stream, &ours).await?;
         if let Err(apart) = self.agree(&hello) {
             // Greeted all the same, for it to know which of the two is behind.
@@ -1088,31 +1134,53 @@ impl Inner {
             return Err(apart);
         }
         let bound = greeting::bound(&theirs, &ours);
-        let key = match key {
-            Some(key) if !hello.pair => key,
-            _ => return self.show_code(stream, peer, &bound).await,
-        };
+        if let Some(time) = time {
+            let since = since(time, &hello);
+            return self.show_code(stream, peer, &bound, since).await;
+        }
         let keys = within(STEP, wire::handshake(&mut stream, false, &key, &bound)).await?;
+        let still = || lock(&self.store).key(&peer.id) == Some(key);
+        if !still() {
+            // Told so if it went with another; the one the user forgot isn't.
+            let cut = lock(&self.store).cut_key(&peer.id) == Some(key);
+            if cut {
+                let told = Self::encode(&self.forgotten());
+                within(STEP, wire::send(&mut stream, &keys, &mut 0, &told)).await?;
+                wire::hang_up(stream).await;
+            }
+            return Err(failed("no longer paired"));
+        }
         if hello.borrow {
             let lender = lock(&self.lender).clone();
-            return lend::lend(stream, keys, lender.as_deref()).await;
+            return lend::lend(stream, keys, lender.as_deref(), still).await;
         }
         lock(&self.store).update(&peer);
-        self.talk(peer, stream, keys, false).await
+        let proved = Proved {
+            peer,
+            key,
+            stream,
+            keys,
+        };
+        self.talk(proved, false).await
     }
 
     /// Talk with `peer` over a connection both have proved theirs.
-    async fn talk(
-        self: Arc<Self>,
-        peer: Device,
-        stream: Conn,
-        keys: wire::Keys,
-        dialed: bool,
-    ) -> io::Result<()> {
+    async fn talk(self: Arc<Self>, with: Proved, dialed: bool) -> io::Result<()> {
+        let Proved {
+            peer,
+            key,
+            stream,
+            keys,
+        } = with;
         let dialer = if dialed { &self.me.id } else { &peer.id }.clone();
         let serial = self.serial.fetch_add(1, Ordering::Relaxed);
         let (tx, mut rx) = mpsc::unbounded_channel::<Arc<[u8]>>();
         {
+            // Forgotten since it proved itself: nothing is said to it.
+            let store = lock(&self.store);
+            if store.key(&peer.id) != Some(key) {
+                return Err(failed("no longer paired"));
+            }
             let mut seen = lock(&self.seen);
             let s = seen
                 .entry(peer.id.clone())
@@ -1137,6 +1205,8 @@ impl Inner {
             s.failures = 0;
         }
         (self.events)(Event::Changed);
+        // First, for nothing to come of a device it doesn't know is forgotten.
+        let _ = tx.send(Self::encode(&self.forgotten()));
         // What plays here, for it to show at once.
         {
             let local = lock(&self.local);
@@ -1162,7 +1232,7 @@ impl Inner {
 
         let (mut read, mut write) = tokio::io::split(stream);
         let sending = keys.clone();
-        let writer = self.rt.spawn(async move {
+        let mut writer = self.rt.spawn(async move {
             let mut nonce = 0;
             let mut ping = tokio::time::interval(PING);
             let ping_bytes = Self::encode(&Message::Ping);
@@ -1182,29 +1252,49 @@ impl Inner {
                     break;
                 }
             }
+            write
         });
-        let mut nonce = 0;
-        let ended = loop {
-            // The wait is per piece, inside `receive`: a whole message of
-            // several megabytes mustn't be cut off for taking longer than
-            // one piece may.
-            let bytes = match wire::receive(&mut read, &keys, &mut nonce).await {
-                Ok(bytes) => bytes,
-                Err(e) => break e,
+        let mut written = None;
+        let ended = {
+            let reading = async {
+                let mut nonce = 0;
+                loop {
+                    // The wait is per piece, inside `receive`: a whole message of
+                    // several megabytes mustn't be cut off for taking longer than
+                    // one piece may.
+                    let bytes = match wire::receive(&mut read, &keys, &mut nonce).await {
+                        Ok(bytes) => bytes,
+                        Err(e) => break e,
+                    };
+                    // Something a later version says is passed over.
+                    let (message, left_out) = reading::read(&bytes);
+                    if left_out > 0 {
+                        eprintln!(
+                            "opium connect: {} sent {left_out} things this Opium can't read: left out",
+                            peer.id
+                        );
+                    }
+                    if let Some(message) = message
+                        && !self.heard(&peer.id, message)
+                    {
+                        break failed("no longer paired");
+                    }
+                }
             };
-            // Something a later version says is passed over.
-            let (message, left_out) = reading::read(&bytes);
-            if left_out > 0 {
-                eprintln!(
-                    "opium connect: {} sent {left_out} things this Opium can't read: left out",
-                    peer.id
-                );
-            }
-            if let Some(message) = message {
-                self.heard(&peer.id, message);
+            // Unpaired, it ends at once, not at what the other says next.
+            // Replaced by another connection, it is read to its end.
+            let unpaired = async {
+                written = Some((&mut writer).await);
+                if lock(&self.store).key(&peer.id).is_some() {
+                    std::future::pending::<()>().await;
+                }
+            };
+            tokio::select! {
+                ended = reading => ended,
+                () = unpaired => failed("no longer paired"),
             }
         };
-        writer.abort();
+        let forgotten = lock(&self.store).key(&peer.id).is_none();
         {
             let mut seen = lock(&self.seen);
             if let Some(s) = seen.get_mut(&peer.id)
@@ -1215,15 +1305,35 @@ impl Inner {
                 s.upcoming.clear();
             }
         }
+        if forgotten {
+            // What was last said to it, that it is, goes first.
+            let written = match written {
+                Some(written) => Some(written),
+                None => timeout(STEP, writer).await.ok(),
+            };
+            if let Some(Ok(write)) = written {
+                wire::hang_up(read.unsplit(write)).await;
+            }
+        } else {
+            writer.abort();
+        }
         (self.events)(Event::Changed);
         Err(ended)
     }
 
     /// `peer`, just connected, and the other paired devices introduced to
-    /// each other: to it through `tx`, it to those connected now.
+    /// each other: to it through `tx`, it to those connected now. A device
+    /// once forgotten is introduced to none, nor any to it, nor does it
+    /// introduce any: the code is asked on each.
     fn introduce(&self, peer: &Device, tx: &mpsc::UnboundedSender<Arc<[u8]>>) {
         let mut store = lock(&self.store);
-        let others: Vec<Device> = store.paired().filter(|d| d.id != peer.id).collect();
+        if store.is_marked(&peer.id) || store.is_marked(&self.me.id) {
+            return;
+        }
+        let others: Vec<Device> = store
+            .paired()
+            .filter(|d| d.id != peer.id && !store.is_marked(&d.id))
+            .collect();
         let peer_away = store.away(&peer.id).map(str::to_owned);
         for other in others {
             let key = store.introduction(&peer.id, &other.id);
@@ -1244,12 +1354,11 @@ impl Inner {
         }
     }
 
-    fn heard(self: &Arc<Self>, from: &str, message: Message) {
-        // Unpaired while it was connected, it is no longer listened to:
-        // the connection stands until it falls silent, but what comes over
-        // it after is dropped rather than left to work the player.
+    /// `message` came `from` a device: whether it is still paired. Unpaired
+    /// while it was connected, it is no longer listened to.
+    fn heard(self: &Arc<Self>, from: &str, message: Message) -> bool {
         if lock(&self.store).key(from).is_none() {
-            return;
+            return false;
         }
         if let Some(link) = lock(&self.seen).get_mut(from).and_then(|s| s.link.as_mut()) {
             link.heard = Instant::now();
@@ -1311,7 +1420,7 @@ impl Inner {
                 if device.id == self.me.id
                     || !lock(&self.store).introduced(device.clone(), key, away, from)
                 {
-                    return;
+                    return true;
                 }
                 // Known now: reached on the network once seen there, or at
                 // once away from home.
@@ -1322,8 +1431,20 @@ impl Inner {
                 (self.events)(Event::Changed);
                 self.reach(&id);
             }
+            Message::Forgotten(marks) => {
+                let (gone, news) = lock(&self.store).hear(&marks, now());
+                if !gone.is_empty() {
+                    self.unpaired(&gone);
+                    (self.events)(Event::Changed);
+                }
+                if news {
+                    self.tell_forgotten();
+                }
+                return lock(&self.store).key(from).is_some();
+            }
             Message::Ping => {}
         }
+        true
     }
 
     /// Pair with `device`, which shows a code for the user to type in here.
@@ -1332,7 +1453,10 @@ impl Inner {
         // A new pairing calls off the one before.
         *lock(&self.asking) = Some(tx);
         let mut stream = self.reach_any(&device.id).await?;
-        let (hello, bound) = self.greet(&mut stream, &device.id, For::Pairing).await?;
+        let time = lock(&self.store).next_time(now());
+        let is_for = For::Pairing(time);
+        let (hello, bound) = self.greet(&mut stream, &device.id, is_for).await?;
+        let since = since(time, &hello);
         let peer = hello.device.device();
         let theirs = match within(STEP, wire::read_json(&mut stream)).await? {
             pair::Step::Spake(theirs) => theirs,
@@ -1363,9 +1487,8 @@ impl Inner {
             pair::Step::Confirm(proof) if pair::proves(&key, "shower", &bound, &proof) => {}
             _ => return Err(failed("wrong code")),
         }
-        let mut store = lock(&self.store);
-        store.pair(peer, pair::kept(&key));
-        drop(store);
+        lock(&self.store).pair(peer, pair::kept(&key), since);
+        self.tell_forgotten();
         if let Some(s) = lock(&self.seen).get_mut(&device.id) {
             s.retry_at = Instant::now();
             s.failures = 0;
@@ -1379,6 +1502,7 @@ impl Inner {
         mut stream: Conn,
         peer: Device,
         bound: &[u8],
+        since: u64,
     ) -> io::Result<()> {
         if lock(&self.pairing_pause)
             .1
@@ -1428,7 +1552,8 @@ impl Inner {
                 &pair::Step::Confirm(pair::proof(&key, "shower", bound)),
             )
             .await?;
-            lock(&self.store).pair(peer.clone(), pair::kept(&key));
+            lock(&self.store).pair(peer.clone(), pair::kept(&key), since);
+            self.tell_forgotten();
             Ok(())
         }
         .await;
@@ -1517,6 +1642,12 @@ impl Inner {
     }
 }
 
+/// When a pairing is made, for both devices alike: the later of `ours`, the
+/// time it has here, and of the one that said `hello`.
+fn since(ours: u64, hello: &Hello) -> u64 {
+    ours.max(store::believed(hello.time.unwrap_or_default(), now()))
+}
+
 async fn accept(inner: Arc<Inner>, listener: TcpListener) {
     loop {
         match listener.accept().await {
@@ -1534,7 +1665,11 @@ async fn accept_away(inner: Arc<Inner>, endpoint: iroh::Endpoint) {
     while let Some(incoming) = endpoint.accept().await {
         let inner = inner.clone();
         tokio::spawn(async move {
-            let paired = |away: &str| lock(&inner.store).away_of(away).is_some();
+            // Or one to be told that it no longer is.
+            let paired = |away: &str| {
+                let store = lock(&inner.store);
+                store.away_of(away).is_some() || store.is_cut_away(away)
+            };
             let stream = within(AWAY, away::answer(incoming, paired)).await?;
             inner.answer(Box::new(stream), true).await
         });
@@ -1786,8 +1921,8 @@ mod tests {
             ALONE,
         );
         let key = [9; 32];
-        lock(&a.inner.store).pair(b.me(), key);
-        lock(&b.inner.store).pair(a.me(), key);
+        lock(&a.inner.store).pair(b.me(), key, 1);
+        lock(&b.inner.store).pair(a.me(), key, 1);
         // Where B listens, as the network would have said.
         let mut seen = Seen::new(b.me());
         seen.addrs = vec![SocketAddr::from(([127, 0, 0, 1], b.port))];
@@ -1865,8 +2000,8 @@ mod tests {
             ALONE,
         );
         let key = [3; 32];
-        lock(&a.inner.store).pair(b.me(), key);
-        lock(&b.inner.store).pair(a.me(), key);
+        lock(&a.inner.store).pair(b.me(), key, 1);
+        lock(&b.inner.store).pair(a.me(), key, 1);
         let mut seen = Seen::new(b.me());
         seen.addrs = vec![SocketAddr::from(([127, 0, 0, 1], b.port))];
         lock(&a.inner.seen).insert(b.me().id, seen);
@@ -1979,8 +2114,8 @@ mod tests {
             ALONE,
         );
         let key = [6; 32];
-        lock(&a.inner.store).pair(b.me(), key);
-        lock(&b.inner.store).pair(a.me(), key);
+        lock(&a.inner.store).pair(b.me(), key, 1);
+        lock(&b.inner.store).pair(a.me(), key, 1);
         let mut seen = Seen::new(b.me());
         seen.addrs = vec![SocketAddr::from(([127, 0, 0, 1], b.port))];
         lock(&a.inner.seen).insert(b.me().id, seen);
@@ -2198,8 +2333,8 @@ mod tests {
             ALONE,
         );
         let key = [4; 32];
-        lock(&a.inner.store).pair(b.me(), key);
-        lock(&b.inner.store).pair(a.me(), key);
+        lock(&a.inner.store).pair(b.me(), key, 1);
+        lock(&b.inner.store).pair(a.me(), key, 1);
         let mut seen = Seen::new(b.me());
         seen.addrs = vec![SocketAddr::from(([127, 0, 0, 1], b.port))];
         lock(&a.inner.seen).insert(b.me().id, seen);
@@ -2338,8 +2473,8 @@ mod tests {
             node("c", DeviceKind::Computer),
         );
         let key = [5; 32];
-        lock(&phone.inner.store).pair(computer.me(), key);
-        lock(&computer.inner.store).pair(phone.me(), key);
+        lock(&phone.inner.store).pair(computer.me(), key, 1);
+        lock(&computer.inner.store).pair(phone.me(), key, 1);
         let mut seen = Seen::new(computer.me());
         seen.addrs = vec![SocketAddr::from(([127, 0, 0, 1], computer.port))];
         lock(&phone.inner.seen).insert(computer.me().id, seen);
@@ -2388,8 +2523,8 @@ mod tests {
             seen
         };
         for (other, key) in [(&a, [1; 32]), (&c, [3; 32])] {
-            lock(&other.inner.store).pair(b.me(), key);
-            lock(&b.inner.store).pair(other.me(), key);
+            lock(&other.inner.store).pair(b.me(), key, 1);
+            lock(&b.inner.store).pair(other.me(), key, 1);
             lock(&other.inner.seen).insert(b.me().id, at(&b));
             other.inner.reach(&b.me().id);
         }

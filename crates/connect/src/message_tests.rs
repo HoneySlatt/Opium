@@ -161,6 +161,14 @@ fn said() -> Vec<String> {
             key: "44".repeat(32),
             away: None,
         },
+        Message::Forgotten(
+            serde_json::from_value(json!({
+                "by_hand": {"00000000000000ee": 1_700_000_000_000u64},
+                "with_one": {"00000000000000ff": 1_700_000_000_001u64},
+                "latest": 1_700_000_000_002u64,
+            }))
+            .unwrap(),
+        ),
         Message::Ping,
     ];
     let lending = [

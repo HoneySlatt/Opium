@@ -2,6 +2,8 @@
 //! 2026-12-24: every later build reads it
 //! ([ADR-0087](../../../docs/adr/0087-the-files-formats-and-versions.md)).
 
+use serde_json::json;
+
 use super::*;
 use crate::DeviceKind;
 
@@ -32,6 +34,7 @@ fn saved() -> Saved {
                 key: "22".repeat(32),
                 away: Some("33".repeat(32)),
                 by: None,
+                since: None,
                 more: More::default(),
             },
             Paired {
@@ -39,11 +42,14 @@ fn saved() -> Saved {
                 key: "44".repeat(32),
                 away: None,
                 by: Some("00000000000000bb".into()),
+                since: None,
                 more: More::default(),
             },
         ],
         made: BTreeMap::from([("00000000000000bb 00000000000000dd".into(), "55".repeat(32))]),
-        forgotten: vec!["00000000000000ee".into()],
+        forgotten: ["00000000000000ee".into()].into(),
+        marks: Marks::default(),
+        cut: Vec::new(),
         more: More::default(),
     }
 }
@@ -89,9 +95,15 @@ fn folder(connect: &str) -> PathBuf {
 fn what_a_newer_build_wrote_is_written_back() {
     let mut newer: serde_json::Value = serde_json::from_str(&versioned()).unwrap();
     newer["trust"] = "strict".into();
-    newer["paired"][0]["since"] = 1_700_000_000.into();
+    newer["paired"][0]["met"] = 1_700_000_000.into();
     newer["paired"][0]["device"]["kind"] = "Tablet".into();
     newer["paired"][0]["device"]["model"] = "X".into();
+    newer["marks"] = json!({"by_hand": {"00000000000000ee": 5}, "with_one": {}, "latest": 6});
+    newer["marks"]["why"] = "lost".into();
+    newer["cut"] = json!([{
+        "id": "00000000000000ff", "key": "77".repeat(32), "away": "88".repeat(32), "why": "lost",
+    }]);
+    newer["paired"][0]["since"] = 4.into();
     let dir = folder(&newer.to_string());
     let read = || -> serde_json::Value {
         serde_json::from_slice(&std::fs::read(dir.join(FORMAT.file)).unwrap()).unwrap()
@@ -99,6 +111,7 @@ fn what_a_newer_build_wrote_is_written_back() {
     let mut store = Store::open(&dir);
     let tablet = "00000000000000bb";
     assert_eq!(store.key(tablet), Some([0x22; 32]));
+    assert_eq!(store.cut_key("00000000000000ff"), Some([0x77; 32]));
     store.set_away(tablet, "99".repeat(32));
     newer["paired"][0]["away"] = "99".repeat(32).into();
     assert!(read() == newer, "connect.json lost something");
@@ -108,7 +121,7 @@ fn what_a_newer_build_wrote_is_written_back() {
     newer["paired"][0]["device"]["kind"] = "Phone".into();
     assert!(read() == newer, "connect.json lost something");
     // With it goes the laptop it introduced (ADR-0059).
-    assert_eq!(store.forget(tablet), ["00000000000000cc"]);
+    assert_eq!(store.forget(tablet, 2), [tablet, "00000000000000cc"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -168,6 +181,7 @@ fn a_later_versions_pairings_are_never_written_over() {
     store.pair(
         device("00000000000000ff", "New", DeviceKind::Phone),
         [7; 32],
+        1,
     );
     let after = std::fs::read_to_string(dir.join(FORMAT.file)).unwrap();
     let files = std::fs::read_dir(&dir).unwrap().count();

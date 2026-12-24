@@ -1,9 +1,10 @@
 //! What a device keeps: its own id, its key away from home, and the
 //! devices paired with it, each with the key they share and where to reach
 //! it away from home; the keys it gave two of them to know each other by,
-//! and the devices the user forgot here.
+//! and the marks of the devices the user forgot, here or on another device
+//! ([ADR-0091](../../../docs/adr/0091-how-the-news-of-a-forgotten-device-travels.md)).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -36,9 +37,73 @@ struct Saved {
     /// their ids, the smaller first: given again alike each time.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     made: BTreeMap<String, String>,
-    /// The devices unpaired here: not paired again but by hand.
+    /// The devices with a mark that aren't paired, for a build from before
+    /// the marks: it never takes them from an introduction.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    forgotten: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "Marks::is_empty")]
+    marks: Marks,
+    /// The devices unpaired with one that introduced them, which may not
+    /// know it: each gets the marks when it calls.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    forgotten: Vec<String>,
+    cut: Vec<Cut>,
+    #[serde(flatten)]
+    more: More,
+}
+
+/// The devices forgotten, by id, each with when, in ms since 1970 by the
+/// rule of [`Store::next_time`]. Never deleted: of two devices' marks, the
+/// later time of each stays, whatever order they meet in.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Marks {
+    /// The user forgot it, on one of the devices.
+    #[serde(default)]
+    by_hand: BTreeMap<String, u64>,
+    /// It went with one the user forgot, which had introduced it.
+    #[serde(default)]
+    with_one: BTreeMap<String, u64>,
+    /// The latest time known of, of a mark or of a pairing.
+    #[serde(default)]
+    latest: u64,
+    #[serde(flatten)]
+    more: More,
+}
+
+impl Marks {
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// The later of `id`'s times, if it has a mark.
+    fn of(&self, id: &str) -> Option<u64> {
+        self.by_hand.get(id).max(self.with_one.get(id)).copied()
+    }
+}
+
+/// `mark` at `at`, if that is later than its time there: whether it is.
+fn later(marks: &mut BTreeMap<String, u64>, id: &str, at: u64) -> bool {
+    let new = marks.get(id).is_none_or(|known| at > *known);
+    if new {
+        marks.insert(id.to_owned(), at);
+    }
+    new
+}
+
+/// How far ahead of this device's clock a time may be: past it, another
+/// device's clock could use up all the times there are.
+const AHEAD: u64 = 10 * 365 * 24 * 60 * 60 * 1000;
+
+/// `at`, a time another device says, as far ahead of `now` as it may be.
+pub(crate) fn believed(at: u64, now: u64) -> u64 {
+    at.min(now.saturating_add(AHEAD))
+}
+
+#[derive(Serialize, Deserialize)]
+struct Cut {
+    id: String,
+    key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    away: Option<String>,
     #[serde(flatten)]
     more: More,
 }
@@ -88,6 +153,10 @@ struct Paired {
     /// here by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     by: Option<String>,
+    /// When it was paired here with the code, by the rule of
+    /// [`Store::next_time`]: a mark from before doesn't unpair it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    since: Option<u64>,
     #[serde(flatten)]
     more: More,
 }
@@ -146,8 +215,63 @@ impl Store {
         if store.secret().is_none() {
             store.saved.away = hex::encode(random::<32>());
         }
+        store.bring_up(crate::now());
         store.save();
         store
+    }
+
+    /// Give what a build from before the marks wrote what it lacks: a mark,
+    /// as of now, to a device it forgot; to one it paired with the code, a
+    /// time after its mark, if it was forgotten before.
+    fn bring_up(&mut self, now: u64) {
+        let listed = std::mem::take(&mut self.saved.forgotten);
+        for id in listed {
+            if self.saved.marks.of(&id).is_none() {
+                let at = self.next_time(now);
+                self.saved.marks.by_hand.insert(id, at);
+            }
+        }
+        for paired in &mut self.saved.paired {
+            if paired.by.is_none() && paired.since.is_none() {
+                let mark = self.saved.marks.of(&paired.device.id);
+                paired.since = Some(mark.map_or(0, |at| at.saturating_add(1)));
+            }
+        }
+        let paired = &self.saved.paired;
+        let gone = |c: &Cut| paired.iter().all(|p| p.device.id != c.id);
+        self.saved.cut.retain(gone);
+    }
+
+    /// A time for what the user does `now`, by this device's clock in ms:
+    /// later than every time heard of, whatever that clock says.
+    pub fn next_time(&mut self, now: u64) -> u64 {
+        let latest = &mut self.saved.marks.latest;
+        *latest = now.max(latest.saturating_add(1));
+        *latest
+    }
+
+    pub fn marks(&self) -> &Marks {
+        &self.saved.marks
+    }
+
+    /// Whether `id`, which may be this device, was forgotten, here or
+    /// elsewhere, be it paired again since: it is introduced to nobody, and
+    /// introduces nobody.
+    pub fn is_marked(&self, id: &str) -> bool {
+        self.saved.marks.of(id).is_some()
+    }
+
+    /// The key of a device unpaired with the one that introduced it, for it
+    /// to be told.
+    pub fn cut_key(&self, id: &str) -> Option<[u8; 32]> {
+        let cut = self.saved.cut.iter().find(|c| c.id == id)?;
+        hex::decode(&cut.key).ok()?.try_into().ok()
+    }
+
+    /// Whether such a device is reached away from home as `away`.
+    pub fn is_cut_away(&self, away: &str) -> bool {
+        let mut cut = self.saved.cut.iter();
+        cut.any(|c| c.away.as_deref() == Some(away))
     }
 
     pub fn id(&self) -> &str {
@@ -197,14 +321,18 @@ impl Store {
         self.saved.paired.iter().map(|p| p.device.device())
     }
 
-    pub fn pair(&mut self, device: Device, key: [u8; 32]) {
+    /// Paired with `device` with the code: `since` is the later of the
+    /// times both had for it ([`Store::next_time`]), the same on each.
+    pub fn pair(&mut self, device: Device, key: [u8; 32], since: u64) {
         self.saved.paired.retain(|p| p.device.id != device.id);
-        self.saved.forgotten.retain(|id| *id != device.id);
+        self.saved.cut.retain(|c| c.id != device.id);
+        self.saved.marks.latest = self.saved.marks.latest.max(since);
         self.saved.paired.push(Paired {
             device: device.into(),
             key: hex::encode(key),
             away: None,
             by: None,
+            since: Some(since),
             more: More::default(),
         });
         self.save();
@@ -228,9 +356,9 @@ impl Store {
     }
 
     /// `by`, paired with this device and with `device`, introduced them
-    /// with `key`: whether they are paired now as it says. Not a device
-    /// forgotten here, nor one paired by hand; of two devices introducing
-    /// the same one, the smaller id wins, on both sides alike.
+    /// with `key`: whether they are paired now as it says. Not if one of
+    /// the three has a mark, nor one paired by hand; of two devices introducing the same
+    /// one, the smaller id wins, on both sides alike.
     pub fn introduced(
         &mut self,
         device: Device,
@@ -238,9 +366,8 @@ impl Store {
         away: Option<String>,
         by: &str,
     ) -> bool {
-        if self.saved.forgotten.contains(&device.id)
-            || hex::decode(&key).map_or(true, |k| k.len() != 32)
-        {
+        let marked = [by, &device.id, self.id()].map(|id| self.is_marked(id));
+        if marked.contains(&true) || hex::decode(&key).map_or(true, |k| k.len() != 32) {
             return false;
         }
         match self
@@ -267,6 +394,7 @@ impl Store {
                 key,
                 away,
                 by: Some(by.to_owned()),
+                since: None,
                 more: More::default(),
             }),
         }
@@ -289,13 +417,70 @@ impl Store {
         }
     }
 
-    /// Forget `id` here, and with it every device it introduced, those
-    /// introduced by them in turn, along the whole chain: each is unpaired
-    /// and never introduced again. A device paired with the code stays,
-    /// wherever it sits in the chain
-    /// ([ADR-0059](../../../docs/adr/0059-the-devices-a-forgotten-device-introduced-forgotten-with-it.md)).
-    /// The ids forgotten with `id`, in the order the chain reached them.
-    pub fn forget(&mut self, id: &str) -> Vec<String> {
+    /// Forget `id`, as the user asks `now`, and with it every device it
+    /// introduced, those introduced by them in turn, along the whole chain:
+    /// each is unpaired, marked, and never introduced again. A device paired
+    /// with the code stays, wherever it sits in the chain
+    /// ([ADR-0077](../../../docs/adr/0077-a-forgotten-device-and-those-it-introduced.md)).
+    /// The ids unpaired, in the order the chain reached them.
+    pub fn forget(&mut self, id: &str, now: u64) -> Vec<String> {
+        let at = self.next_time(now);
+        later(&mut self.saved.marks.by_hand, id, at);
+        let gone = self.unpair_chain(id, at, false);
+        self.save();
+        gone
+    }
+
+    /// Take in the marks of another device, `now`: the ids they unpair here,
+    /// and whether anything was news.
+    ///
+    /// A device introduced here is unpaired by any mark; one paired with the
+    /// code, only by a `by_hand` one no earlier than its pairing. Those that
+    /// the marked device introduced go in either case. A mark on this very
+    /// device unpairs, here, those it unpairs this device from there: the two
+    /// ends always agree.
+    pub fn hear(&mut self, theirs: &Marks, now: u64) -> (Vec<String>, bool) {
+        let before = self.saved.marks.clone();
+        let mut unpaired = Vec::new();
+        for (marks, by_hand) in [(&theirs.by_hand, true), (&theirs.with_one, false)] {
+            for (id, at) in marks {
+                let at = believed(*at, now);
+                let mine = &mut self.saved.marks;
+                mine.latest = mine.latest.max(at);
+                let mine = if by_hand {
+                    &mut mine.by_hand
+                } else {
+                    &mut mine.with_one
+                };
+                if !later(mine, id, at) {
+                    continue;
+                }
+                let undone =
+                    |p: &Paired| p.by.is_some() || (by_hand && at >= p.since.unwrap_or_default());
+                if *id == self.saved.id {
+                    let gone = self.saved.paired.extract_if(.., |p| undone(p));
+                    unpaired.extend(gone.map(|p| p.device.id));
+                    continue;
+                }
+                let mut paired = self.saved.paired.iter();
+                let stays = paired.any(|p| p.device.id == *id && !undone(p));
+                unpaired.extend(self.unpair_chain(id, at, stays));
+            }
+        }
+        let mine = &mut self.saved.marks;
+        mine.latest = mine.latest.max(believed(theirs.latest, now));
+        mine.more.merge(&theirs.more);
+        let news = *mine != before;
+        if news {
+            self.save();
+        }
+        (unpaired, news)
+    }
+
+    /// Unpair `id`, unless it `stays`, and those it introduced along their
+    /// chain, which are marked at `at`: the ids unpaired. Those not forgotten
+    /// by hand are kept in mind, to be told.
+    fn unpair_chain(&mut self, id: &str, at: u64, stays: bool) -> Vec<String> {
         let mut gone = vec![id.to_owned()];
         // Breadth first; a device already gone ends a loop of introducers.
         let mut next = 0;
@@ -309,19 +494,41 @@ impl Store {
             }
             next += 1;
         }
-        self.saved.paired.retain(|p| !gone.contains(&p.device.id));
-        for id in &gone {
-            if !self.saved.forgotten.contains(id) {
-                self.saved.forgotten.push(id.clone());
-            }
+        for with_it in &gone[1..] {
+            later(&mut self.saved.marks.with_one, with_it, at);
         }
-        self.save();
-        gone.split_off(1)
+        if stays {
+            gone.remove(0);
+        }
+        // In the chain's order, without those that weren't paired.
+        gone.retain(|id| {
+            let mut paired = self.saved.paired.iter();
+            let Some(at) = paired.position(|p| p.device.id == *id) else {
+                return false;
+            };
+            let p = self.saved.paired.remove(at);
+            if !self.saved.marks.by_hand.contains_key(id) {
+                self.saved.cut.push(Cut {
+                    id: p.device.id,
+                    key: p.key,
+                    away: p.away,
+                    more: More::default(),
+                });
+            }
+            true
+        });
+        let by_hand = &self.saved.marks.by_hand;
+        self.saved.cut.retain(|c| !by_hand.contains_key(&c.id));
+        gone
     }
 
     /// Written whole or not at all, readable by the user alone
     /// ([`kept::write`]); never over a file that may not be written.
-    fn save(&self) {
+    fn save(&mut self) {
+        let marks = &self.saved.marks;
+        let paired = |id: &String| self.saved.paired.iter().any(|p| p.device.id == *id);
+        let marked = marks.by_hand.keys().chain(marks.with_one.keys());
+        self.saved.forgotten = marked.filter(|id| !paired(id)).cloned().collect();
         if !self.writable {
             return;
         }
@@ -367,6 +574,10 @@ pub(crate) fn random<const N: usize>() -> [u8; N] {
 #[cfg(test)]
 #[path = "format_tests.rs"]
 mod format_tests;
+
+#[cfg(test)]
+#[path = "forgetting_tests.rs"]
+mod forgetting_tests;
 
 #[cfg(test)]
 mod tests {
@@ -426,7 +637,7 @@ mod tests {
         let mut store = Store::open(&dir);
         // Writable again: the store still mustn't replace what is there.
         mode(0o700);
-        store.pair(phone(), [1; 32]);
+        store.pair(phone(), [1; 32], 1);
         assert_eq!(store.key(&phone().id), Some([1; 32]), "paired in memory");
         let kept = std::fs::read_to_string(dir.join("connect.json"));
         let _ = std::fs::remove_dir_all(&dir);
@@ -452,14 +663,14 @@ mod tests {
             kind: DeviceKind::Phone,
         };
         let mut store = Store::open(&dir);
-        store.pair(device("lost"), [1; 32]);
-        store.pair(device("kept"), [2; 32]);
-        store.forget("lost");
-        store.forget("lost");
+        store.pair(device("lost"), [1; 32], 1);
+        store.pair(device("kept"), [2; 32], 1);
+        store.forget("lost", 2);
+        store.forget("lost", 2);
         assert_eq!(store.key("lost"), None);
         assert_eq!(store.key("kept"), Some([2; 32]));
         let again = Store::open(&dir);
-        assert_eq!(again.saved.forgotten, ["lost"]);
+        assert!(again.saved.forgotten.iter().eq(["lost"]));
         assert_eq!(again.key("kept"), Some([2; 32]));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -478,8 +689,8 @@ mod tests {
         };
         let key = |n: u8| hex::encode([n; 32]);
         let mut store = Store::open(&dir);
-        store.pair(device("lost"), [1; 32]);
-        store.pair(device("tablet"), [2; 32]);
+        store.pair(device("lost"), [1; 32], 1);
+        store.pair(device("tablet"), [2; 32], 1);
         // The lost phone introduced an intruder, which introduced another.
         assert!(store.introduced(device("intruder"), key(3), None, "lost"));
         assert!(store.introduced(device("second"), key(4), None, "intruder"));
@@ -487,11 +698,11 @@ mod tests {
         assert!(store.introduced(device("laptop"), key(5), None, "tablet"));
         // Paired with the code after an introduction: it stays.
         assert!(store.introduced(device("watch"), key(6), None, "lost"));
-        store.pair(device("watch"), [6; 32]);
+        store.pair(device("watch"), [6; 32], 1);
 
-        let with_it = store.forget("lost");
+        let gone = store.forget("lost", 2);
 
-        assert_eq!(with_it, ["intruder", "second"]);
+        assert_eq!(gone, ["lost", "intruder", "second"]);
         for gone in ["lost", "intruder", "second"] {
             assert_eq!(store.key(gone), None, "{gone} still paired");
         }
@@ -502,7 +713,13 @@ mod tests {
         assert!(!store.introduced(device("intruder"), key(7), None, "tablet"));
         assert!(!store.introduced(device("second"), key(8), None, "laptop"));
         let again = Store::open(&dir);
-        assert_eq!(again.saved.forgotten, ["lost", "intruder", "second"]);
+        assert!(
+            again
+                .saved
+                .forgotten
+                .iter()
+                .eq(["intruder", "lost", "second"])
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

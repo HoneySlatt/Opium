@@ -102,8 +102,27 @@ impl Met {
     /// Paired with `other` without the code, as two tests' devices may be.
     fn paired_with(&self, other: &Met) {
         let key = [9; 32];
-        lock(&self.node.inner.store).pair(other.node.me(), key);
-        lock(&other.node.inner.store).pair(self.node.me(), key);
+        lock(&self.node.inner.store).pair(other.node.me(), key, 1);
+        lock(&other.node.inner.store).pair(self.node.me(), key, 1);
+    }
+
+    fn holds(&self, other: &Met) -> bool {
+        lock(&self.node.inner.store).key(&other.id()).is_some()
+    }
+
+    /// Paired with `other` as `by` introduced them.
+    fn introduced_to(&self, other: &Met, by: &Met) {
+        for (one, two) in [(self, other), (other, self)] {
+            let mut store = lock(&one.node.inner.store);
+            assert!(store.introduced(two.node.me(), "77".repeat(32), None, &by.id()));
+        }
+    }
+
+    /// Call `other`, and talk with it.
+    fn calls(&self, other: &Met) {
+        self.sees(other, other.node.port);
+        self.node.inner.reach(&other.id());
+        assert!(soon(|| self.talks_with(other) && other.talks_with(self)));
     }
 
     /// The versions this one's log named as behind or ahead.
@@ -288,4 +307,119 @@ fn a_connection_said_again_is_refused() {
     assert_eq!(frame(&mut again), None, "B hangs up");
     assert!(!b.talks_with(&a));
     folder.done(vec![a, b]);
+}
+
+/// SEC-4: the user forgets the phone on the desktop; the tablet, connected, forgets it at once, and
+/// what it introduced there. The phone is told nothing, and is talked with by neither.
+#[test]
+fn three_devices_forget_one() {
+    let folder = Folder::new("three");
+    let desktop = folder.device("desktop", DeviceKind::Computer, TODAY);
+    let tablet = folder.device("tablet", DeviceKind::Phone, TODAY);
+    let phone = folder.device("phone", DeviceKind::Phone, TODAY);
+    let stranger = folder.device("stranger", DeviceKind::Phone, TODAY);
+    desktop.paired_with(&tablet);
+    desktop.paired_with(&phone);
+    tablet.paired_with(&phone);
+    tablet.introduced_to(&stranger, &phone);
+    desktop.calls(&tablet);
+    phone.calls(&desktop);
+    phone.calls(&tablet);
+    desktop.node.forget(&phone.id());
+    assert!(soon(|| !tablet.holds(&phone) && !tablet.holds(&stranger)));
+    assert!(soon(
+        || !phone.talks_with(&desktop) && !phone.talks_with(&tablet)
+    ));
+    assert!(tablet.talks_with(&desktop) && desktop.talks_with(&tablet));
+    assert!(!lock(&phone.node.inner.store).is_marked(&phone.id()));
+    // Calling again, it is refused.
+    phone.node.inner.reach(&tablet.id());
+    assert!(soon(|| {
+        lock(&phone.node.inner.seen)[&tablet.id()].failures > 0
+    }));
+    assert!(phone.holds(&tablet) && !tablet.talks_with(&phone));
+    folder.done(vec![desktop, tablet, phone, stranger]);
+}
+
+/// The laptop, which the phone introduced, was off when the phone was forgotten on the desktop: it
+/// hears of it as it calls, whether its own pairing with the phone was made with the code or not.
+#[test]
+fn a_device_that_was_off_is_told_when_it_calls() {
+    let folder = Folder::new("was-off");
+    let desktop = folder.device("desktop", DeviceKind::Computer, TODAY);
+    let laptop = folder.device("laptop", DeviceKind::Computer, TODAY);
+    let phone = folder.device("phone", DeviceKind::Phone, TODAY);
+    desktop.paired_with(&phone);
+    laptop.paired_with(&phone);
+    laptop.introduced_to(&desktop, &phone);
+    desktop.node.forget(&phone.id());
+    assert!(!desktop.holds(&laptop) && laptop.holds(&phone));
+    laptop.sees(&desktop, desktop.node.port);
+    laptop.node.inner.reach(&desktop.id());
+    assert!(soon(|| !laptop.holds(&phone) && !laptop.holds(&desktop)));
+    assert!(!laptop.talks_with(&desktop) && !desktop.talks_with(&laptop));
+    folder.done(vec![desktop, laptop, phone]);
+}
+
+/// The phone, forgotten while it proves its key, is not talked with, nor told anything.
+#[test]
+fn a_device_forgotten_as_it_connects_is_told_nothing() {
+    let folder = Folder::new("as-it-connects");
+    let phone = folder.device("phone", DeviceKind::Phone, TODAY);
+    let desktop = folder.device("desktop", DeviceKind::Computer, TODAY);
+    phone.paired_with(&desktop);
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    phone.sees(&desktop, listener.local_addr().unwrap().port());
+    phone.node.inner.reach(&desktop.id());
+    let (mut calling, _) = listener.accept().unwrap();
+    let mut called = TcpStream::connect(("127.0.0.1", desktop.node.port)).unwrap();
+    send(&mut called, &frame(&mut calling).unwrap()).unwrap();
+    send(&mut calling, &frame(&mut called).unwrap()).unwrap();
+    let half = frame(&mut calling).unwrap();
+    desktop.node.forget(&phone.id());
+    send(&mut called, &half).unwrap();
+    assert!(frame(&mut called).is_some(), "the end of the handshake");
+    assert_eq!(frame(&mut called), None, "and nothing after");
+    assert!(!desktop.talks_with(&phone));
+    folder.done(vec![phone, desktop]);
+}
+
+/// Lends a song that never ends.
+struct Endless;
+
+#[async_trait::async_trait]
+impl Lender for Endless {
+    async fn lend(&self, _: Track, _: bool) -> Result<(Lent, Box<dyn Read + Send>), String> {
+        let lent = Lent {
+            len: u64::MAX,
+            extension: "flac".into(),
+            priming: 0,
+            protected: false,
+            kbps: None,
+            spatial: false,
+        };
+        Ok((lent, Box::new(std::io::repeat(7))))
+    }
+}
+
+/// The phone, forgotten while a song is lent to it, gets no more of it.
+#[test]
+fn a_song_being_lent_stops_once_its_borrower_is_forgotten() {
+    let folder = Folder::new("lent");
+    let phone = folder.device("phone", DeviceKind::Phone, TODAY);
+    let desktop = folder.device("desktop", DeviceKind::Computer, TODAY);
+    phone.paired_with(&desktop);
+    phone.sees(&desktop, desktop.node.port);
+    *lock(&desktop.node.inner.lender) = Some(Arc::new(Endless));
+    let inner = &phone.node.inner;
+    let borrowing = inner.clone().borrow(desktop.id(), track("1"), false);
+    let (_, mut song) = inner.rt.block_on(borrowing).unwrap();
+    song.read_exact(&mut vec![0; 1 << 20]).unwrap();
+    desktop.node.forget(&phone.id());
+    let left = std::io::copy(&mut song.take(1 << 25), &mut std::io::sink());
+    assert!(
+        left.is_err(),
+        "it ends as cut short, not as whole: {left:?}"
+    );
+    folder.done(vec![phone, desktop]);
 }

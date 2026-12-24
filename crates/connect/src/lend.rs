@@ -138,11 +138,13 @@ pub(crate) async fn borrow(
     ))
 }
 
-/// Answer a device asking for a song over `stream`, its handshake made.
+/// Answer a device asking for a song over `stream`, its handshake made, as
+/// long as it is `still` paired.
 pub(crate) async fn lend(
     mut stream: Conn,
     keys: wire::Keys,
     lender: Option<&dyn Lender>,
+    still: impl Fn() -> bool,
 ) -> io::Result<()> {
     let (mut sent, mut heard) = (0, 0);
     let ask: Ask =
@@ -191,6 +193,9 @@ pub(crate) async fn lend(
         }
     });
     while let Some(piece) = pieces.recv().await {
+        if !still() {
+            return Err(failed("forgotten meanwhile"));
+        }
         within(LENDING, wire::send(&mut stream, &keys, &mut sent, &piece?)).await?;
     }
     within(LENDING, wire::send(&mut stream, &keys, &mut sent, &[])).await?;

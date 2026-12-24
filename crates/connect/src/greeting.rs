@@ -43,7 +43,9 @@ impl Versions {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum For {
     Talking,
-    Pairing,
+    /// The time the pairing would have on this device: see
+    /// `Store::next_time`.
+    Pairing(u64),
     /// Borrowing a song: see `lend`.
     Borrowing,
 }
@@ -62,6 +64,9 @@ pub(crate) struct Hello {
     pub(crate) pair: bool,
     #[serde(default)]
     pub(crate) borrow: bool,
+    /// See [`For::Pairing`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) time: Option<u64>,
 }
 
 impl Hello {
@@ -71,8 +76,12 @@ impl Hello {
             oldest: Some(speaks.oldest),
             nonce: hex::encode(random::<16>()),
             device: device.into(),
-            pair: is_for == For::Pairing,
+            pair: matches!(is_for, For::Pairing(_)),
             borrow: is_for == For::Borrowing,
+            time: match is_for {
+                For::Pairing(time) => Some(time),
+                For::Talking | For::Borrowing => None,
+            },
         }
     }
 

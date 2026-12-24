@@ -24,10 +24,14 @@ that compare theirs keep the later time of each.
 
 - a device that was introduced is unpaired by any mark, whatever its time;
 - a device paired with the code is unpaired only by a `by_hand` mark later than its pairing;
-- each device unpaired takes with it those it introduced there, as when the user forgets it.
+- the devices that the forgotten one introduced there go with it, along the whole chain, as when the user
+  forgets it; even if it stays itself, paired again since.
 
-**A marked device is never introduced**, to nobody, by nobody, even once it is paired again: the code is
-asked on each device, as ADR-0077 says.
+A device that hears of a mark on itself drops, by the same rule, those that drop it: the two ends of a
+pairing made with the code always agree.
+
+**A marked device is introduced to nobody, and introduces nobody**, even once it is paired again: the
+code is asked on each device, as ADR-0077 says.
 
 **Times follow the shared state's clock rule** ([ADR-0079](0079-the-shared-state-merged-and-sent-in-parts.md)):
 a new time is later than every time heard of, whatever the device's clock says. Devices send the latest
@@ -38,8 +42,7 @@ years ahead counts as ten years ahead, so that no device can use up the clock.
 that learns something passes it on; one that learns nothing does not.
 
 **A device that went with another is told so.** Its key is kept aside: when it calls, it gets the marks,
-word that it is no longer paired, and nothing else, each time it calls. The device the user forgot is
-told nothing.
+its own among them, and nothing else, each time it calls. The device the user forgot is told nothing.
 
 **What is under way stops**: the connection ends, and so does a song being lent.
 
@@ -63,6 +66,11 @@ still written.
   tie. In the challenge's simulation, a device added by a thief through a stolen phone outlived the
   forgetting in 31 % of the cases with three devices, 45 % with four. Forgetting it by hand on one device
   then forgets it on all.
+- By the same rule on ties, two devices that introduced a third to each other may keep it in their list
+  once it no longer knows them. It answers neither, so nothing passes; pairing it again, or forgetting
+  it, settles it.
+- A device forgotten by mistake, then paired again, introduces no other any more: those paired with it are
+  paired with each other with the code.
 - Any paired device's word is taken: whoever holds a paired phone, unlocked, can make the others forget
   each other. The others then have to be paired again, and the phone forgotten on each.
 - With clocks that disagree, and devices that have not met since, a device forgotten may stay paired where
