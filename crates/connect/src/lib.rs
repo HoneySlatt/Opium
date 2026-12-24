@@ -1559,6 +1559,8 @@ fn discover(inner: &Arc<Inner>, port: u16) -> Result<mdns_sd::ServiceDaemon, mdn
 }
 
 #[cfg(test)]
+mod message_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
 

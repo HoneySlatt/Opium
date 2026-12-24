@@ -13,7 +13,7 @@ use iroh::endpoint::{Connection, Incoming, RecvStream, SendStream};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 /// What Opium Connect speaks on iroh.
-const ALPN: &[u8] = b"opium-connect/1";
+pub(crate) const ALPN: &[u8] = b"opium-connect/1";
 
 /// This device on iroh, as `secret`, through `relay` (n0's when `None`).
 pub async fn endpoint(secret: [u8; 32], relay: Option<&str>) -> Option<iroh::Endpoint> {

@@ -47,13 +47,13 @@ pub trait Lender: Send + Sync {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Ask {
-    track: Track,
-    original: bool,
+pub(crate) struct Ask {
+    pub(crate) track: Track,
+    pub(crate) original: bool,
 }
 
 #[derive(Serialize, Deserialize)]
-enum Answer {
+pub(crate) enum Answer {
     Coming(Lent),
     Refused(String),
 }
