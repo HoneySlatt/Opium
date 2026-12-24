@@ -8,6 +8,7 @@ The lines are those the two compositors sent on 2026-12-24 (Yuna, niri 26.04), s
 import os
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # `python3 -I` leaves it out
@@ -29,6 +30,28 @@ class OpenedPids(unittest.TestCase):
         for line in ('{"kind":"synced"}', '{"WindowClosed":{"id":3}}', '{"WindowOpenedOrChanged":{}}',
                      '{"WindowsChanged":null}', "[1]", "", "{"):
             self.assertEqual(startup.opened_pids(line), [], line)
+
+
+class Watching(unittest.TestCase):
+    def test_a_window_is_noted_once_with_when_it_was_first_seen(self):
+        line = '{"kind":"window_opened","pid":4242}'
+        opened, before = {}, time.monotonic()
+        startup.watch_windows(["{\"kind\":\"synced\"}", line], opened)
+        first = opened[4242]
+        self.assertTrue(before <= first <= time.monotonic())
+        startup.watch_windows([line], opened)
+        self.assertEqual(opened, {4242: first})
+
+    def test_the_capture_is_seen_in_the_apps_own_words(self):
+        seen = {}
+        startup.watch_shot(["media controls unavailable\n"], seen)
+        self.assertEqual(seen, {})
+        startup.watch_shot(["screenshot saved to /tmp/shot.png\n"], seen)
+        self.assertIn("shot", seen)
+
+    def test_times_are_in_milliseconds_and_none_for_what_was_not_seen(self):
+        self.assertEqual(startup.milliseconds(10.0, 10.25), 250.0)
+        self.assertIsNone(startup.milliseconds(10.0, None))
 
 
 class Streams(unittest.TestCase):

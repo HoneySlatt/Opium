@@ -6,10 +6,13 @@ usage: python3 -I scripts/measure/test_load.py       run by scripts/check.sh
 The parsers are given /proc's own lines; one test reads this machine for a second or two, and holds
 only what is true of any machine, loaded or not.
 """
+import io
 import os
 import sys
+import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # `python3 -I` leaves it out
 import load  # noqa: E402
@@ -66,6 +69,44 @@ class ARecorder(unittest.TestCase):
         self.assertGreaterEqual(summary["during"]["seconds"], 1)
         self.assertLessEqual(summary["during"]["other_cores"]["max"], os.cpu_count() + 1)
         self.assertEqual(summary["machine"]["threads"], os.cpu_count())
+
+    def test_a_build_beside_the_app_is_counted_and_the_run_called_disturbed(self):
+        # 4 cores busy, whatever the time between two readings.
+        with mock.patch.object(load, "busy_ticks", side_effect=lambda stat: time.monotonic() * 4 * load.TICKS):
+            recorder = load.Recorder()
+            time.sleep(1.3)
+            summary = recorder.summary()
+        self.assertAlmostEqual(summary["before"]["other_cores"]["mean"], 4.0, delta=0.1)
+        self.assertEqual(len(summary["disturbed"]), 1)
+        with mock.patch.object(load.sys, "stderr", io.StringIO()) as said:
+            load.say(summary, "run 3")
+            self.assertIn("DISTURBED, run 3", said.getvalue())
+
+    def test_the_app_measured_is_taken_out_of_what_the_others_do(self):
+        with mock.patch.object(load, "busy_ticks", side_effect=lambda stat: time.monotonic() * 4 * load.TICKS), \
+             mock.patch.object(load, "process_ticks", side_effect=lambda stat: time.monotonic() * load.TICKS):
+            recorder = load.Recorder()
+            recorder.running(os.getpid())
+            time.sleep(2.5)
+            summary = recorder.summary()
+        self.assertAlmostEqual(summary["during"]["other_cores"]["mean"], 3.0, delta=0.1)
+
+    def test_the_card_is_read_rather_than_the_processors_own_gpu(self):
+        with tempfile.TemporaryDirectory(prefix="opium-load-test.") as folder:
+            for name, memory in (("built-in", 512), ("card", 16384)):
+                os.mkdir(f"{folder}/{name}")
+                for file, value in (("gpu_busy_percent", 5), ("mem_info_vram_total", memory)):
+                    with open(f"{folder}/{name}/{file}", "w") as out:
+                        out.write(f"{value}\n")
+            with mock.patch.object(load.glob, "glob", return_value=[f"{folder}/card", f"{folder}/built-in"]), \
+                 mock.patch.dict(os.environ):
+                os.environ.pop("GPU_DEVICE", None)
+                self.assertEqual(load.gpu_device(), f"{folder}/card")
+
+    def test_a_quiet_run_says_nothing(self):
+        with mock.patch.object(load.sys, "stderr", io.StringIO()) as said:
+            load.say({"disturbed": []})
+            self.assertEqual(said.getvalue(), "")
 
     def test_a_process_that_ended_leaves_no_sample_and_no_error(self):
         recorder = load.Recorder()

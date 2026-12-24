@@ -11,7 +11,8 @@ Each run starts the app through run.sh on $WAYLAND_DISPLAY and records:
   event-stream`) on the owner's desktop, with the owner's go. The run is then ended by SIGTERM to its
   own pid; nothing is asked of the compositor.
 The JSON holds the runs under "runs", and under "load" the machine and what other programs did
-before, between and during the runs (load.py). Warm means the binary and the library's cache are
+before and between the runs (load.py): one lasts too little for a reading of its own. Refuses to
+start if an Opium already runs. Warm means the binary and the library's cache are
 already in the page cache; a cold start needs root to drop it, and is not measured here.
 """
 import glob
@@ -102,12 +103,18 @@ def start_and_time(profile, use_map, shot, recorder):
         if events:
             events.kill()
     return {
-        "map_ms": (opened[app.pid] - start) * 1000 if app.pid in opened else None,
-        "shot_ms": (seen["shot"] - start) * 1000 if "shot" in seen else None,
+        "map_ms": milliseconds(start, opened.get(app.pid)),
+        "shot_ms": milliseconds(start, seen.get("shot")),
     }
 
 
+def milliseconds(start, moment):
+    return None if moment is None else (moment - start) * 1000
+
+
 def main():
+    if subprocess.run(["pgrep", "-ax", "opium"]).returncode == 0:
+        sys.exit("an Opium already runs: whose? (CONTRIBUTING.md, \"The owner's own window\")")
     profile, runs, out = sys.argv[1], int(sys.argv[2]), sys.argv[3]
     use_map = len(sys.argv) > 4 and sys.argv[4] == "map"
     shots = tempfile.mkdtemp(prefix="opium-startup.")
