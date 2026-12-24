@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::files::{Mode, write_whole};
+use crate::files::{Mode, put_aside, write_whole};
 
 pub use rows::{KeptId, KeptSession, KeptTrack, More, Open};
 
@@ -51,7 +51,8 @@ impl fmt::Display for Newer {
             f,
             "this profile comes from a newer Opium: {} is at version {}, and this one reads up \
              to version {}. Nothing was changed. Update Opium, or put back the copies the newer \
-             one left beside its files ({}.v{} and the like)",
+             one left beside its files ({}.v{} and the like); a sign-in has none: delete its \
+             file and sign in again",
             self.path.display(),
             self.version,
             self.known,
@@ -160,15 +161,60 @@ pub fn json_version(bytes: &[u8]) -> u32 {
 }
 
 /// The version `bytes`, a kept TOML file, says, wherever its key stands, as
-/// users edit theirs: [`FIRST`] unless it holds a whole number.
+/// users edit theirs: [`FIRST`] unless it holds a whole number. One with a
+/// slip in it, that TOML doesn't read, says the highest of its `version`
+/// lines, so that a newer Opium's isn't taken for an old one.
 fn toml_version(bytes: &[u8]) -> u32 {
-    let table = std::str::from_utf8(bytes)
-        .ok()
-        .and_then(|text| text.parse::<toml::Table>().ok());
-    match table.as_ref().and_then(|t| t.get("version")) {
-        Some(toml::Value::Integer(n)) if *n >= 0 => u32::try_from(*n).unwrap_or(u32::MAX),
-        _ => FIRST,
+    let text = String::from_utf8_lossy(bytes);
+    if let Ok(table) = text.parse::<toml::Table>() {
+        return match table.get("version") {
+            Some(toml::Value::Integer(n)) if *n >= 0 => u32::try_from(*n).unwrap_or(u32::MAX),
+            _ => FIRST,
+        };
     }
+    let said = |line: &str| {
+        let (key, value) = line.split_once('=')?;
+        let value = value.split('#').next()?.trim();
+        (key.trim().trim_matches('"') == "version" && value.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| {
+                if value.is_empty() {
+                    FIRST
+                } else {
+                    value.parse().unwrap_or(u32::MAX)
+                }
+            })
+    };
+    let own = text.lines().take_while(|line| !line.starts_with('['));
+    own.filter_map(said).max().unwrap_or(FIRST)
+}
+
+/// What `parse` makes of the bytes of the file at `path`, a JSON one read up
+/// to version `known`; `None` when there is none, or it can't be read. One
+/// that `parse` doesn't take is put aside as `<path>.bad`, or the first of
+/// `.bad.1`, `.2`… free, and said on standard error; a newer Opium's is left
+/// alone, as [`write()`] leaves it.
+pub fn read<T>(path: &Path, known: u32, parse: impl FnOnce(&[u8]) -> Option<T>) -> Option<T> {
+    let bytes = std::fs::read(path).ok()?;
+    if json_version(&bytes) > known {
+        return None;
+    }
+    let read = parse(&bytes);
+    if read.is_none() {
+        let mut bad = path.as_os_str().to_owned();
+        bad.push(".bad");
+        match put_aside(path, Path::new(&bad)) {
+            Ok(aside) => eprintln!(
+                "opium: {} doesn't read: put aside as {}",
+                path.display(),
+                aside.display()
+            ),
+            Err(e) => eprintln!(
+                "opium: {} doesn't read, and can't be put aside: {e}",
+                path.display()
+            ),
+        }
+    }
+    read
 }
 
 /// Write `bytes`, at `version` of their format, to `path`, whole or not at
@@ -203,7 +249,7 @@ pub fn write(path: &Path, bytes: &[u8], mode: Mode, version: u32) -> io::Result<
 /// The version of the library's lists the apps keep as a cache, and so of
 /// the types in them ([`crate::model`]): raised when one of those changes in
 /// a way that a list kept before doesn't read, or would read wrong.
-const CACHE: u32 = 1;
+pub const CACHE: u32 = 1;
 
 #[derive(Serialize, Deserialize)]
 struct Cached<T> {

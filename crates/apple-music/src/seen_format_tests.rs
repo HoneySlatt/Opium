@@ -49,6 +49,22 @@ fn every_version_is_read_and_the_last_written() {
 }
 
 #[test]
+fn what_a_newer_build_says_beside_is_kept_and_a_damaged_file_put_aside() {
+    let path = file(r#"{"version":2,"times":{"a":"","b":""},"albums":{"c":1}}"#);
+    Seen::open(path.clone(), None).when(&["a".into()]);
+    let written = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, &SEEN_2[..SEEN_2.len() - 3]).unwrap();
+    Seen::open(path.clone(), None).when(&["a".into()]);
+    let aside = std::fs::read_to_string(path.with_extension("json.bad"));
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    assert_eq!(
+        written,
+        r#"{"version":2,"times":{"a":""},"albums":{"c":1}}"#
+    );
+    assert_eq!(aside.unwrap(), SEEN_2[..SEEN_2.len() - 3]);
+}
+
+#[test]
 fn a_newer_builds_file_is_never_written_over() {
     let newer = r#"{"version":3,"times":[]}"#;
     let path = file(newer);

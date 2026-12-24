@@ -69,14 +69,13 @@ struct List<T> {
 
 impl<T: DeserializeOwned> List<T> {
     /// The list at `path`, whichever version wrote it, up to `version`; an
-    /// empty one when nothing there reads.
+    /// empty one when there is none that reads ([`kept::read`]).
     fn read(path: &str, version: u32) -> Self {
-        let read = std::fs::read_to_string(path).ok().and_then(|text| {
-            let text = navidrome::scrub_kept(&text);
+        let read = kept::read(Path::new(path), version, |bytes| {
+            let text = navidrome::scrub_kept(std::str::from_utf8(bytes).ok()?);
             match kept::json_version(text.as_bytes()) {
-                1 => Some(Self::of(version, serde_json::from_str(&text).ok()?)),
-                said if said <= version => serde_json::from_str(&text).ok(),
-                _ => None,
+                kept::FIRST => Some(Self::of(version, serde_json::from_str(&text).ok()?)),
+                _ => serde_json::from_str(&text).ok(),
             }
         });
         read.unwrap_or_else(|| Self::of(version, Vec::new()))
@@ -92,7 +91,8 @@ impl<T: DeserializeOwned> List<T> {
 }
 
 /// Written whole, on disk, one of an older version copied beside first
-/// ([`kept::write`]); a write that fails is said in the log.
+/// ([`kept::write`]); a write that fails is said on standard error, which
+/// Android drops (docs/debt.md).
 fn write(path: &str, version: u32, list: &impl Serialize) {
     let written = serde_json::to_vec(list)
         .map_err(io::Error::from)
@@ -159,22 +159,30 @@ pub fn kept_searched(path: String) -> Vec<RecentlySearched> {
 }
 
 /// Keep at `path` the songs of a playlist downloaded, for its page offline.
+/// Those there of a service this build doesn't know stay after them, until
+/// the list is emptied.
 #[uniffi::export]
 pub fn keep_downloaded_playlist(path: String, songs: Vec<Track>) {
-    let before = List::<KeptTrack>::read(&path, PLAYLIST.version);
+    let mut before = List::<KeptTrack>::read(&path, PLAYLIST.version);
+    let foreign = before.items.extract_if(.., |row| row.track().is_none());
+    let foreign: Vec<KeptTrack> = foreign.collect();
+    let cleared = songs.is_empty();
     let older: std::collections::HashMap<_, _> = before
         .items
         .iter()
         .filter(|row| row.holds_unknown())
         .filter_map(|row| Some((row.track()?.id, row)))
         .collect();
-    let rows = songs
+    let mut rows: Vec<KeptTrack> = songs
         .into_iter()
         .map(|song| {
             let row = older.get(&song.id).copied();
             KeptTrack::keeping(song, row)
         })
         .collect();
+    if !cleared {
+        rows.extend(foreign);
+    }
     let list = List {
         version: PLAYLIST.version,
         items: rows,

@@ -29,6 +29,27 @@ fn names(dir: &Dir) -> Vec<String> {
 }
 
 #[test]
+fn a_file_that_doesnt_read_is_put_aside_and_a_newer_one_left() {
+    let dir = dir();
+    let path = dir.0.join("a.json");
+    let whole = |bytes: &[u8]| serde_json::from_slice::<Value>(bytes).ok();
+    assert_eq!(super::read(&path, 2, whole), None);
+    assert!(names(&dir).is_empty());
+    std::fs::write(&path, r#"{"version":2}"#).unwrap();
+    assert_eq!(super::read(&path, 2, whole), Some(json!({"version": 2})));
+    assert_eq!(
+        super::read(&path, 1, |_| -> Option<()> { panic!("a newer one's") }),
+        None
+    );
+    assert_eq!(names(&dir), ["a.json"]);
+    for _ in 0..2 {
+        std::fs::write(&path, r#"{"version":2,"#).unwrap();
+        assert_eq!(super::read(&path, 2, whole), None);
+    }
+    assert_eq!(names(&dir), ["a.json.bad", "a.json.bad.1"]);
+}
+
+#[test]
 fn a_json_file_says_its_version_first_or_is_at_the_first() {
     for (text, version) in [
         (r#"{"version":2,"items":[]}"#, 2),
@@ -61,6 +82,13 @@ fn a_toml_file_says_its_version_wherever_its_user_put_it() {
         ("version = \"3\"\n", 1),
         ("[other]\nversion = 3\n", 1),
         ("not toml", 1),
+        // With a slip in it, the version still counts.
+        ("version = 2\nvolume = 0.5\nvolume = 0.6\n", 2),
+        ("version = 2 # mine\ntheme = \"stock\n", 2),
+        ("\"version\" = 2\nversion = 1\n", 2),
+        ("volume = \nversion = 99999999999\n", u32::MAX),
+        ("volume = \n[table]\nversion = 2\n", 1),
+        ("volume = \nversion = two\n", 1),
         ("", 1),
     ] {
         assert_eq!(toml_version(text.as_bytes()), version, "{text}");

@@ -211,8 +211,45 @@ fn what_a_newer_build_wrote_is_written_back() {
     newer["name"] = json!("Mix");
     newer["items"][0]["mood"] = json!("calm");
     dir.write("playlist.json", &written(newer.clone()));
-    keep_downloaded_playlist(dir.path("playlist.json"), vec![full()]);
+    let mut foreign = newer["items"][0].clone();
+    foreign["id"]["provider"] = json!("Tidal");
+    newer["items"].as_array_mut().unwrap().push(foreign);
+    dir.write("playlist.json", &written(newer.clone()));
+    let path = dir.path("playlist.json");
+    assert_eq!(kept_downloaded_playlist(path.clone()), [full()]);
+    keep_downloaded_playlist(path.clone(), vec![full()]);
     assert_eq!(read("playlist.json"), newer);
+    keep_downloaded_playlist(path, Vec::new());
+    assert_eq!(read("playlist.json")["items"], json!([]));
+}
+
+/// Neither list is lost to a write once damaged, and neither keeps the salted token that covers'
+/// addresses once held.
+#[test]
+fn a_damaged_list_is_put_aside_and_no_sign_in_is_kept() {
+    for list in [SEARCHED, PLAYLIST] {
+        let dir = dir();
+        let keep = |name: &str| {
+            let path = dir.path(name);
+            if list == SEARCHED {
+                keep_searched(path.clone(), kept_searched(path));
+            } else {
+                keep_downloaded_playlist(path.clone(), kept_downloaded_playlist(path));
+            }
+        };
+        let damaged = &second(list)[..200];
+        dir.write("a.json", damaged);
+        keep("a.json");
+        assert_eq!(dir.read("a.json.bad"), damaged);
+
+        let cover = "https://example.org/{size}.jpg";
+        let signed = "https://nas.example/rest/getCoverArt.view?id=al-1&u=me&t=abc123&s=salt&v=1.16.1&c=opium";
+        assert!(list.contains(cover));
+        dir.write("b.json", &second(list).replace(cover, signed));
+        keep("b.json");
+        let kept = dir.read("b.json");
+        assert!(kept.contains("al-1") && !kept.contains("abc123"), "{kept}");
+    }
 }
 
 /// A cache of the library's lists of another version, or from before they said it, counts as

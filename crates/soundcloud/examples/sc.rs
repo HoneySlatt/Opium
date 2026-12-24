@@ -25,7 +25,8 @@ fn dir() -> PathBuf {
 /// Keep the tokens, readable by the user only, whole or not at all.
 fn keep(tokens: &Tokens) {
     let _ = std::fs::create_dir_all(dir());
-    let json = serde_json::json!({ "oauth": tokens.oauth, "refresh": tokens.refresh });
+    let json =
+        serde_json::json!({ "version": 1, "oauth": tokens.oauth, "refresh": tokens.refresh });
     let _ = write_whole(
         &dir().join("tokens.json"),
         json.to_string().as_bytes(),

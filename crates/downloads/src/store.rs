@@ -994,7 +994,7 @@ mod tests {
         assert_eq!(store.items().count(), 0);
     }
 
-    /// DON-8: many songs go in one save of the manifest, and when it fails, none goes.
+    /// DON-11: many songs go in one save of the manifest, and when it fails, none goes.
     #[test]
     fn many_songs_are_removed_in_one_save_or_not_at_all() {
         let dir = dir();

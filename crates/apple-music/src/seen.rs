@@ -68,7 +68,7 @@ pub(crate) struct Seen {
 
 impl Seen {
     pub fn open(path: PathBuf, elsewhere: Option<Arc<dyn SeenElsewhere>>) -> Self {
-        let kept = std::fs::read(&path).ok().and_then(|b| Kept::read(&b));
+        let kept = kept::read(&path, FORMAT.version, Kept::read);
         Self {
             path,
             first: kept.is_none(),
