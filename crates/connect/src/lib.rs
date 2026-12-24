@@ -37,6 +37,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 
 pub use lend::{Borrowed, Lender, Lent};
+pub use store::FORMAT;
 use store::Store;
 use synced::{Digest, Kept, Shared};
 
@@ -509,7 +510,7 @@ impl Node {
 
     /// The devices seen or paired, by name.
     pub fn peers(&self) -> Vec<Peer> {
-        let paired: Vec<Device> = lock(&self.inner.store).paired().cloned().collect();
+        let paired: Vec<Device> = lock(&self.inner.store).paired().collect();
         let seen = lock(&self.inner.seen);
         let now = Instant::now();
         let mut peers: Vec<Peer> = seen
@@ -825,7 +826,6 @@ impl Inner {
             store
                 .paired()
                 .filter(|d| store.away(&d.id).is_some())
-                .cloned()
                 .collect()
         };
         let mut seen = lock(&self.seen);
@@ -1192,11 +1192,7 @@ impl Inner {
     /// each other: to it through `tx`, it to those connected now.
     fn introduce(&self, peer: &Device, tx: &mpsc::UnboundedSender<Arc<[u8]>>) {
         let mut store = lock(&self.store);
-        let others: Vec<Device> = store
-            .paired()
-            .filter(|d| d.id != peer.id)
-            .cloned()
-            .collect();
+        let others: Vec<Device> = store.paired().filter(|d| d.id != peer.id).collect();
         let peer_away = store.away(&peer.id).map(str::to_owned);
         for other in others {
             let key = store.introduction(&peer.id, &other.id);

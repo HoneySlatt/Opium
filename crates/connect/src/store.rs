@@ -7,14 +7,26 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use opium_core::files::{Mode, put_aside, write_whole};
+use opium_core::files::{Mode, put_aside};
+use opium_core::kept::{self, Format, More, Open};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 
-use crate::Device;
+use crate::{Device, DeviceKind};
 
+/// The file of the store, at the version this build writes.
+pub const FORMAT: Format = Format {
+    file: "connect.json",
+    version: 1,
+};
+
+/// What a newer build says that this one doesn't know is kept and written
+/// back: fields here and of a pairing or its device, a kind of device.
 #[derive(Serialize, Deserialize, Default)]
 struct Saved {
+    /// [`FORMAT`]'s, once written.
+    #[serde(default)]
+    version: u32,
     id: String,
     /// This device's secret key on iroh, in hex: see `away`.
     #[serde(default)]
@@ -27,11 +39,46 @@ struct Saved {
     /// The devices unpaired here: not paired again but by hand.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     forgotten: Vec<String>,
+    #[serde(flatten)]
+    more: More,
 }
 
-#[derive(Serialize, Deserialize, Clone)]
+/// A [`Device`] as kept.
+#[derive(Serialize, Deserialize)]
+struct KeptDevice {
+    id: String,
+    name: String,
+    kind: Open<DeviceKind>,
+    #[serde(flatten)]
+    more: More,
+}
+
+impl From<Device> for KeptDevice {
+    fn from(device: Device) -> Self {
+        Self {
+            id: device.id,
+            name: device.name,
+            kind: Open::Known(device.kind),
+            more: More::default(),
+        }
+    }
+}
+
+impl KeptDevice {
+    /// The device as shown: one of a kind this build doesn't know as a
+    /// computer, still paired and told apart by its id.
+    fn device(&self) -> Device {
+        Device {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            kind: self.kind.known().copied().unwrap_or(DeviceKind::Computer),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
 struct Paired {
-    device: Device,
+    device: KeptDevice,
     /// The key shared at pairing, in hex.
     key: String,
     /// Its id on iroh, as it told once connected.
@@ -41,13 +88,15 @@ struct Paired {
     /// here by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     by: Option<String>,
+    #[serde(flatten)]
+    more: More,
 }
 
 pub(crate) struct Store {
     path: PathBuf,
     saved: Saved,
-    /// Whether `path` may be written: not when a file there didn't read
-    /// and couldn't be put aside.
+    /// Whether `path` may be written: not when a file there comes from a
+    /// newer Opium, or didn't read and couldn't be put aside.
     writable: bool,
 }
 
@@ -58,28 +107,39 @@ impl Store {
     /// `connect.json.bad` or, when taken, `connect.json.bad.1`, `.2`…, and
     /// the store starts anew; one that can't be put aside is left as it is
     /// and never written over, the store then keeping its changes in memory
-    /// only. Each is said on the standard error.
+    /// only. So is a newer Opium's, whose profile the apps refuse before
+    /// they open it ([`kept::refuse_newer`]). Each is said on the standard
+    /// error.
     pub fn open(dir: &Path) -> Self {
-        let path = dir.join("connect.json");
+        let path = dir.join(FORMAT.file);
         let read = std::fs::read(&path);
+        let newer = read.as_ref().ok().and_then(|bytes| {
+            kept::not_newer(&path, kept::json_version(bytes), FORMAT.version).err()
+        });
         let missing = read
             .as_ref()
             .is_err_and(|e| e.kind() == io::ErrorKind::NotFound);
         let saved = read
             .ok()
+            .filter(|_| newer.is_none())
             .and_then(|b| serde_json::from_slice::<Saved>(&b).ok())
             .filter(|s| !s.id.is_empty());
         // There but unreadable: put aside rather than written over, its
         // pairings being worth more than a fresh start.
-        let writable = saved.is_some() || missing || set_aside(&path);
+        let writable = match &newer {
+            Some(newer) => {
+                eprintln!("opium connect: {newer}");
+                false
+            }
+            None => saved.is_some() || missing || set_aside(&path),
+        };
+        let mut saved = saved.unwrap_or_else(|| Saved {
+            id: hex::encode(random::<8>()),
+            ..Saved::default()
+        });
+        saved.version = FORMAT.version;
         let mut store = Self {
-            saved: saved.unwrap_or_else(|| Saved {
-                id: hex::encode(random::<8>()),
-                away: String::new(),
-                paired: Vec::new(),
-                made: BTreeMap::new(),
-                forgotten: Vec::new(),
-            }),
+            saved,
             path,
             writable,
         };
@@ -120,12 +180,12 @@ impl Store {
     }
 
     /// The paired device reached away from home as `away`.
-    pub fn away_of(&self, away: &str) -> Option<&Device> {
+    pub fn away_of(&self, away: &str) -> Option<Device> {
         self.saved
             .paired
             .iter()
             .find(|p| p.away.as_deref() == Some(away))
-            .map(|p| &p.device)
+            .map(|p| p.device.device())
     }
 
     pub fn key(&self, id: &str) -> Option<[u8; 32]> {
@@ -133,18 +193,19 @@ impl Store {
         hex::decode(&paired.key).ok()?.try_into().ok()
     }
 
-    pub fn paired(&self) -> impl Iterator<Item = &Device> {
-        self.saved.paired.iter().map(|p| &p.device)
+    pub fn paired(&self) -> impl Iterator<Item = Device> {
+        self.saved.paired.iter().map(|p| p.device.device())
     }
 
     pub fn pair(&mut self, device: Device, key: [u8; 32]) {
         self.saved.paired.retain(|p| p.device.id != device.id);
         self.saved.forgotten.retain(|id| *id != device.id);
         self.saved.paired.push(Paired {
-            device,
+            device: device.into(),
             key: hex::encode(key),
             away: None,
             by: None,
+            more: More::default(),
         });
         self.save();
     }
@@ -202,10 +263,11 @@ impl Store {
                 }
             }
             None => self.saved.paired.push(Paired {
-                device,
+                device: device.into(),
                 key,
                 away,
                 by: Some(by.to_owned()),
+                more: More::default(),
             }),
         }
         self.save();
@@ -219,9 +281,10 @@ impl Store {
             .paired
             .iter_mut()
             .find(|p| p.device.id == device.id)
-            && p.device != *device
+            && p.device.device() != *device
         {
-            p.device = device.clone();
+            p.device.name = device.name.clone();
+            p.device.kind = Open::Known(device.kind);
             self.save();
         }
     }
@@ -257,7 +320,7 @@ impl Store {
     }
 
     /// Written whole or not at all, readable by the user alone
-    /// ([`write_whole`]); never over a file that may not be written.
+    /// ([`kept::write`]); never over a file that may not be written.
     fn save(&self) {
         if !self.writable {
             return;
@@ -268,7 +331,7 @@ impl Store {
         if let Some(dir) = self.path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let _ = write_whole(&self.path, &bytes, Mode::Private);
+        let _ = kept::write(&self.path, &bytes, Mode::Private, FORMAT.version);
     }
 }
 

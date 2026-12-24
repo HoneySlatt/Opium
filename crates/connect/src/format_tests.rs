@@ -15,41 +15,48 @@ fn device(id: &str, name: &str, kind: DeviceKind) -> Device {
     }
 }
 
+/// The file's text as this build writes it: its version first, then as the first version did.
+fn versioned() -> String {
+    CONNECT.replacen('{', "{\n  \"version\": 1,", 1)
+}
+
 /// Pairings with something in every field, always the same.
 fn saved() -> Saved {
     Saved {
+        version: FORMAT.version,
         id: "00000000000000aa".into(),
         away: "11".repeat(32),
         paired: vec![
             Paired {
-                device: device("00000000000000bb", "Phone", DeviceKind::Phone),
+                device: device("00000000000000bb", "Phone", DeviceKind::Phone).into(),
                 key: "22".repeat(32),
                 away: Some("33".repeat(32)),
                 by: None,
+                more: More::default(),
             },
             Paired {
-                device: device("00000000000000cc", "Laptop", DeviceKind::Computer),
+                device: device("00000000000000cc", "Laptop", DeviceKind::Computer).into(),
                 key: "44".repeat(32),
                 away: None,
                 by: Some("00000000000000bb".into()),
+                more: More::default(),
             },
         ],
         made: BTreeMap::from([("00000000000000bb 00000000000000dd".into(), "55".repeat(32))]),
         forgotten: vec!["00000000000000ee".into()],
+        more: More::default(),
     }
 }
 
 #[test]
 fn the_pairings_are_written_as_their_first_version() {
-    assert_eq!(serde_json::to_string_pretty(&saved()).unwrap(), CONNECT);
+    assert_eq!(serde_json::to_string_pretty(&saved()).unwrap(), versioned());
 }
 
 /// The first version's file, opened, gives the devices, their keys and where they are reached.
 #[test]
 fn the_first_versions_pairings_are_read_whole() {
-    let dir = std::env::temp_dir().join(format!("connect-formats-{}", hex::encode(random::<8>())));
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("connect.json"), CONNECT).unwrap();
+    let dir = folder(CONNECT);
     let mut store = Store::open(&dir);
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(store.id(), "00000000000000aa");
@@ -67,4 +74,57 @@ fn the_first_versions_pairings_are_read_whole() {
     );
     let forgotten = device("00000000000000ee", "Old", DeviceKind::Phone);
     assert!(!store.introduced(forgotten, "66".repeat(32), None, "00000000000000bb"));
+}
+
+fn folder(connect: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("connect-formats-{}", hex::encode(random::<8>())));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(FORMAT.file), connect).unwrap();
+    dir
+}
+
+/// DON-6: a device of a kind this build doesn't know, and fields it doesn't know, are written
+/// back as they were; the device stays paired, renamed, and forgotten by its id.
+#[test]
+fn what_a_newer_build_wrote_is_written_back() {
+    let mut newer: serde_json::Value = serde_json::from_str(&versioned()).unwrap();
+    newer["trust"] = "strict".into();
+    newer["paired"][0]["since"] = 1_700_000_000.into();
+    newer["paired"][0]["device"]["kind"] = "Tablet".into();
+    newer["paired"][0]["device"]["model"] = "X".into();
+    let dir = folder(&newer.to_string());
+    let read = || -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(dir.join(FORMAT.file)).unwrap()).unwrap()
+    };
+    let mut store = Store::open(&dir);
+    let tablet = "00000000000000bb";
+    assert_eq!(store.key(tablet), Some([0x22; 32]));
+    store.set_away(tablet, "99".repeat(32));
+    newer["paired"][0]["away"] = "99".repeat(32).into();
+    assert!(read() == newer, "connect.json lost something");
+    // As it names itself to this build, under another name: the fields not known stay.
+    store.update(&device(tablet, "Tab", DeviceKind::Phone));
+    newer["paired"][0]["device"]["name"] = "Tab".into();
+    newer["paired"][0]["device"]["kind"] = "Phone".into();
+    assert!(read() == newer, "connect.json lost something");
+    // With it goes the laptop it introduced (ADR-0059).
+    assert_eq!(store.forget(tablet), ["00000000000000cc"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A folder opened all the same, though the apps refuse it first: the file isn't touched.
+#[test]
+fn a_later_versions_pairings_are_never_written_over() {
+    let later = CONNECT.replacen('{', "{\"version\": 2,", 1);
+    let dir = folder(&later);
+    let mut store = Store::open(&dir);
+    store.pair(
+        device("00000000000000ff", "New", DeviceKind::Phone),
+        [7; 32],
+    );
+    let after = std::fs::read_to_string(dir.join(FORMAT.file)).unwrap();
+    let files = std::fs::read_dir(&dir).unwrap().count();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(after == later, "connect.json was written over");
+    assert_eq!(files, 1, "nothing put aside either");
 }
