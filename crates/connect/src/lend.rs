@@ -154,6 +154,10 @@ pub(crate) async fn lend(
         Some(lender) => lender.lend(ask.track, ask.original).await,
         None => Err("this device doesn't lend songs".into()),
     };
+    // Forgotten while the song was got: told nothing of it.
+    if !still() {
+        return Err(failed("forgotten meanwhile"));
+    }
     let (lent, reader) = match lent {
         Ok(lent) => lent,
         Err(reason) => {

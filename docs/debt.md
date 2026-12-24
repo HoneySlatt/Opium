@@ -36,7 +36,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   - the phone's browser sign-ins note the count of sign-outs as the token arrives, not as the page
     opens, which only the frozen `ui/` could say;
   - a device forgotten before that milestone keeps, where it was forgotten, the devices it introduced;
-  - the phone's log of the devices forgotten with one goes nowhere: the phone has no log yet (the
+  - the phone's log, of the devices forgotten and of a device whose Opium is behind, goes nowhere: the phone has no log yet (the
     PLAN's *Errors and the log*);
   - not checked: a sign-out while the desktop's browser sign-in is still open, whose browser may
     write its profile back after the deletion.
@@ -305,6 +305,14 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   forgotten one lost the tie, 31 % of the cases with three devices and 45 % with four in a simulation;
   and any paired device's word is taken ([ADR-0091](adr/0091-how-the-news-of-a-forgotten-device-travels.md)).
   With the guest's trust.
+- **The phone cannot forget a device**, and shows a paired one only while it is connected: a computer lost is
+  forgotten on another computer, which tells the phone. With the port, at Stage 5.
+- **Left by *Connect's versions***: a device forgotten, paired again, then forgotten in a build from before
+  the marks stays paired elsewhere; a song borrowed from a device just forgotten goes on to its end;
+  an older connection, already replaced, to a device then forgotten stays open up to 45 s, unheard.
+- **The shared state's digests are computed twice at each meeting**, under the lock the window's thread
+  takes too: [167 ms each](measurements.md#the-digests-over-sorted-keys-connects-versions-2026-12-24) at
+  100,000 songs.
 - **A device of a kind this build does not know** is shown as a computer, and may be asked for a song it
   does not lend.
 - **A part of the shared state that a build does not know** is kept on its disk, neither merged nor

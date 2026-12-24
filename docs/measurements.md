@@ -24,7 +24,7 @@ Three runs of three rounds each; the median and the spread.
 | Each song's keys sorted through a `serde_json::Value` | 411 ms, 375 to 424 |
 | **Kept**: the fields hashed as they are written, their hashes sorted (`synced::digest`) | 167 ms, 149 to 175 |
 
-A device computes them when it connects to another. The program was not kept.
+A device computes them twice when it connects to another: to say them, then to compare them. The program was not kept.
 
 ## Every file's version read at start, *The files' formats and versions* (2026-12-24)
 

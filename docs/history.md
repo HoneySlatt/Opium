@@ -28,6 +28,9 @@ is behind; a device forgotten on one is forgotten on all
 - A connection with a device just forgotten ends at once, and so does a song being lent to it.
 - Challenged before the code, the design changed on five points, among them the replayed greeting and the
   device that was off when the news was given.
+- The closing review, 2 blocking findings and 6 to fix, all fixed: what waited for a device just forgotten
+  still reached it, a laptop back from a trip could trust a lost phone for good, one device taken over could
+  keep the others apart, clocks years off, and 25 ways to break the code that no test noticed.
 - Not checked: two real devices, and away from home through a relay.
 
 ### The files' formats and versions (done on 2026-12-24)

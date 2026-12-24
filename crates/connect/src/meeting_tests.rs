@@ -357,31 +357,10 @@ fn a_device_that_was_off_is_told_when_it_calls() {
     laptop.sees(&desktop, desktop.node.port);
     laptop.node.inner.reach(&desktop.id());
     assert!(soon(|| !laptop.holds(&phone) && !laptop.holds(&desktop)));
-    assert!(!laptop.talks_with(&desktop) && !desktop.talks_with(&laptop));
+    assert!(soon(
+        || !laptop.talks_with(&desktop) && !desktop.talks_with(&laptop)
+    ));
     folder.done(vec![desktop, laptop, phone]);
-}
-
-/// The phone, forgotten while it proves its key, is not talked with, nor told anything.
-#[test]
-fn a_device_forgotten_as_it_connects_is_told_nothing() {
-    let folder = Folder::new("as-it-connects");
-    let phone = folder.device("phone", DeviceKind::Phone, TODAY);
-    let desktop = folder.device("desktop", DeviceKind::Computer, TODAY);
-    phone.paired_with(&desktop);
-    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    phone.sees(&desktop, listener.local_addr().unwrap().port());
-    phone.node.inner.reach(&desktop.id());
-    let (mut calling, _) = listener.accept().unwrap();
-    let mut called = TcpStream::connect(("127.0.0.1", desktop.node.port)).unwrap();
-    send(&mut called, &frame(&mut calling).unwrap()).unwrap();
-    send(&mut calling, &frame(&mut called).unwrap()).unwrap();
-    let half = frame(&mut calling).unwrap();
-    desktop.node.forget(&phone.id());
-    send(&mut called, &half).unwrap();
-    assert!(frame(&mut called).is_some(), "the end of the handshake");
-    assert_eq!(frame(&mut called), None, "and nothing after");
-    assert!(!desktop.talks_with(&phone));
-    folder.done(vec![phone, desktop]);
 }
 
 /// Lends a song that never ends.
@@ -423,3 +402,9 @@ fn a_song_being_lent_stops_once_its_borrower_is_forgotten() {
     );
     folder.done(vec![phone, desktop]);
 }
+
+#[path = "wire_device.rs"]
+mod wire_device;
+
+#[path = "told_tests.rs"]
+mod told_tests;

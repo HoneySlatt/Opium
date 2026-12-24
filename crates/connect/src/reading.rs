@@ -52,6 +52,10 @@ pub(crate) fn read(bytes: &[u8]) -> (Option<Message>, usize) {
             }
             0
         }
+        "Forgotten" => ["by_hand", "with_one"]
+            .map(|kind| marks(&mut said, kind))
+            .into_iter()
+            .sum(),
         _ => return (None, 0),
     };
     let message = Message::deserialize(Value::from_iter([(name, said)])).ok();
@@ -82,6 +86,16 @@ fn song(said: &mut Value, name: &str) -> usize {
         }
         _ => 0,
     }
+}
+
+/// Of `said`'s marks of one `kind`, those whose time reads.
+fn marks(said: &mut Value, kind: &str) -> usize {
+    let Some(Value::Object(marks)) = said.get_mut(kind) else {
+        return 0;
+    };
+    let all = marks.len();
+    marks.retain(|_, at| at.is_u64());
+    all - marks.len()
 }
 
 /// The songs coming up, to the first that isn't one to show: commands name

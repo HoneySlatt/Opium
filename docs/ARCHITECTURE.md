@@ -277,7 +277,7 @@ again without losing anything of the user's.
 | Config: `shared.json` | What the devices keep in common, but the playlists; this device's id | `synced` | No | 1 |
 | Config: `playlists.json` | Opium's own playlists | `synced` | No | 1 |
 | Config: `covers/` | The playlists' chosen covers, as files | `synced` | Yes, from `playlists.json` | none: pictures |
-| Config: `connect.json` | This device's key and the paired devices | `connect` | No | 1 |
+| Config: `connect.json` | This device's key, the paired devices, the marks of those forgotten | `connect` | No | 1 |
 | Config: `files-added.json` | The day each file joined the library | `local` | No | 1 |
 | Config: `apple-seen.json` | When Apple's songs were first seen | `apple-music` | No | 2 |
 | Config: `soundcloud/tokens.json`, `navidrome/credentials.json` | Sign-ins, written anew each time | `desktop::backend` | By signing in | 1 |
@@ -366,7 +366,7 @@ where the code falls short of them is in the [known debt](debt.md).
 - **Only grows**: the day each file joined the library, kept for a file not found, as a drive
   unplugged looks like songs deleted (about 93 bytes a song); in the shared state, when each new song was first seen (`seen`) and the marks of
   playlists deleted and of songs taken out of one, never pruned; in `connect.json`, the marks of the
-  devices forgotten and the keys of those that went with one. `shared.json`, which holds the
+  devices forgotten, the keys of those that went with one, and those made to introduce two devices. `shared.json`, which holds the
   first, is written whole and flushed at each song played, a cost not measured
   (audit [DON-11](audits/2026-11-17-architecture.md#data-formats-compatibility)).
 - **Lost at exit**: the songs still waiting to be downloaded, with no word to the user
@@ -389,8 +389,8 @@ What makes a realistic change costly today. Each is weighed in the
 [architecture audit of 2026-11-16](audits/2026-11-16-architecture.md).
 
 - **A new service** adds a variant to `ProviderKind`, named in some 560 lines of 59 Rust files and 150 lines of 23 Kotlin
-  files. An older device keeps its songs, and passes them on, without showing them; a queue
-  handed over is cut at the first song it cannot read, and a command that names one is left out.
+  files. An older device keeps its songs, and passes them on, without showing them; from
+  a queue or a command that names one, the songs it cannot read are left out.
 - **A new interface** (uwui, `opium-headless`, the `opium` command) finds the interface's logic
   inside `app-desktop/src/app.rs`, mixed with egui, and the phone's inside its Compose screens; the
   desktop's backend and `opium-ffi` orchestrate the services each their own way.

@@ -64,8 +64,9 @@ pub async fn read_json<R: AsyncReadExt + Unpin, T: serde::de::DeserializeOwned>(
 pub type Keys = std::sync::Arc<snow::StatelessTransportState>;
 
 /// Prove to each other the key from pairing, and agree on this connection's
-/// keys. `prologue` names both ends, so that a message meant for one pair
-/// of devices can't pass for another's.
+/// keys. `prologue` is what both greeted each other with
+/// (`greeting::bound`): a greeting changed on the way, or from another
+/// connection, fails.
 pub async fn handshake<S: AsyncReadExt + AsyncWriteExt + Unpin>(
     stream: &mut S,
     initiator: bool,

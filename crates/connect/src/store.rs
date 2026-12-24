@@ -89,9 +89,21 @@ fn later(marks: &mut BTreeMap<String, u64>, id: &str, at: u64) -> bool {
     new
 }
 
-/// How far ahead of this device's clock a time may be: past it, another
-/// device's clock could use up all the times there are.
-const AHEAD: u64 = 10 * 365 * 24 * 60 * 60 * 1000;
+/// How far ahead of this device's clock a time may be: a thousand years,
+/// further than any clock, even right beside one at 1970, but not so far that
+/// a device could use up all the times there are.
+const AHEAD: u64 = 1000 * 365 * 24 * 60 * 60 * 1000;
+
+/// The most marks kept on devices this one knows nothing else of, and the
+/// longest, written, what else a newer build says with them may be: what two
+/// devices say first must fit in a message, whatever a third told them.
+const MOST: usize = 10_000;
+const LONGEST: usize = 64 << 10;
+
+/// Whether `id` is one an Opium makes ([`Store::open`]).
+pub(crate) fn is_id(id: &str) -> bool {
+    id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
 
 /// `at`, a time another device says, as far ahead of `now` as it may be.
 pub(crate) fn believed(at: u64, now: u64) -> u64 {
@@ -157,6 +169,20 @@ struct Paired {
     /// [`Store::next_time`]: a mark from before doesn't unpair it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     since: Option<u64>,
+    /// The key another introduction replaced: the other end may still know
+    /// this device by that one alone. Gone once a connection was made under
+    /// `key`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    before: Option<Before>,
+    #[serde(flatten)]
+    more: More,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Before {
+    key: String,
+    /// The device that had made it.
+    by: String,
     #[serde(flatten)]
     more: More,
 }
@@ -317,6 +343,31 @@ impl Store {
         hex::decode(&paired.key).ok()?.try_into().ok()
     }
 
+    /// The keys to reach `id` by, the one in force first; then the one it
+    /// replaced, unless the device that had made that one was forgotten.
+    pub fn keys(&self, id: &str) -> Vec<[u8; 32]> {
+        let mut paired = self.saved.paired.iter();
+        let Some(paired) = paired.find(|p| p.device.id == id) else {
+            return Vec::new();
+        };
+        let before = paired.before.iter().filter(|b| !self.is_marked(&b.by));
+        std::iter::once(&paired.key)
+            .chain(before.map(|b| &b.key))
+            .filter_map(|key| hex::decode(key).ok()?.try_into().ok())
+            .collect()
+    }
+
+    /// A connection to `id` was made under the key in force: both ends have
+    /// it.
+    pub fn settled(&mut self, id: &str) {
+        let mut paired = self.saved.paired.iter_mut();
+        if let Some(p) = paired.find(|p| p.device.id == id)
+            && p.before.take().is_some()
+        {
+            self.save();
+        }
+    }
+
     pub fn paired(&self) -> impl Iterator<Item = Device> {
         self.saved.paired.iter().map(|p| p.device.device())
     }
@@ -333,6 +384,7 @@ impl Store {
             away: None,
             by: None,
             since: Some(since),
+            before: None,
             more: More::default(),
         });
         self.save();
@@ -383,8 +435,14 @@ impl Store {
                 if p.key == key || by > before.as_str() {
                     return false;
                 }
-                p.key = key;
-                p.by = Some(by.to_owned());
+                let key = std::mem::replace(&mut p.key, key);
+                if let Some(by) = p.by.replace(by.to_owned()) {
+                    p.before.get_or_insert(Before {
+                        key,
+                        by,
+                        more: More::default(),
+                    });
+                }
                 if away.is_some() {
                     p.away = away;
                 }
@@ -395,6 +453,7 @@ impl Store {
                 away,
                 by: Some(by.to_owned()),
                 since: None,
+                before: None,
                 more: More::default(),
             }),
         }
@@ -431,6 +490,32 @@ impl Store {
         gone
     }
 
+    /// Take out of `marks`, said by another device, those this one doesn't
+    /// keep: of an id no Opium makes; of a device it knows nothing of, once
+    /// it keeps [`MOST`] marks. How many are left out.
+    pub fn leave_out(&self, marks: &mut Marks) -> usize {
+        let mine = &self.saved.marks;
+        let known: BTreeSet<&str> = std::iter::once(&self.saved.id)
+            .chain(self.saved.paired.iter().map(|p| &p.device.id))
+            .chain(mine.by_hand.keys().chain(mine.with_one.keys()))
+            .map(String::as_str)
+            .collect();
+        let mut room = MOST.saturating_sub(mine.by_hand.len() + mine.with_one.len());
+        let mut left_out = 0;
+        for marks in [&mut marks.by_hand, &mut marks.with_one] {
+            let all = marks.len();
+            marks.retain(|id, _| {
+                let kept = is_id(id) && (known.contains(id.as_str()) || room > 0);
+                if kept && !known.contains(id.as_str()) {
+                    room -= 1;
+                }
+                kept
+            });
+            left_out += all - marks.len();
+        }
+        left_out
+    }
+
     /// Take in the marks of another device, `now`: the ids they unpair here,
     /// and whether anything was news.
     ///
@@ -444,17 +529,21 @@ impl Store {
         let mut unpaired = Vec::new();
         for (marks, by_hand) in [(&theirs.by_hand, true), (&theirs.with_one, false)] {
             for (id, at) in marks {
-                let at = believed(*at, now);
+                let said = *at;
+                let at = believed(said, now);
                 let mine = &mut self.saved.marks;
-                mine.latest = mine.latest.max(at);
-                let mine = if by_hand {
+                let kept = if by_hand {
                     &mut mine.by_hand
                 } else {
                     &mut mine.with_one
                 };
-                if !later(mine, id, at) {
+                // A time not believed is news once: what stands for it moves
+                // with this clock.
+                let again = said != at && kept.contains_key(id);
+                if again || !later(kept, id, at) {
                     continue;
                 }
+                mine.latest = mine.latest.max(at);
                 let undone =
                     |p: &Paired| p.by.is_some() || (by_hand && at >= p.since.unwrap_or_default());
                 if *id == self.saved.id {
@@ -468,8 +557,14 @@ impl Store {
             }
         }
         let mine = &mut self.saved.marks;
-        mine.latest = mine.latest.max(believed(theirs.latest, now));
-        mine.more.merge(&theirs.more);
+        if believed(theirs.latest, now) == theirs.latest {
+            mine.latest = mine.latest.max(theirs.latest);
+        }
+        let mut more = mine.more.clone();
+        more.merge(&theirs.more);
+        if serde_json::to_vec(&more).is_ok_and(|more| more.len() <= LONGEST) {
+            mine.more = more;
+        }
         let news = *mine != before;
         if news {
             self.save();
@@ -507,14 +602,12 @@ impl Store {
                 return false;
             };
             let p = self.saved.paired.remove(at);
-            if !self.saved.marks.by_hand.contains_key(id) {
-                self.saved.cut.push(Cut {
-                    id: p.device.id,
-                    key: p.key,
-                    away: p.away,
-                    more: More::default(),
-                });
-            }
+            self.saved.cut.push(Cut {
+                id: p.device.id,
+                key: p.key,
+                away: p.away,
+                more: More::default(),
+            });
             true
         });
         let by_hand = &self.saved.marks.by_hand;

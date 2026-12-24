@@ -35,7 +35,7 @@ use opium_core::Repeat;
 use opium_core::model::{Station, Track};
 use serde::{Deserialize, Serialize};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::time::timeout;
 
 use greeting::{For, Hello, SPOKEN, Versions};
@@ -325,6 +325,8 @@ struct Link {
     /// The device that made the connection.
     dialer: String,
     tx: mpsc::UnboundedSender<Arc<[u8]>>,
+    /// Told when the device is unpaired, for the connection to end at once.
+    unpaired: Arc<Notify>,
     /// When the device last said something on it: pinged every
     /// [`PING`], a link silent longer is likely dead (the other end
     /// suspended, or gone from the Wi-Fi) though not timed out yet.
@@ -874,32 +876,64 @@ impl Inner {
     }
 
     /// Whether this device and the one that said `hello` speak a version in
-    /// common. Which one is behind, if one is, goes in the log, once for
-    /// each paired device; when they can't talk, it is the error too.
+    /// common; the error says which one is behind.
     fn agree(&self, hello: &Hello) -> io::Result<()> {
-        let device = hello.device.device();
         let theirs = hello.speaks();
-        let behind = greeting::behind(self.speaks, theirs, &device.name);
-        if let Some(behind) = &behind
-            && lock(&self.store).key(&device.id).is_some()
-            && lock(&self.told_behind).insert(device.id)
+        if self.speaks.common(theirs).is_some() {
+            return Ok(());
+        }
+        // No key can prove who says so.
+        self.name_behind(&hello.device.id, theirs);
+        let name = hello.device.device().name;
+        let behind = greeting::behind(self.speaks, theirs, &name);
+        let behind = behind.unwrap_or_else(|| "no version in common".into());
+        Err(failed(&behind))
+    }
+
+    /// Say in the log, once for each paired device, which of this one and
+    /// `id`, which speaks `theirs`, is behind, if one is. It is named as
+    /// kept, not as a greeting anyone can send says.
+    fn name_behind(&self, id: &str, theirs: Versions) {
+        let kept = lock(&self.store).paired().find(|d| d.id == id);
+        if let Some(kept) = kept
+            && let Some(behind) = greeting::behind(self.speaks, theirs, &kept.name)
+            && lock(&self.told_behind).insert(kept.id)
         {
             eprintln!("opium connect: {behind}");
-        }
-        match self.speaks.common(theirs) {
-            Some(_) => Ok(()),
-            None => Err(failed(&behind.unwrap_or_default())),
         }
     }
 
     /// A connection to `id`, paired, each having proved so to the other.
     async fn proved(&self, id: &str, is_for: For) -> io::Result<Proved> {
-        let key = lock(&self.store)
-            .key(id)
-            .ok_or_else(|| failed("not paired"))?;
-        let mut stream = self.connect(id).await?;
+        let keys = lock(&self.store).keys(id);
+        let mut refused = failed("not paired");
+        for (n, key) in keys.into_iter().enumerate() {
+            let stream = self.connect(id).await?;
+            match self.proved_by(id, key, stream, is_for).await {
+                Ok(proved) => {
+                    if n == 0 {
+                        lock(&self.store).settled(id);
+                    }
+                    return Ok(proved);
+                }
+                // It may know this device by the key before.
+                Err(e) => refused = e,
+            }
+        }
+        Err(refused)
+    }
+
+    /// [`Self::proved`] over `stream`, by one `key` of `id`'s.
+    async fn proved_by(
+        &self,
+        id: &str,
+        key: [u8; 32],
+        mut stream: Conn,
+        is_for: For,
+    ) -> io::Result<Proved> {
         let (hello, bound) = self.greet(&mut stream, id, is_for).await?;
         let keys = within(STEP, wire::handshake(&mut stream, true, &key, &bound)).await?;
+        self.name_behind(id, hello.speaks());
         Ok(Proved {
             peer: hello.device.device(),
             key,
@@ -960,21 +994,20 @@ impl Inner {
     }
 
     /// End what goes on with the devices of `gone`, just unpaired: the first,
-    /// and those that went with it, which are told so. They are named in the
-    /// log, as the windows show nothing more until uwui.
+    /// and those that went with it, which `talk` tells so. They are named in
+    /// the log, as the windows show nothing more until uwui.
     fn unpaired(&self, gone: &[String]) {
+        if gone.is_empty() {
+            return;
+        }
         eprintln!("opium connect: forgotten: {}", gone.join(", "));
-        let told = Self::encode(&self.forgotten());
-        let store = lock(&self.store);
         let mut seen = lock(&self.seen);
         for id in gone {
             let Some(s) = seen.get_mut(id) else {
                 continue;
             };
-            if let Some(link) = s.link.take()
-                && store.cut_key(id).is_some()
-            {
-                let _ = link.tx.send(told.clone());
+            if let Some(link) = s.link.take() {
+                link.unpaired.notify_one();
             }
             s.playing = None;
             s.upcoming.clear();
@@ -1116,14 +1149,14 @@ impl Inner {
         if hello.pair && away {
             return Err(failed("pairing is on the same network only"));
         }
-        let (key, cut) = {
+        // One unpaired with another has a key still, to be told so.
+        let key = {
             let store = lock(&self.store);
-            (store.key(&peer.id), store.cut_key(&peer.id))
+            store.key(&peer.id).or(store.cut_key(&peer.id))
         };
-        // One unpaired with another is told so, whatever else it wants.
-        let Some(key) = key.or(cut).or(hello.pair.then_some([0; 32])) else {
+        if key.is_none() && !hello.pair {
             return Err(failed("not paired"));
-        };
+        }
         let time = hello.pair.then(|| lock(&self.store).next_time(now()));
         let is_for = time.map_or(For::Talking, For::Pairing);
         let ours = Hello::new(self.me.clone(), self.speaks, is_for).bytes()?;
@@ -1138,6 +1171,7 @@ impl Inner {
             let since = since(time, &hello);
             return self.show_code(stream, peer, &bound, since).await;
         }
+        let key = key.ok_or_else(|| failed("not paired"))?;
         let keys = within(STEP, wire::handshake(&mut stream, false, &key, &bound)).await?;
         let still = || lock(&self.store).key(&peer.id) == Some(key);
         if !still() {
@@ -1150,6 +1184,8 @@ impl Inner {
             }
             return Err(failed("no longer paired"));
         }
+        lock(&self.store).settled(&peer.id);
+        self.name_behind(&peer.id, hello.speaks());
         if hello.borrow {
             let lender = lock(&self.lender).clone();
             return lend::lend(stream, keys, lender.as_deref(), still).await;
@@ -1175,10 +1211,11 @@ impl Inner {
         let dialer = if dialed { &self.me.id } else { &peer.id }.clone();
         let serial = self.serial.fetch_add(1, Ordering::Relaxed);
         let (tx, mut rx) = mpsc::unbounded_channel::<Arc<[u8]>>();
+        let unpaired = Arc::new(Notify::new());
         {
             // Forgotten since it proved itself: nothing is said to it.
             let store = lock(&self.store);
-            if store.key(&peer.id) != Some(key) {
+            if !store.keys(&peer.id).contains(&key) {
                 return Err(failed("no longer paired"));
             }
             let mut seen = lock(&self.seen);
@@ -1200,6 +1237,7 @@ impl Inner {
                 serial,
                 dialer,
                 tx: tx.clone(),
+                unpaired: unpaired.clone(),
                 heard: Instant::now(),
             });
             s.failures = 0;
@@ -1232,6 +1270,7 @@ impl Inner {
 
         let (mut read, mut write) = tokio::io::split(stream);
         let sending = keys.clone();
+        let (inner, to) = (self.clone(), peer.id.clone());
         let mut writer = self.rt.spawn(async move {
             let mut nonce = 0;
             let mut ping = tokio::time::interval(PING);
@@ -1245,6 +1284,10 @@ impl Inner {
                     },
                     _ = ping.tick() => ping_bytes.clone(),
                 };
+                // Unpaired since: nothing of what waited goes.
+                if !lock(&inner.store).keys(&to).contains(&key) {
+                    break;
+                }
                 if wire::send(&mut write, &sending, &mut nonce, &bytes)
                     .await
                     .is_err()
@@ -1252,9 +1295,15 @@ impl Inner {
                     break;
                 }
             }
+            // It went with another: told so, last of all. The one the user
+            // forgot isn't.
+            let cut = lock(&inner.store).cut_key(&to) == Some(key);
+            if cut {
+                let told = Self::encode(&inner.forgotten());
+                let _ = wire::send(&mut write, &sending, &mut nonce, &told).await;
+            }
             write
         });
-        let mut written = None;
         let ended = {
             let reading = async {
                 let mut nonce = 0;
@@ -1270,7 +1319,7 @@ impl Inner {
                     let (message, left_out) = reading::read(&bytes);
                     if left_out > 0 {
                         eprintln!(
-                            "opium connect: {} sent {left_out} things this Opium can't read: left out",
+                            "opium connect: left out of what {} sent, as this Opium can't read it: {left_out}",
                             peer.id
                         );
                     }
@@ -1283,15 +1332,9 @@ impl Inner {
             };
             // Unpaired, it ends at once, not at what the other says next.
             // Replaced by another connection, it is read to its end.
-            let unpaired = async {
-                written = Some((&mut writer).await);
-                if lock(&self.store).key(&peer.id).is_some() {
-                    std::future::pending::<()>().await;
-                }
-            };
             tokio::select! {
                 ended = reading => ended,
-                () = unpaired => failed("no longer paired"),
+                () = unpaired.notified() => failed("no longer paired"),
             }
         };
         let forgotten = lock(&self.store).key(&peer.id).is_none();
@@ -1306,13 +1349,10 @@ impl Inner {
             }
         }
         if forgotten {
-            // What was last said to it, that it is, goes first.
-            let written = match written {
-                Some(written) => Some(written),
-                None => timeout(STEP, writer).await.ok(),
-            };
-            if let Some(Ok(write)) = written {
-                wire::hang_up(read.unsplit(write)).await;
+            // What it may be told last goes first, if it takes it.
+            match timeout(STEP, &mut writer).await {
+                Ok(Ok(write)) => wire::hang_up(read.unsplit(write)).await,
+                _ => writer.abort(),
             }
         } else {
             writer.abort();
@@ -1418,6 +1458,7 @@ impl Inner {
             Message::Away(away) => lock(&self.store).set_away(from, away),
             Message::Introduce { device, key, away } => {
                 if device.id == self.me.id
+                    || !store::is_id(&device.id)
                     || !lock(&self.store).introduced(device.clone(), key, away, from)
                 {
                     return true;
@@ -1431,8 +1472,17 @@ impl Inner {
                 (self.events)(Event::Changed);
                 self.reach(&id);
             }
-            Message::Forgotten(marks) => {
-                let (gone, news) = lock(&self.store).hear(&marks, now());
+            Message::Forgotten(mut marks) => {
+                let (left_out, (gone, news)) = {
+                    let mut store = lock(&self.store);
+                    (store.leave_out(&mut marks), store.hear(&marks, now()))
+                };
+                if left_out > 0 {
+                    eprintln!(
+                        "opium connect: left out of the devices {from} says are forgotten, as no Opium \
+                         makes such an id, or this one keeps no more: {left_out}"
+                    );
+                }
                 if !gone.is_empty() {
                     self.unpaired(&gone);
                     (self.events)(Event::Changed);

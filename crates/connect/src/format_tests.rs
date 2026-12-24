@@ -35,6 +35,7 @@ fn saved() -> Saved {
                 away: Some("33".repeat(32)),
                 by: None,
                 since: None,
+                before: None,
                 more: More::default(),
             },
             Paired {
@@ -43,6 +44,7 @@ fn saved() -> Saved {
                 away: None,
                 by: Some("00000000000000bb".into()),
                 since: None,
+                before: None,
                 more: More::default(),
             },
         ],
@@ -104,6 +106,8 @@ fn what_a_newer_build_wrote_is_written_back() {
         "id": "00000000000000ff", "key": "77".repeat(32), "away": "88".repeat(32), "why": "lost",
     }]);
     newer["paired"][0]["since"] = 4.into();
+    newer["paired"][1]["before"] =
+        json!({"key": "aa".repeat(32), "by": "00000000000000bb", "why": "lost"});
     let dir = folder(&newer.to_string());
     let read = || -> serde_json::Value {
         serde_json::from_slice(&std::fs::read(dir.join(FORMAT.file)).unwrap()).unwrap()
