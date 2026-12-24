@@ -118,3 +118,5 @@ How the numbers came to be:
 | [0087](0087-the-files-formats-and-versions.md) | The files' formats and versions | Accepted; supersedes in part 0086; superseded in part by 0088 and 0089 |
 | [0088](0088-what-an-older-opium-keeps-and-going-back-to-it.md) | What an older Opium keeps, and going back to one | Accepted; supersedes in part 0087 |
 | [0089](0089-the-copies-of-what-the-user-clears-deleted.md) | The copies of what the user clears are deleted | Accepted; supersedes in part 0087 |
+| [0090](0090-connects-versions.md) | Opium Connect's versions, and the greeting that settles them | Accepted |
+| [0091](0091-how-the-news-of-a-forgotten-device-travels.md) | How the news of a forgotten device travels | Accepted |
