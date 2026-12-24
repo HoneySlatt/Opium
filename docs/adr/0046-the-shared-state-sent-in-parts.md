@@ -1,7 +1,6 @@
 # 0046. The shared state sent in parts
 
-- Status: Accepted; amends [0014](0014-shared-state-merged-field-by-field.md) (how the state
-  travels, the plays from before, what a device may name)
+- Status: Superseded by [0079](0079-the-shared-state-merged-and-sent-in-parts.md)
 - Date: 2026-11-10
 
 ## Context

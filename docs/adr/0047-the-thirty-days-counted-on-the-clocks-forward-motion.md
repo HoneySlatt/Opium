@@ -1,7 +1,6 @@
 # 0047. The thirty days counted on the clock's forward motion
 
-- Status: Accepted; amends [0017](0017-downloads-sealed-and-tied-to-the-subscription.md) (how the 30
-  days are counted)
+- Status: Superseded by [0080](0080-downloads-sealed-for-thirty-days.md)
 - Date: 2026-11-11
 
 ## Context

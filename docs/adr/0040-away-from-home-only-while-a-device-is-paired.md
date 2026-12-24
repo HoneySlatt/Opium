@@ -1,7 +1,6 @@
 # 0040. Away from home only while a device is paired
 
-- Status: Accepted; amends [0015](0015-away-from-home-through-iroh.md) (when the desktop is
-  reachable away from home)
+- Status: Superseded by [0076](0076-opium-connect-at-home-and-away.md)
 - Date: 2026-11-10
 
 ## Context

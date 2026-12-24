@@ -1,7 +1,6 @@
 # 0016. The services: Apple Music, SoundCloud, Navidrome and the device's own files
 
-- Status: Accepted; amended by [0034](0034-what-opium-is-to-become.md)
-  (Jellyfin and Plex to come; each online service an optional piece)
+- Status: Superseded by [0073](0073-the-services-and-their-sources.md)
 - Date: 2026-11-02
 
 ## Context

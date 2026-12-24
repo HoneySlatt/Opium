@@ -1,10 +1,11 @@
 # 0038. Opium measured against the market
 
-- Status: Accepted; amends [0025](0025-the-quality-bar.md) (rivals named and beaten by a margin;
-  frames, sound, battery, library and handoff given figures), [0034](0034-what-opium-is-to-become.md)
-  (transitions, notes, quality shown, the library's tools, Android Auto, the watch; Wikipedia and
-  Wikidata among the optional pieces) and [0037](0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md)
-  (what users' agents may touch); amended by [0041](0041-a-paused-protected-songs-session-closes-after-a-long-pause.md)
+- Status: Superseded by [0067](0067-the-quality-bar.md) (the quality bar),
+  [0068](0068-what-opium-is-to-become.md) (the direction),
+  [0069](0069-discovery-the-library-and-notes.md) (discovery, the library and notes),
+  [0070](0070-the-sound-unchanged-by-default.md) (the sound),
+  [0072](0072-actions-for-users-agents-and-the-opium-command.md) (users' agents and the `opium`
+  command) and [0075](0075-the-android-app.md) (the phone)
 - Date: 2026-11-08
 
 ## Context

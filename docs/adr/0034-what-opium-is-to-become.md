@@ -1,25 +1,17 @@
 # 0034. What Opium is to become
 
-- Status: Accepted; amends [0008](0008-the-lyrics-sources.md) (lyrics word by word, translated, kept
-  offline; the sites besides LRCLIB an optional piece),
-  [0009](0009-the-android-app-over-the-rust-core.md) (the lowest Android decided with uwui at Stage
-  3; bit-perfect USB as an explicit option), [0010](0010-opium-connect-on-the-local-network.md)
-  (resuming and handing over at their best; a guest on the local network, its trust designed first),
-  [0011](0011-themes-as-toml-files-of-component-variants.md) (the Spotify theme renamed before a
-  public release; the format of users' themes decided at Stage 5; high contrast through uwui's
-  theme), [0013](0013-secrets-and-what-is-kept-on-disk.md) (every desktop token in the system's
-  keyring), [0014](0014-shared-state-merged-field-by-field.md) (every play kept and shared),
-  [0016](0016-the-services.md) (Jellyfin and Plex to come; each online service an optional piece;
-  five outside services accepted, off by default),
-  [0017](0017-downloads-sealed-and-tied-to-the-subscription.md) (a collection's available part
-  shown; an offline mode turned on by hand), [0025](0025-the-quality-bar.md) (the lowest desktop
-  named after a real machine; a tier without a screen; a library of 100,000 songs),
-  [0029](0029-opium-waits-for-slime-ui-then-moves-first.md) (the order after the phone) and
-  [0031](0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md) (the lower tiers); amended by
-  [0037](0037-uwuis-decisions-of-2026-11-07-taken-into-opium.md) (glass and its motion earlier for
-  one screen; actions for users' agents; macOS planned after uwui's 1.0), then by
-  [0038](0038-opium-measured-against-the-market.md) (transitions, notes, quality shown, the library's tools, Android Auto,
-  the watch; Wikipedia and Wikidata an optional piece)
+- Status: Superseded by [0067](0067-the-quality-bar.md) (the quality bar),
+  [0068](0068-what-opium-is-to-become.md) (the direction),
+  [0069](0069-discovery-the-library-and-notes.md) (discovery, the library and notes),
+  [0070](0070-the-sound-unchanged-by-default.md) (the sound),
+  [0071](0071-themes-and-the-interface.md) (themes and the interface),
+  [0072](0072-actions-for-users-agents-and-the-opium-command.md) (users' agents and the `opium`
+  command), [0073](0073-the-services-and-their-sources.md) (the services),
+  [0074](0074-the-lyrics.md) (lyrics), [0075](0075-the-android-app.md) (the phone),
+  [0076](0076-opium-connect-at-home-and-away.md) (Opium Connect),
+  [0078](0078-secrets-and-what-is-kept-on-disk.md) (secrets),
+  [0079](0079-the-shared-state-merged-and-sent-in-parts.md) (the shared state) and
+  [0080](0080-downloads-sealed-for-thirty-days.md) (downloads)
 - Date: 2026-11-06
 
 ## Context

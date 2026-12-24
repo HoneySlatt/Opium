@@ -1,9 +1,7 @@
 # 0022. GPUI tried and abandoned; egui stays until SlimeEngine's UI framework runs applications
 
-- Status: Accepted; amends [0006](0006-egui-for-the-desktop-window.md) (egui stays the window until
-  the move to SlimeEngine's UI framework); amended by [0026](0026-the-egui-window-frozen-until-the-move.md)
-  (the window frozen until then) and [0031](0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)
-  (the move during SlimeEngine's Stage 6d, before Slatty's)
+- Status: Superseded by [0065](0065-todays-windows-frozen-until-uwui-replaces-them.md) (today's
+  windows, frozen) and [0066](0066-opium-moves-to-uwui-before-anything-else.md) (the move to uwui)
 - Date: 2026-11-04
 
 ## Context

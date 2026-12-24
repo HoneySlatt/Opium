@@ -1,8 +1,6 @@
 # 0053. A forgotten device forgotten everywhere
 
-- Status: Accepted; supersedes in part [0010](0010-opium-connect-on-the-local-network.md) (a
-  device forgotten); amended by [0059](0059-the-devices-a-forgotten-device-introduced-forgotten-with-it.md)
-  (the devices it introduced)
+- Status: Superseded by [0077](0077-a-forgotten-device-and-those-it-introduced.md)
 - Date: 2026-11-17
 
 ## Context

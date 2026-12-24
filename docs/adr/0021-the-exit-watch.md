@@ -1,7 +1,6 @@
 # 0021. The exit watch
 
-- Status: Accepted; amended by [0024](0024-the-exit-watch-aborts-for-a-core-dump.md) (the process
-  ends by an abort, for a core dump)
+- Status: Superseded by [0082](0082-the-exit-watch-without-a-core-dump.md)
 - Date: 2026-11-04
 
 ## Context

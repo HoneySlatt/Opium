@@ -1,12 +1,8 @@
 # 0030. The code adapted from Kopuz is written again in a clean room
 
-- Status: Accepted; amends [0002](0002-apple-music-through-its-web-player.md) (the code adapted
-  from Kopuz), [0004](0004-the-widevine-cdm-borrowed-from-the-browser.md) (the shape of
-  the CDM's host) and [0029](0029-opium-waits-for-slime-ui-then-moves-first.md) (the standby lifted
-  for these milestones); amended by
-  [0032](0032-the-gpl-kept-and-kopuzs-code-still-written-again.md) (the GPL kept, the rewrite
-  going on) and [0033](0033-the-browser-sign-ins-pipe-kept-as-adapted-from-kopuz.md) (one adapted
-  part left)
+- Status: Superseded by [0061](0061-the-licence-and-the-code-from-kopuz.md) (the licence and the
+  code from Kopuz), [0063](0063-the-widevine-cdm-borrowed-and-driven-from-one-thread.md) (the CDM)
+  and [0064](0064-the-parsers-of-untrusted-data-fuzzed-two-ways.md) (fuzzing)
 - Date: 2026-11-05
 
 ## Context

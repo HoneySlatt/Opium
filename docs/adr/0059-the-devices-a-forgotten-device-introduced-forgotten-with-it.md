@@ -1,7 +1,6 @@
 # 0059. The devices a forgotten device introduced, forgotten with it
 
-- Status: Accepted; amends [0053](0053-a-forgotten-device-forgotten-everywhere.md) (the devices it
-  introduced)
+- Status: Superseded by [0077](0077-a-forgotten-device-and-those-it-introduced.md)
 - Date: 2026-12-13
 
 ## Context

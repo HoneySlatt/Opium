@@ -1,8 +1,6 @@
 # 0006. egui for the desktop window
 
-- Status: Accepted; amended by [0022](0022-gpui-tried-and-abandoned.md) (egui stays until Opium
-  moves to SlimeEngine's UI framework) and [0026](0026-the-egui-window-frozen-until-the-move.md) (the
-  window frozen until then)
+- Status: Superseded by [0065](0065-todays-windows-frozen-until-uwui-replaces-them.md)
 - Date: 2026-10-29
 
 ## Context

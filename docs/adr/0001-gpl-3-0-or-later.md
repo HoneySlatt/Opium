@@ -1,7 +1,6 @@
 # 0001. GPL-3.0-or-later
 
-- Status: Accepted; confirmed by [0032](0032-the-gpl-kept-and-kopuzs-code-still-written-again.md)
-  (kept once the code adapted from Kopuz is written again)
+- Status: Superseded by [0061](0061-the-licence-and-the-code-from-kopuz.md)
 - Date: 2026-10-29
 
 ## Context

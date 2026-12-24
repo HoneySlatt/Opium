@@ -1,7 +1,6 @@
 # 0002. Apple Music through its web player, as Kopuz does
 
-- Status: Accepted; amended by [0030](0030-the-kopuz-code-rewritten-in-a-clean-room.md) (the code
-  adapted from Kopuz written again)
+- Status: Superseded by [0062](0062-apple-music-through-its-web-player.md)
 - Date: 2026-10-29
 
 ## Context

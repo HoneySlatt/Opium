@@ -1,8 +1,6 @@
 # 0033. The browser sign-in's pipe is kept as adapted from Kopuz
 
-- Status: Accepted; amends [0030](0030-the-kopuz-code-rewritten-in-a-clean-room.md) (one adapted
-  part left) and [0032](0032-the-gpl-kept-and-kopuzs-code-still-written-again.md) (M1.13's
-  outcome)
+- Status: Superseded by [0061](0061-the-licence-and-the-code-from-kopuz.md)
 - Date: 2026-11-06
 
 ## Context

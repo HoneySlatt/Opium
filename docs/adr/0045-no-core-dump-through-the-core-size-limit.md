@@ -1,7 +1,6 @@
 # 0045. No core dump, through the core size limit
 
-- Status: Accepted; amends [0039](0039-the-exit-watch-leaves-no-core-dump-unless-asked.md) (how
-  dumps are kept off disk)
+- Status: Superseded by [0082](0082-the-exit-watch-without-a-core-dump.md)
 - Date: 2026-11-10
 
 ## Context

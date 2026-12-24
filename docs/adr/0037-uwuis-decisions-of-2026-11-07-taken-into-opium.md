@@ -1,10 +1,9 @@
 # 0037. uwui's decisions of 2026-11-07, taken into Opium
 
-- Status: Accepted; amends [0011](0011-themes-as-toml-files-of-component-variants.md) (M3E built on
-  uwui's official theme; Stock gains glass), [0025](0025-the-quality-bar.md) (uwui's bars for
-  applications enter Opium's) and [0034](0034-what-opium-is-to-become.md) (glass and its motion
-  earlier for one screen; actions for users' agents, native; macOS planned after uwui's 1.0);
-  amended by [0038](0038-opium-measured-against-the-market.md) (what users' agents may touch)
+- Status: Superseded by [0067](0067-the-quality-bar.md) (the quality bar),
+  [0068](0068-what-opium-is-to-become.md) (the direction), [0071](0071-themes-and-the-interface.md)
+  (themes and the interface) and [0072](0072-actions-for-users-agents-and-the-opium-command.md)
+  (users' agents and the `opium` command)
 - Date: 2026-11-07
 
 ## Context

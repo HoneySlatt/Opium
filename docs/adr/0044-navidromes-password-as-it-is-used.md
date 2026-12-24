@@ -1,6 +1,6 @@
 # 0044. Navidrome's password, as it is used
 
-- Status: Accepted; amends [0013](0013-secrets-and-what-is-kept-on-disk.md) (Navidrome's password)
+- Status: Superseded by [0078](0078-secrets-and-what-is-kept-on-disk.md)
 - Date: 2026-11-10
 
 ## Context

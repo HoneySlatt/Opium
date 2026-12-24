@@ -1,7 +1,6 @@
 # 0043. One instance per profile, held by a lock
 
-- Status: Accepted; amends [0018](0018-one-instance-through-the-session-bus.md) (how the one
-  instance is held)
+- Status: Superseded by [0081](0081-one-instance-per-profile.md)
 - Date: 2026-11-10
 
 ## Context

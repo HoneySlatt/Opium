@@ -1,7 +1,7 @@
 # 0028. The phone's Compose screens are frozen until slime-ui is measured on Android
 
-- Status: Accepted; amended by [0031](0031-opium-moves-to-uwui-during-slimeengines-stage-6d.md)
-  (uwui on the phone without condition)
+- Status: Superseded by [0065](0065-todays-windows-frozen-until-uwui-replaces-them.md) (today's
+  windows, frozen) and [0066](0066-opium-moves-to-uwui-before-anything-else.md) (the move to uwui)
 - Date: 2026-11-05
 
 ## Context

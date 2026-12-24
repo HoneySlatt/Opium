@@ -1,7 +1,6 @@
 # 0004. The Widevine CDM borrowed from the user's browser, through a C++ shim
 
-- Status: Accepted; amended by [0030](0030-the-kopuz-code-rewritten-in-a-clean-room.md) (the
-  host's shape)
+- Status: Superseded by [0063](0063-the-widevine-cdm-borrowed-and-driven-from-one-thread.md)
 - Date: 2026-10-29
 
 ## Context

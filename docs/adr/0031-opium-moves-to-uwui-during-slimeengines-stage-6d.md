@@ -1,15 +1,7 @@
 # 0031. Opium moves to uwui during SlimeEngine's Stage 6d, on the phone too
 
-- Status: Accepted; amends [0029](0029-opium-waits-for-slime-ui-then-moves-first.md) (the move
-  during Stage 6d, not after it), [0022](0022-gpui-tried-and-abandoned.md) (before Slatty's move),
-  [0028](0028-the-phones-compose-screens-frozen-until-measured.md) (uwui on the phone without
-  condition), [0026](0026-the-egui-window-frozen-until-the-move.md) (the window instrumented to
-  measure its frames) and [0027](0027-macrobenchmark-for-the-phones-measurements-at-stage-3.md) (the
-  Macrobenchmark in Stage 5); amended by
-  [0032](0032-the-gpl-kept-and-kopuzs-code-still-written-again.md) (Opium keeps the GPL, which
-  uwui's licence allows it to use), [0034](0034-what-opium-is-to-become.md) (the lower tiers) and
-  [0035](0035-the-port-in-uwuis-first-stage-stage-1-finished-first.md) (the port in uwui's first
-  stage; the standby's end)
+- Status: Superseded by [0065](0065-todays-windows-frozen-until-uwui-replaces-them.md) (today's
+  windows, frozen) and [0066](0066-opium-moves-to-uwui-before-anything-else.md) (the move to uwui)
 - Date: 2026-11-05
 
 ## Context
