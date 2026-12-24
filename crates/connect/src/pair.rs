@@ -50,14 +50,21 @@ fn mac(key: &[u8], label: &[u8]) -> Vec<u8> {
     mac.finalize().into_bytes().to_vec()
 }
 
-/// What `side` sends to show it has the key.
-pub fn proof(key: &[u8], side: &str) -> Vec<u8> {
-    mac(key, format!("opium-connect confirm {side}").as_bytes())
+/// What a proof is made of: the side it comes from, and `bound`, the two
+/// greetings of the connection (see `greeting::bound`), so that neither
+/// device keeps a name or a version changed on the way.
+fn proved(side: &str, bound: &[u8]) -> Vec<u8> {
+    [b"opium-connect confirm ", side.as_bytes(), b" ", bound].concat()
 }
 
-pub fn proves(key: &[u8], side: &str, proof: &[u8]) -> bool {
+/// What `side` sends to show it has the key, on the connection of `bound`.
+pub fn proof(key: &[u8], side: &str, bound: &[u8]) -> Vec<u8> {
+    mac(key, &proved(side, bound))
+}
+
+pub fn proves(key: &[u8], side: &str, bound: &[u8], proof: &[u8]) -> bool {
     let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(key).expect("any key length");
-    mac.update(format!("opium-connect confirm {side}").as_bytes());
+    mac.update(&proved(side, bound));
     mac.verify_slice(proof).is_ok()
 }
 
@@ -82,14 +89,16 @@ mod tests {
     fn the_right_code_gives_both_the_same_key() {
         let (a, b) = exchange("123456", "123456");
         assert_eq!(a, b);
-        assert!(proves(&b, "asker", &proof(&a, "asker")));
+        assert!(proves(&b, "asker", b"x", &proof(&a, "asker", b"x")));
+        assert!(!proves(&b, "asker", b"y", &proof(&a, "asker", b"x")));
+        assert!(!proves(&b, "shower", b"x", &proof(&a, "asker", b"x")));
         assert_eq!(kept(&a), kept(&b));
     }
 
     #[test]
     fn a_wrong_code_proves_nothing() {
         let (a, b) = exchange("123456", "123457");
-        assert!(!proves(&b, "asker", &proof(&a, "asker")));
+        assert!(!proves(&b, "asker", b"x", &proof(&a, "asker", b"x")));
     }
 
     #[test]

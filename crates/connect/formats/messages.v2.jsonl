@@ -1,4 +1,4 @@
-{"version":1,"device":{"id":"00000000000000aa","name":"Phone","kind":"Phone"},"pair":false,"borrow":false,"digests":true}
+{"version":2,"oldest":2,"nonce":"00000000000000000000000000000000","device":{"id":"00000000000000aa","name":"Phone","kind":"Phone"},"pair":false,"borrow":true}
 {"Spake":[1,2]}
 {"Confirm":[3]}
 "Refused"

@@ -12,7 +12,8 @@ use std::task::{Context, Poll};
 use iroh::endpoint::{Connection, Incoming, RecvStream, SendStream};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
-/// What Opium Connect speaks on iroh.
+/// What Opium Connect is called on iroh, for ever: it names the greeting,
+/// which settles the version (see `greeting`).
 pub(crate) const ALPN: &[u8] = b"opium-connect/1";
 
 /// This device on iroh, as `secret`, through `relay` (n0's when `None`).

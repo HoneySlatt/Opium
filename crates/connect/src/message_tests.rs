@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::*;
 
-const MESSAGES: &str = include_str!("../formats/messages.v1.jsonl");
+const MESSAGES: &str = include_str!("../formats/messages.v2.jsonl");
 
 /// A song saying everything a service can say of one.
 pub(crate) fn song() -> Track {
@@ -93,13 +93,7 @@ fn said() -> Vec<String> {
     fn text(value: &impl Serialize) -> String {
         serde_json::to_string(value).unwrap()
     }
-    let hello = Hello {
-        version: VERSION,
-        device: device(),
-        pair: false,
-        borrow: false,
-        digests: true,
-    };
+    let hello = Hello::new(device(), SPOKEN, For::Borrowing);
     let steps = [
         pair::Step::Spake(vec![1, 2]),
         pair::Step::Confirm(vec![3]),
@@ -184,7 +178,10 @@ fn said() -> Vec<String> {
         })),
         text(&lend::Answer::Refused("not this one".into())),
     ];
-    std::iter::once(text(&hello))
+    // The one thing in it that is never twice the same.
+    let hello = text(&hello);
+    let nonce = &hello[hello.find("nonce").unwrap() + 8..][..32];
+    std::iter::once(hello.replace(nonce, &"0".repeat(32)))
         .chain(steps.iter().map(text))
         .chain(messages.iter().map(text))
         .chain(commands.map(|c| text(&Message::Command(c))))
@@ -218,10 +215,8 @@ fn each_message_kept_is_read_whole() {
     }
 }
 
-/// What the greeting is bound to and where it is said away from home: two builds that differ here
-/// never meet.
+/// Two builds that differ here never meet away from home.
 #[test]
-fn both_ends_name_the_connection_alike() {
-    assert_eq!(prologue("aa", "bb"), b"opium-connect 1 aa bb");
+fn the_name_on_iroh_is_for_ever() {
     assert_eq!(away::ALPN, b"opium-connect/1");
 }

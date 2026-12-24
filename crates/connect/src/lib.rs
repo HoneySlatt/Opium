@@ -15,13 +15,14 @@
 //! Paired devices away from each other connect through iroh: see `away`.
 
 mod away;
+mod greeting;
 mod lend;
 mod pair;
 mod reading;
 mod store;
 mod wire;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -37,6 +38,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 
+use greeting::{For, Hello, SPOKEN, Versions};
 pub use lend::{Borrowed, Lender, Lent};
 pub use store::FORMAT;
 use store::Store;
@@ -48,7 +50,6 @@ uniffi::setup_scaffolding!();
 /// Where a device listens, if it is free; the firewall lets it in.
 pub const PORT: u16 = 47820;
 const SERVICE: &str = "_opium-connect._tcp.local.";
-const VERSION: u32 = 1;
 
 /// How many of the songs coming up are shown elsewhere.
 const UPCOMING_SHOWN: usize = 100;
@@ -253,28 +254,14 @@ pub enum Event {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Hello {
-    version: u32,
-    device: Device,
-    pair: bool,
-    /// To borrow a song (see `lend`), not to talk.
-    #[serde(default)]
-    borrow: bool,
-    /// It sends what it keeps in common in short first (a [`Message::Digest`]),
-    /// for the other to send only what differs.
-    #[serde(default)]
-    digests: bool,
-}
-
-#[derive(Serialize, Deserialize)]
 enum Message {
     Playing(Playing),
     Upcoming(Vec<Track>),
     Command(Command),
     Take(Handoff),
     Themes(Vec<SharedTheme>),
-    /// All this device keeps in common, as it connects, or a change to it;
-    /// or, once a digest came, what differs of it.
+    /// A change to what this device keeps in common; or, once a digest
+    /// came, what differs of it.
     Shared(Shared),
     /// What this device keeps in common in short, as it connects.
     Digest(Digest),
@@ -354,8 +341,18 @@ struct Local {
     themes: Vec<SharedTheme>,
 }
 
+/// How a node runs: tests keep it off the network, or speak other versions.
+#[derive(Clone, Copy)]
+struct Running {
+    on_network: bool,
+    speaks: Versions,
+}
+
 struct Inner {
     me: Device,
+    speaks: Versions,
+    /// The paired devices the log already names for their version.
+    told_behind: Mutex<HashSet<String>>,
     store: Mutex<Store>,
     seen: Mutex<HashMap<String, Seen>>,
     local: Mutex<Local>,
@@ -426,7 +423,11 @@ impl Node {
         relay: Option<String>,
         events: impl Fn(Event) + Send + Sync + 'static,
     ) -> Self {
-        Self::launch(name, kind, dir, kept, relay, Box::new(events), true)
+        let running = Running {
+            on_network: true,
+            speaks: SPOKEN,
+        };
+        Self::launch(name, kind, dir, kept, relay, Box::new(events), running)
     }
 
     fn launch(
@@ -436,7 +437,7 @@ impl Node {
         kept: Kept,
         relay: Option<String>,
         events: Box<dyn Fn(Event) + Send + Sync>,
-        on_network: bool,
+        running: Running,
     ) -> Self {
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
@@ -445,7 +446,7 @@ impl Node {
             .build()
             .expect("a runtime for Opium Connect");
         let store = Store::open(dir);
-        let secret = on_network.then(|| store.secret()).flatten();
+        let secret = running.on_network.then(|| store.secret()).flatten();
         let me = Device {
             id: store.id().to_owned(),
             name,
@@ -453,6 +454,8 @@ impl Node {
         };
         let inner = Arc::new(Inner {
             me,
+            speaks: running.speaks,
+            told_behind: Mutex::default(),
             store: Mutex::new(store),
             seen: Mutex::default(),
             local: Mutex::default(),
@@ -488,7 +491,8 @@ impl Node {
             }
         };
         rt.spawn(redial(inner.clone()));
-        let mdns = on_network
+        let mdns = running
+            .on_network
             .then(|| {
                 discover(&inner, port)
                     .map_err(|e| eprintln!("opium connect: can't look for devices: {e}"))
@@ -845,14 +849,53 @@ impl Inner {
             .map(|secret| iroh::SecretKey::from_bytes(&secret).public().to_string())
     }
 
-    fn hello(&self, pair: bool) -> Hello {
-        Hello {
-            version: VERSION,
-            device: self.me.clone(),
-            pair,
-            borrow: false,
-            digests: true,
+    /// Say what the connection just made to `id` is for, and hear its
+    /// greeting: it, and what binds the connection to both.
+    async fn greet<S: Stream>(
+        &self,
+        stream: &mut S,
+        id: &str,
+        is_for: For,
+    ) -> io::Result<(Hello, Vec<u8>)> {
+        let ours = Hello::new(self.me.clone(), self.speaks, is_for).bytes()?;
+        wire::write_plain(stream, &ours).await?;
+        let theirs = within(STEP, wire::read_plain(stream)).await?;
+        let hello = Hello::read(&theirs)?;
+        if hello.device.id != id {
+            return Err(failed("another device answered"));
         }
+        self.agree(&hello)?;
+        Ok((hello, greeting::bound(&ours, &theirs)))
+    }
+
+    /// Whether this device and the one that said `hello` speak a version in
+    /// common. Which one is behind, if one is, goes in the log, once for
+    /// each paired device; when they can't talk, it is the error too.
+    fn agree(&self, hello: &Hello) -> io::Result<()> {
+        let device = hello.device.device();
+        let theirs = hello.speaks();
+        let behind = greeting::behind(self.speaks, theirs, &device.name);
+        if let Some(behind) = &behind
+            && lock(&self.store).key(&device.id).is_some()
+            && lock(&self.told_behind).insert(device.id)
+        {
+            eprintln!("opium connect: {behind}");
+        }
+        match self.speaks.common(theirs) {
+            Some(_) => Ok(()),
+            None => Err(failed(&behind.unwrap_or_default())),
+        }
+    }
+
+    /// A connection to `id`, paired, each having proved so to the other.
+    async fn proved(&self, id: &str, is_for: For) -> io::Result<(Conn, Hello, wire::Keys)> {
+        let key = lock(&self.store)
+            .key(id)
+            .ok_or_else(|| failed("not paired"))?;
+        let mut stream = self.connect(id).await?;
+        let (hello, bound) = self.greet(&mut stream, id, is_for).await?;
+        let keys = within(STEP, wire::handshake(&mut stream, true, &key, &bound)).await?;
+        Ok((stream, hello, keys))
     }
 
     /// Borrow `track` from `id`, over a connection of its own.
@@ -862,21 +905,7 @@ impl Inner {
         track: Track,
         original: bool,
     ) -> io::Result<(Lent, Borrowed)> {
-        let key = lock(&self.store)
-            .key(&id)
-            .ok_or_else(|| failed("not paired"))?;
-        let mut stream = self.connect(&id).await?;
-        let hello = Hello {
-            borrow: true,
-            ..self.hello(false)
-        };
-        wire::write_json(&mut stream, &hello).await?;
-        let hello: Hello = within(STEP, wire::read_json(&mut stream)).await?;
-        if hello.device.id != id {
-            return Err(failed("another device answered"));
-        }
-        let prologue = prologue(&self.me.id, &id);
-        let keys = within(STEP, wire::handshake(&mut stream, true, &key, &prologue)).await?;
+        let (stream, _, keys) = self.proved(&id, For::Borrowing).await?;
         lend::borrow(stream, keys, track, original).await
     }
 
@@ -1025,59 +1054,57 @@ impl Inner {
 
     /// Connect to a paired device, and talk with it until either leaves.
     async fn dial(self: Arc<Self>, id: &str) -> io::Result<()> {
-        let key = lock(&self.store)
-            .key(id)
-            .ok_or_else(|| failed("not paired"))?;
-        let mut stream = self.connect(id).await?;
-        wire::write_json(&mut stream, &self.hello(false)).await?;
-        let hello: Hello = within(STEP, wire::read_json(&mut stream)).await?;
-        if hello.device.id != id {
-            return Err(failed("another device answered"));
-        }
-        let prologue = prologue(&self.me.id, id);
-        let keys = within(STEP, wire::handshake(&mut stream, true, &key, &prologue)).await?;
-        lock(&self.store).update(&hello.device);
+        let (stream, hello, keys) = self.proved(id, For::Talking).await?;
         // Reached: once this connection ends, the next try comes soon.
         if let Some(s) = lock(&self.seen).get_mut(id) {
             s.failures = 0;
         }
-        self.talk(hello.device, hello.digests, stream, keys, true)
-            .await
+        let peer = hello.device.device();
+        lock(&self.store).update(&peer);
+        self.talk(peer, stream, keys, true).await
     }
 
     /// A device connected to this one: to talk, or to pair (on the network
     /// only, not `away` from home).
     async fn answer(self: Arc<Self>, mut stream: Conn, away: bool) -> io::Result<()> {
-        let hello: Hello = within(STEP, wire::read_json(&mut stream)).await?;
-        if hello.version != VERSION || hello.device.id == self.me.id {
+        let theirs = within(STEP, wire::read_plain(&mut stream)).await?;
+        let hello = Hello::read(&theirs)?;
+        let peer = hello.device.device();
+        if peer.id == self.me.id {
             return Err(failed("not one of ours"));
         }
         if hello.pair && away {
             return Err(failed("pairing is on the same network only"));
         }
-        if hello.pair {
-            return self.show_code(stream, hello.device).await;
+        let key = lock(&self.store).key(&peer.id);
+        if key.is_none() && !hello.pair {
+            return Err(failed("not paired"));
         }
-        let key = lock(&self.store)
-            .key(&hello.device.id)
-            .ok_or_else(|| failed("not paired"))?;
-        wire::write_json(&mut stream, &self.hello(false)).await?;
-        let prologue = prologue(&hello.device.id, &self.me.id);
-        let keys = within(STEP, wire::handshake(&mut stream, false, &key, &prologue)).await?;
+        let ours = Hello::new(self.me.clone(), self.speaks, For::Talking).bytes()?;
+        wire::write_plain(&mut stream, &ours).await?;
+        if let Err(apart) = self.agree(&hello) {
+            // Greeted all the same, for it to know which of the two is behind.
+            wire::hang_up(stream).await;
+            return Err(apart);
+        }
+        let bound = greeting::bound(&theirs, &ours);
+        let key = match key {
+            Some(key) if !hello.pair => key,
+            _ => return self.show_code(stream, peer, &bound).await,
+        };
+        let keys = within(STEP, wire::handshake(&mut stream, false, &key, &bound)).await?;
         if hello.borrow {
             let lender = lock(&self.lender).clone();
             return lend::lend(stream, keys, lender.as_deref()).await;
         }
-        lock(&self.store).update(&hello.device);
-        self.talk(hello.device, hello.digests, stream, keys, false)
-            .await
+        lock(&self.store).update(&peer);
+        self.talk(peer, stream, keys, false).await
     }
 
     /// Talk with `peer` over a connection both have proved theirs.
     async fn talk(
         self: Arc<Self>,
         peer: Device,
-        digests: bool,
         stream: Conn,
         keys: wire::Keys,
         dialed: bool,
@@ -1125,15 +1152,8 @@ impl Inner {
                 let _ = tx.send(Self::encode(&Message::Themes(local.themes.clone())));
             }
         }
-        // In short, to be sent what differs, if it knows how; else all of
-        // it, in parts.
-        if digests {
-            let _ = tx.send(Self::encode(&Message::Digest(self.kept.digest())));
-        } else {
-            for message in Self::shared_messages(self.kept.everything()) {
-                let _ = tx.send(message);
-            }
-        }
+        // In short, to be sent what differs.
+        let _ = tx.send(Self::encode(&Message::Digest(self.kept.digest())));
         if let Some(away) = self.away_id() {
             let _ = tx.send(Self::encode(&Message::Away(away)));
         }
@@ -1312,17 +1332,14 @@ impl Inner {
         // A new pairing calls off the one before.
         *lock(&self.asking) = Some(tx);
         let mut stream = self.reach_any(&device.id).await?;
-        wire::write_json(&mut stream, &self.hello(true)).await?;
-        let hello: Hello = within(STEP, wire::read_json(&mut stream)).await?;
-        if hello.device.id != device.id {
-            return Err(failed("another device answered"));
-        }
+        let (hello, bound) = self.greet(&mut stream, &device.id, For::Pairing).await?;
+        let peer = hello.device.device();
         let theirs = match within(STEP, wire::read_json(&mut stream)).await? {
             pair::Step::Spake(theirs) => theirs,
             _ => return Err(failed("it said no")),
         };
         (self.events)(Event::AskCode {
-            device: hello.device.clone(),
+            device: peer.clone(),
         });
         // Typed in, or called off here or there.
         let mut probe = [0];
@@ -1339,15 +1356,15 @@ impl Inner {
             .map_err(|_| failed("pairing failed"))?;
         wire::write_json(
             &mut stream,
-            &pair::Step::Confirm(pair::proof(&key, "asker")),
+            &pair::Step::Confirm(pair::proof(&key, "asker", &bound)),
         )
         .await?;
         match within(STEP, wire::read_json(&mut stream)).await? {
-            pair::Step::Confirm(proof) if pair::proves(&key, "shower", &proof) => {}
+            pair::Step::Confirm(proof) if pair::proves(&key, "shower", &bound, &proof) => {}
             _ => return Err(failed("wrong code")),
         }
         let mut store = lock(&self.store);
-        store.pair(hello.device, pair::kept(&key));
+        store.pair(peer, pair::kept(&key));
         drop(store);
         if let Some(s) = lock(&self.seen).get_mut(&device.id) {
             s.retry_at = Instant::now();
@@ -1357,7 +1374,12 @@ impl Inner {
     }
 
     /// `peer` asks to pair: show a code, and pair if it is typed in there.
-    async fn show_code(self: Arc<Self>, mut stream: Conn, peer: Device) -> io::Result<()> {
+    async fn show_code(
+        self: Arc<Self>,
+        mut stream: Conn,
+        peer: Device,
+        bound: &[u8],
+    ) -> io::Result<()> {
         if lock(&self.pairing_pause)
             .1
             .is_some_and(|until| Instant::now() < until)
@@ -1373,7 +1395,6 @@ impl Inner {
             *showing = Some(tx);
         }
         let result: io::Result<()> = async {
-            wire::write_json(&mut stream, &self.hello(true)).await?;
             let code = pair::code();
             let (spake, ours) = pair::start(&code, &peer.id, &self.me.id, false);
             wire::write_json(&mut stream, &pair::Step::Spake(ours)).await?;
@@ -1395,7 +1416,7 @@ impl Inner {
                 .finish(&theirs)
                 .map_err(|_| failed("pairing failed"))?;
             let proved = match within(STEP, wire::read_json(&mut stream)).await? {
-                pair::Step::Confirm(proof) => pair::proves(&key, "asker", &proof),
+                pair::Step::Confirm(proof) => pair::proves(&key, "asker", bound, &proof),
                 _ => false,
             };
             if !proved {
@@ -1404,7 +1425,7 @@ impl Inner {
             }
             wire::write_json(
                 &mut stream,
-                &pair::Step::Confirm(pair::proof(&key, "shower")),
+                &pair::Step::Confirm(pair::proof(&key, "shower", bound)),
             )
             .await?;
             lock(&self.store).pair(peer.clone(), pair::kept(&key));
@@ -1496,11 +1517,6 @@ impl Inner {
     }
 }
 
-/// Names both ends, the one that dialed first.
-fn prologue(dialer: &str, answerer: &str) -> Vec<u8> {
-    format!("opium-connect {VERSION} {dialer} {answerer}").into_bytes()
-}
-
 async fn accept(inner: Arc<Inner>, listener: TcpListener) {
     loop {
         match listener.accept().await {
@@ -1567,10 +1583,18 @@ fn discover(inner: &Arc<Inner>, port: u16) -> Result<mdns_sd::ServiceDaemon, mdn
 }
 
 #[cfg(test)]
+mod meeting_tests;
+#[cfg(test)]
 mod message_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Off the network but for this machine's own port.
+    pub(super) const ALONE: Running = Running {
+        on_network: false,
+        speaks: SPOKEN,
+    };
 
     /// Drop `node`, and wait until nothing it ran is left to write in its
     /// folder: its tasks end a moment after the runtime is shut down, not
@@ -1578,7 +1602,7 @@ mod tests {
     /// once the test had removed the folder, which the save makes again.
     /// Once they are gone, its `Kept` is flushed: nothing of it waits to be
     /// written but what the test changes after.
-    fn stop(node: Node) {
+    pub(super) fn stop(node: Node) {
         let inner = node.inner.clone();
         drop(node);
         let deadline = Instant::now() + Duration::from_secs(10);
@@ -1608,7 +1632,7 @@ mod tests {
         }
     }
 
-    fn track(id: &str) -> Track {
+    pub(super) fn track(id: &str) -> Track {
         Track {
             id: opium_core::model::ItemId::new(opium_core::model::ProviderKind::AppleMusic, id),
             title: id.into(),
@@ -1661,7 +1685,7 @@ mod tests {
             Box::new(move |e| {
                 let _ = atx.send(e);
             }),
-            false,
+            ALONE,
         );
         let b = Node::launch(
             "B".into(),
@@ -1672,7 +1696,7 @@ mod tests {
             Box::new(move |e| {
                 let _ = btx.send(e);
             }),
-            false,
+            ALONE,
         );
         let mut seen = Seen::new(b.me());
         seen.addrs = vec![SocketAddr::from(([127, 0, 0, 1], b.port))];
@@ -1747,7 +1771,7 @@ mod tests {
             Box::new(move |e| {
                 let _ = a_tx.send(e);
             }),
-            false,
+            ALONE,
         );
         let events = Box::new(move |e| {
             let _ = tx.send(e);
@@ -1759,7 +1783,7 @@ mod tests {
             b_kept.clone(),
             None,
             events,
-            false,
+            ALONE,
         );
         let key = [9; 32];
         lock(&a.inner.store).pair(b.me(), key);
@@ -1827,7 +1851,7 @@ mod tests {
             Kept::open(&a_dir, Vec::new),
             None,
             Box::new(|_| {}),
-            false,
+            ALONE,
         );
         let b = Node::launch(
             "B".into(),
@@ -1838,7 +1862,7 @@ mod tests {
             Box::new(move |e| {
                 let _ = tx.send(e);
             }),
-            false,
+            ALONE,
         );
         let key = [3; 32];
         lock(&a.inner.store).pair(b.me(), key);
@@ -1941,7 +1965,7 @@ mod tests {
             Kept::open(&a_dir, Vec::new),
             None,
             Box::new(|_| {}),
-            false,
+            ALONE,
         );
         let b = Node::launch(
             "B".into(),
@@ -1952,7 +1976,7 @@ mod tests {
             Box::new(move |e| {
                 let _ = tx.send(e);
             }),
-            false,
+            ALONE,
         );
         let key = [6; 32];
         lock(&a.inner.store).pair(b.me(), key);
@@ -2160,7 +2184,7 @@ mod tests {
             a_kept.clone(),
             None,
             Box::new(|_| {}),
-            false,
+            ALONE,
         );
         let b = Node::launch(
             "B".into(),
@@ -2171,7 +2195,7 @@ mod tests {
             Box::new(move |e| {
                 let _ = tx.send(e);
             }),
-            false,
+            ALONE,
         );
         let key = [4; 32];
         lock(&a.inner.store).pair(b.me(), key);
@@ -2306,7 +2330,7 @@ mod tests {
                 Kept::open(&d, Vec::new),
                 None,
                 Box::new(|_| {}),
-                false,
+                ALONE,
             )
         };
         let (phone, computer) = (
@@ -2350,7 +2374,7 @@ mod tests {
                 Kept::open(&d, Vec::new),
                 None,
                 Box::new(|_| {}),
-                false,
+                ALONE,
             )
         };
         let (a, b, c) = (

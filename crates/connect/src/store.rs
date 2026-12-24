@@ -45,8 +45,8 @@ struct Saved {
 
 /// A [`Device`] as kept.
 #[derive(Serialize, Deserialize)]
-struct KeptDevice {
-    id: String,
+pub(crate) struct KeptDevice {
+    pub(crate) id: String,
     name: String,
     kind: Open<DeviceKind>,
     #[serde(flatten)]
@@ -67,7 +67,7 @@ impl From<Device> for KeptDevice {
 impl KeptDevice {
     /// The device as shown: one of a kind this build doesn't know as a
     /// computer, still paired and told apart by its id.
-    fn device(&self) -> Device {
+    pub(crate) fn device(&self) -> Device {
         Device {
             id: self.id.clone(),
             name: self.name.clone(),
