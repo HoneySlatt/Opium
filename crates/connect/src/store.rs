@@ -302,6 +302,10 @@ pub(crate) fn random<const N: usize>() -> [u8; N] {
 }
 
 #[cfg(test)]
+#[path = "format_tests.rs"]
+mod format_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::DeviceKind;

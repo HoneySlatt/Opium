@@ -117,6 +117,10 @@ fn to_text(secs: u64) -> String {
 }
 
 #[cfg(test)]
+#[path = "seen_format_tests.rs"]
+mod format_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

@@ -643,6 +643,10 @@ impl Write for Pending {
 }
 
 #[cfg(test)]
+#[path = "format_tests.rs"]
+mod format_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Read;

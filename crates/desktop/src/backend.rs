@@ -716,11 +716,15 @@ pub fn sweep_partials(_held: &crate::instance::Instance) {
 
 /// Keep SoundCloud's tokens, readable by the user only.
 fn keep_soundcloud_tokens(tokens: &soundcloud::Tokens) {
-    let json = serde_json::json!({ "oauth": tokens.oauth, "refresh": tokens.refresh });
     let _ = write_private(
         &soundcloud_dir().join("tokens.json"),
-        json.to_string().as_bytes(),
+        soundcloud_tokens_kept(tokens).as_bytes(),
     );
+}
+
+/// `tokens` as `tokens.json` holds them.
+pub(crate) fn soundcloud_tokens_kept(tokens: &soundcloud::Tokens) -> String {
+    serde_json::json!({ "oauth": tokens.oauth, "refresh": tokens.refresh }).to_string()
 }
 
 /// What keeps the tokens SoundCloud renews for the sign-in there is now, in
@@ -752,8 +756,12 @@ fn keep_soundcloud_cookie_while_signed_in(
 }
 
 fn kept_soundcloud_tokens() -> Option<soundcloud::Tokens> {
-    let text = std::fs::read_to_string(soundcloud_dir().join("tokens.json")).ok()?;
-    let json: serde_json::Value = serde_json::from_str(&text).ok()?;
+    soundcloud_tokens_read(&std::fs::read_to_string(soundcloud_dir().join("tokens.json")).ok()?)
+}
+
+/// The tokens `text`, a `tokens.json`, holds.
+pub(crate) fn soundcloud_tokens_read(text: &str) -> Option<soundcloud::Tokens> {
+    let json: serde_json::Value = serde_json::from_str(text).ok()?;
     Some(soundcloud::Tokens {
         oauth: json["oauth"].as_str()?.to_owned(),
         refresh: json["refresh"].as_str().map(str::to_owned),

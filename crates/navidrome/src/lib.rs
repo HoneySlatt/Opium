@@ -1209,6 +1209,33 @@ impl Provider for Navidrome {
     }
 }
 
+/// The credentials as the first version of their format wrote them, in `formats/`, by the build of
+/// 2026-12-24: every later build reads them
+/// ([ADR-0087](../../../docs/adr/0087-the-files-formats-and-versions.md)).
+#[cfg(test)]
+mod format_tests {
+    use super::Credentials;
+
+    const KEPT: &str = include_str!("../formats/credentials.v1.json");
+
+    #[test]
+    fn the_credentials_are_written_and_read_as_their_first_version() {
+        let credentials = Credentials {
+            url: "https://music.example.org".into(),
+            user: "me".into(),
+            salt: "c19b2d".into(),
+            token: "26719a1196d2a940705a59634eb18eab".into(),
+            session: Some("eyJ.a.b".into()),
+        };
+        assert_eq!(serde_json::to_string(&credentials).unwrap(), KEPT);
+        assert!(serde_json::from_str::<Credentials>(KEPT).unwrap() == credentials);
+        // As kept by a build from before the server's own session was.
+        let without = KEPT.replace(r#","session":"eyJ.a.b""#, "");
+        let read: Credentials = serde_json::from_str(&without).unwrap();
+        assert!(read.session.is_none());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Navidrome;

@@ -85,6 +85,9 @@ pub fn file_uri(path: &std::path::Path) -> String {
 }
 
 #[cfg(test)]
+mod format_tests;
+
+#[cfg(test)]
 mod tests {
     use std::os::unix::ffi::OsStrExt;
     use std::path::Path;

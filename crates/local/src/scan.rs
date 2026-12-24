@@ -469,6 +469,10 @@ pub fn fnv(bytes: &[u8]) -> u64 {
 }
 
 #[cfg(test)]
+#[path = "format_tests.rs"]
+mod format_tests;
+
+#[cfg(test)]
 pub(crate) mod tests {
     use super::*;
 

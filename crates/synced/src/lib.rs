@@ -1262,4 +1262,6 @@ fn write(path: &Path, bytes: &[u8]) -> bool {
 }
 
 #[cfg(test)]
+mod format_tests;
+#[cfg(test)]
 mod tests;

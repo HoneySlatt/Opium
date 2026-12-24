@@ -2206,6 +2206,8 @@ fn owned_file(fd: i32) -> Option<std::fs::File> {
 }
 
 #[cfg(test)]
+mod format_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
 
