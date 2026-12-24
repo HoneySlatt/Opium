@@ -1,6 +1,7 @@
 # 0086. The five milestones left built while Opium waits for uwui
 
-- Status: Accepted; supersedes [0085](0085-opium-paused-until-uwuis-first-stage.md)
+- Status: Accepted; supersedes [0085](0085-opium-paused-until-uwuis-first-stage.md); superseded in
+  part by [0087](0087-the-files-formats-and-versions.md) (the formats' conventions)
 - Date: 2026-12-24
 
 ## Context
