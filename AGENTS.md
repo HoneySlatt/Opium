@@ -1,18 +1,17 @@
 # AGENTS.md
 
-Rules for AI agents working in this repository. Read this file fully at the start of every session.
+Rules for AI agents working here, read fully at the start of every session.
 
 ## Project
 
 - Opium is a music player for the computer and the phone: Apple Music, SoundCloud, Navidrome and the
   user's own files in one library ([ADR-0073](docs/adr/0073-the-services-and-their-sources.md)).
-- Desktop: Rust, egui, Linux, PipeWire at each track's rate. Phone: Kotlin and Compose over the same
-  Rust core.
-- Paired devices share history and playlists (Opium Connect); downloads stay sealed.
+- Desktop: Rust, egui, Linux, PipeWire. Phone: Kotlin and Compose over the same Rust core.
 - GPL-3.0-or-later, in daily use, aimed at the general public
   ([ADR-0068](docs/adr/0068-what-opium-is-to-become.md)); never released.
 - Opium handles people's accounts and sign-ins: **safety and honesty towards the services come
   before features**.
+- A stranger must be able to understand it from the repository alone.
 
 ## Read before working
 
@@ -23,22 +22,18 @@ Rules for AI agents working in this repository. Read this file fully at the star
 
 ## Scope
 
-- Work on the current milestone or what the owner asks; a request that changes the plan goes into
-  the PLAN.
+- Work on the current milestone or what the owner asks; what changes the plan goes into the PLAN.
 - Start no later stage, nor prepare abstractions for one.
-- Until the port to uwui
-  ([ADR-0066](docs/adr/0066-opium-moves-to-uwui-before-anything-else.md)), work beyond
-  the current milestone fixes only data loss, a crash, a security flaw or a broken service, unless
-  the owner asks otherwise.
-- When experience contradicts the roadmap, propose a change; once accepted, record it in an ADR.
-- `crates/app-desktop` is frozen until the move to uwui, the owner's UI framework
-  ([ADR-0065](docs/adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)): change it only for data loss,
-  a crash, a security flaw, M1.14's measuring or
-  [ADR-0060](docs/adr/0060-what-a-fetch-is-for-said-by-the-frozen-window.md)'s messages. Start no
-  other interface framework.
-- The phone's Compose screens (`ui/`) are frozen likewise
-  ([ADR-0065](docs/adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)); its Kotlin system
-  layer is not.
+- Until the port to uwui, the owner's UI framework
+  ([ADR-0066](docs/adr/0066-opium-moves-to-uwui-before-anything-else.md)), work beyond the current
+  milestone fixes only data loss, a crash, a security flaw or a broken service, unless the owner
+  asks otherwise.
+- `crates/app-desktop` and the phone's Compose screens (`ui/`) are frozen until then
+  ([ADR-0065](docs/adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)): change them only
+  for data loss, a crash or a security flaw; `app-desktop` also for M1.14's measuring and
+  [ADR-0060](docs/adr/0060-what-a-fetch-is-for-said-by-the-frozen-window.md)'s messages. The phone's
+  Kotlin system layer is not frozen. Start no other interface framework.
+- When experience contradicts the roadmap, propose a change, recorded in an ADR once accepted.
 
 ## Commands
 
@@ -51,7 +46,7 @@ scripts/check.sh android     # this line and the next in `nix develop .#android`
 ./android/build-core.sh && (cd android && gradle assembleRelease)
 ```
 
-What each does is in [`CONTRIBUTING.md#commands`](CONTRIBUTING.md#commands). The app runs on a
+What each does is in [`CONTRIBUTING.md`](CONTRIBUTING.md#commands). The app runs on a
 [throwaway profile](CONTRIBUTING.md#a-throwaway-profile), inside `agent-headless` where it can;
 end a test instance by its pid.
 
@@ -60,10 +55,9 @@ end a test instance by its pid.
 Ask the owner first, every time:
 
 - No change on a real account (likes, ratings, library, playlists, sign-in) or to the owner's tags.
-- No purchase, no developer example on the owner's sign-ins (`am`, `sc`, `spike`), nor `probe`,
-  which loads the owner's CDM.
-- No run [on a copy of the owner's profile](CONTRIBUTING.md#tests-on-a-copy-of-the-owners-profile):
-  it talks to the real services and may renew their tokens.
+- No purchase; no developer example on the owner's sign-ins or CDM (`am`, `sc`, `spike`, `probe`).
+- No run [on a copy of the owner's profile](CONTRIBUTING.md#tests-on-a-copy-of-the-owners-profile),
+  which uses the real services.
 - No sound on the owner's speakers; never take the sound card exclusively (ALSA `hw:`).
 - No touch on the phone without [its checks](CONTRIBUTING.md#the-phone-over-adb), no song played
   there, no debug APK.
@@ -74,7 +68,7 @@ Ask the owner first, every time:
 - No anti-bot measure got around: no refused route retried, no captcha, no fingerprint or address
   changed ([ADR-0012](docs/adr/0012-soundcloud-changes-through-a-browser-seam.md)).
 
-The owner allows closing Opium for a test: MPRIS Quit only, started again after
+The owner's Opium may be closed for a test, by MPRIS Quit only, and started again
 ([how](CONTRIBUTING.md#the-owners-own-window)). Never kill it, nor close another agent's instance or
 a window through the compositor.
 
@@ -84,23 +78,24 @@ a window through the compositor.
 - The program was run on a throwaway profile and behaved as expected.
 - New behaviour is tested where practical.
 - A visual change is looked at in each built-in theme, at the quality bar's scales.
-- The budgets the milestone touches are measured and met, in `docs/measurements.md`.
+- The budgets the milestone touches are measured and met, in `docs/measurements.md`, with the
+  machine and its other load.
+- The [stability scenarios](docs/ROADMAP.md#architecture-and-stability-scenarios) it affects are
+  checked.
 - `docs/PLAN.md` gives the new status.
-- Every affected document is updated and reread as a newcomer.
+- Every affected document is updated and reread as a newcomer; a change users see has its
+  [fragment](changelog.d/README.md).
 - Every decision a newcomer would question is an ADR.
 
 Never report as working what was not verified, services and phone included: say what was not, and
-why. Never weaken a check to make it pass (a skipped test, a raised budget, a silenced lint)
-without the owner's go.
+why. Never weaken a check (a skipped test, a raised budget, a silenced lint) without the owner's go.
 
 ## Architecture rules
 
-- `crates/desktop` and below name no egui type; `crates/app-desktop` draws; fix the workings there
-  once ([ADR-0019](docs/adr/0019-the-workings-apart-from-the-drawing.md)).
-- Both apps share Rust through `crates/opium-ffi`, which never depends on `player`, `motion`,
-  `desktop` or `app-desktop`.
-- A service is a crate implementing `opium_core::Provider`, on `opium-core`, leaf crates and
-  `lyrics` only.
+- Crates keep the [dependency rules](docs/ARCHITECTURE.md#dependencies): only `app-desktop` names
+  egui, `opium-ffi` needs nothing of the desktop's, a service (`opium_core::Provider`) knows no other.
+- `crates/desktop` holds the workings, `crates/app-desktop` draws
+  ([ADR-0019](docs/adr/0019-the-workings-apart-from-the-drawing.md)).
 - The window's thread never waits: a `Request` to the backend, a `Reply` back, `desktop::Wake` to
   redraw.
 - Nothing drawn at rest: animations ask for frames at a capped rate, decorative ones stop unfocused.
@@ -120,14 +115,13 @@ without the owner's go.
 
 ### Settings and data
 
-- `settings.toml` is rewritten whole on every change: never edit it while Opium runs, nor without a
-  backup ([settings care](CONTRIBUTING.md#settings-care)).
-- An unreadable downloads manifest is put aside, never swept; a sealed file is never rewritten in
-  the clear ([ADR-0080](docs/adr/0080-downloads-sealed-for-thirty-days.md)).
+- Never edit `settings.toml` while Opium runs, nor without a backup
+  ([why](CONTRIBUTING.md#settings-care)).
+- An unreadable downloads manifest is put aside, never swept ([ADR-0080](docs/adr/0080-downloads-sealed-for-thirty-days.md)).
 - The shared state's merge ignores order and repetition, deletions are final; a change to it extends
   `crates/synced/src/tests.rs`
   ([ADR-0079](docs/adr/0079-the-shared-state-merged-and-sent-in-parts.md)).
-- One instance per profile, or two overwrite each other's files ([ADR-0081](docs/adr/0081-one-instance-per-profile.md)).
+- One instance per profile ([ADR-0081](docs/adr/0081-one-instance-per-profile.md)).
 - No code reads the old "Music" names ([ADR-0023](docs/adr/0023-the-rename-to-opium.md)).
 - Tests write only in their own folder under `std::env::temp_dir()`.
 
@@ -135,52 +129,49 @@ without the owner's go.
 
 - A service's behaviour is "verified" only against the real service, with the owner; fakes never
   prove it.
-- Reverse-engineered behaviour cites its source (Kopuz, SoundCloud's web app, Chromium's CDM
-  header); copied code is GPL-compatible, source and revision noted
+- Reverse-engineered behaviour cites its source; copied code is GPL-compatible, source and revision
+  noted
   ([ADR-0062](docs/adr/0062-apple-music-through-its-web-player.md)).
-- SoundCloud's changes go through `soundcloud::Browser` only; reads stay plain
-  ([ADR-0012](docs/adr/0012-soundcloud-changes-through-a-browser-seam.md)).
+- SoundCloud's changes go through `soundcloud::Browser` only; reads stay plain.
 - When Apple moves its developer token, the error names the step that broke.
 
 ### DRM
 
-- The CDM is the browser's, never shipped, driven through the CDM-11 interface in temporary
-  sessions; the phone's is MediaDrm
+- The CDM is the browser's, never shipped, in temporary sessions; the phone's is MediaDrm
   ([ADR-0063](docs/adr/0063-the-widevine-cdm-borrowed-and-driven-from-one-thread.md)).
 - A licence is the ceiling: AAC 256 and binaural Spatial Audio from Apple, the CDM's pace and
   output rules.
-- Protected audio is never kept in the clear; offline it plays only within 30 days of a confirmed
-  subscription ([ADR-0080](docs/adr/0080-downloads-sealed-for-thirty-days.md)).
+- Offline, protected songs play only within 30 days of a confirmed subscription.
 
 ## Code rules
 
-- Plain code: names that say what things are, one job per function, the obvious
-  solution over the clever one.
-- No abstraction without a second use, nor standard library reimplemented without a measurement.
+- Plain code: names that say what things are, one job per function, the obvious solution over the
+  clever one.
+- An abstraction needs a concrete benefit today; no standard library reimplemented without a
+  measurement.
 - A new dependency, service or host the app talks to needs a reason, an alternative weighed, a
-  GPL-compatible licence and the owner's go.
+  GPL-compatible licence, the owner's go.
 - Every `unsafe` block has a `// SAFETY:`. Comments say why; no commented-out code.
 - Fix a bug at its cause, after a test that fails; look for it elsewhere.
-- Edge cases are tested (empty, huge, malformed, concurrent, interrupted); tests are
-  deterministic.
+- Edge cases are tested (empty, huge, malformed, concurrent, interrupted); tests are deterministic.
 - The user's data is never lost: versioned formats, writes aside then renamed, a backup first.
-- Reuse helpers; one way to do a thing; delete dead code; follow the ADRs' conventions.
+- Reuse helpers; one way to do a thing; delete dead code.
 - Report drift from `docs/ARCHITECTURE.md` or an ADR; do not work around it.
 
 ## Documentation
 
-- Written for a newcomer: plain words, the essential first, as short as complete.
+- Everything in the repository is in English, written for a newcomer: plain words, the essential first, as short as complete.
 - Describe the code as it is now, limits and debt plainly.
 - No reference to conversations the reader cannot see; coined terms go in `docs/glossary.md`.
 - Every public item says what it does, its invariants, errors and panics.
-- Each fact has one home others link to; an ADR's body never changes, only its status.
-- `AGENTS.md` stays within 1,500 words and `docs/PLAN.md` within 2,000; `scripts/check.sh` fails
-  beyond.
+- Each fact has one home others link to.
+- An ADR's body never changes, only its status. A decision changed, even in part, is a new ADR that
+  supersedes it and states the rule whole ([how](docs/adr/README.md)).
+- `AGENTS.md` stays within 1,500 words, `docs/PLAN.md` within 2,000 (checked).
 
 ## Commits
 
-- One logical change per commit, in English, its subject in the imperative, saying what changes for
-  the user.
+- One logical change per commit, its subject in the imperative, saying what changes for the user.
 - Never commit code that fails the checks. A red CI on `main` is fixed before any new work.
 
 ## When to stop and ask
@@ -201,11 +192,6 @@ work around a problem.
 ## Working with several agents
 
 - One milestone per agent, as `docs/PLAN.md` assigns it.
-- Shared files (`docs/PLAN.md`, `docs/ARCHITECTURE.md`, `Cargo.toml`, `Cargo.lock`, `flake.nix`):
-  one agent at a time.
+- The PLAN, ARCHITECTURE, `Cargo.toml`, `Cargo.lock` and `flake.nix`: one agent at a time.
 - Commit your files by their paths, never with `git add -A`.
-- Never stash, reset or check out over another agent's tree; use your own worktree and target.
-
-## Language
-
-Everything in the repository is in English.
+- Never stash, reset or check out over another agent's tree: use your own worktree and target.
