@@ -1499,6 +1499,14 @@ pub fn keep_tracks(path: String, items: Vec<Track>) {
     keep(&path, &items);
 }
 
+/// The version of the library's lists [`kept_tracks`] and its like read: none
+/// of theirs is left once it changes, and the library is to be asked for
+/// again.
+#[uniffi::export]
+pub fn kept_lists_version() -> u32 {
+    opium_core::kept::CACHE
+}
+
 #[uniffi::export]
 pub fn kept_tracks(path: String) -> Vec<Track> {
     kept(&path)

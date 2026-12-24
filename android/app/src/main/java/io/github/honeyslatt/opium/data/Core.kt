@@ -49,7 +49,7 @@ class Core(context: Context) {
         try {
             keepIn(context.filesDir.path)
         } catch (e: OpiumException) {
-            android.util.Log.e("opium", "Opium can't start: ${e.message}")
+            android.util.Log.e("opium", "Opium can't start: ${(e as? OpiumException.Failed)?.reason ?: e.message}")
             throw e
         }
     }
@@ -132,10 +132,15 @@ class Core(context: Context) {
         }
     }
 
-    /** When `kind`'s library was last read whole, 0 if not lately. */
-    fun libraryReadAt(kind: ProviderKind) = prefs.getLong("library-read-${kind.keptName}", 0)
+    /**
+     * When `kind`'s library was last read whole into lists this app reads, 0 if not lately: an
+     * update that keeps them in another way finds none, and asks for them at once.
+     */
+    fun libraryReadAt(kind: ProviderKind) = prefs.getLong(readKey(kind), 0)
 
-    fun libraryRead(kind: ProviderKind, at: Long) = prefs.edit().putLong("library-read-${kind.keptName}", at).apply()
+    fun libraryRead(kind: ProviderKind, at: Long) = prefs.edit().putLong(readKey(kind), at).apply()
+
+    private fun readKey(kind: ProviderKind) = "library-read-${kind.keptName}-v${io.github.honeyslatt.opium.core.keptListsVersion()}"
 
     /** By service, failed tries in a row and when the last was. */
     private val tries = mutableMapOf<ProviderKind, Pair<Int, Long>>()

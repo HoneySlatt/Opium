@@ -1,8 +1,9 @@
 package io.github.honeyslatt.opium.data
 
 import io.github.honeyslatt.opium.core.model.Track
+import java.time.Duration
 
-/** What Android's music index says of a file, as [LocalFiles] hands it to the core. */
+/** What Android's music index says of a file, as [LocalFiles] hands it to the core; a length it doesn't know is 0. */
 internal class Indexed(val title: String?, val artist: String?, val album: String?, val durationMs: Long)
 
 /**
@@ -12,7 +13,7 @@ internal class Indexed(val title: String?, val artist: String?, val album: Strin
  * need agree, as tags written since change some.
  */
 internal fun sameSong(track: Track, indexed: Indexed): Boolean {
-    if (track.duration?.toMillis() != indexed.durationMs) return false
+    if ((track.duration ?: Duration.ZERO).toMillis() != indexed.durationMs) return false
     return track.title == indexed.title ||
         (indexed.artist != null && indexed.artist in track.artists) ||
         (indexed.album != null && indexed.album == track.album)

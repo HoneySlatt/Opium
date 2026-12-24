@@ -8,7 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** DON-11: an address another phone gave a song is some other song's here. */
+/** DON-7: an address another phone gave a song is some other song's here. */
 class OwnFileTest {
     private val track = Track(
         id = ItemId(ProviderKind.LOCAL, "content://media/external/audio/media/42"),
@@ -32,6 +32,8 @@ class OwnFileTest {
         assertTrue(sameSong(track, Indexed("Renamed", "Someone", "Other", 200_000)))
         assertTrue(sameSong(track, Indexed("Song", null, null, 200_000)))
         assertTrue(sameSong(track, Indexed("Renamed", null, "Album", 200_000)))
+        // Of a length Android doesn't know.
+        assertTrue(sameSong(track.copy(duration = null), Indexed("Song", "Someone", "Album", 0)))
     }
 
     @Test
@@ -41,6 +43,7 @@ class OwnFileTest {
         // No artist, album or length on either side is no likeness.
         val bare = track.copy(artists = emptyList(), album = null)
         assertFalse(sameSong(bare, Indexed("Another", null, null, 200_000)))
-        assertFalse(sameSong(track.copy(duration = null), Indexed("Song", "Someone", "Album", 0)))
+        assertFalse(sameSong(track.copy(duration = null), Indexed("Song", "Someone", "Album", 180_000)))
+        assertFalse(sameSong(track, Indexed("Song", "Someone", "Album", 0)))
     }
 }

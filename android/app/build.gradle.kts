@@ -13,7 +13,9 @@ android {
         // Android 14: the first with bit-perfect USB audio.
         minSdk = 34
         targetSdk = 36
-        versionCode = 1
+        // Up with each build that raises the version of a kept file (ADR-0087): Android then
+        // refuses an older one over it.
+        versionCode = 2
         versionName = "0.1.0"
         ndk { abiFilters += "arm64-v8a" }
     }

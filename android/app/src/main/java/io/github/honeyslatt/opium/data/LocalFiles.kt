@@ -233,7 +233,12 @@ class LocalFiles(private val context: Context, private val core: Core, private v
         val id = track.id.id
         if (track.id.provider != ProviderKind.LOCAL || !id.startsWith("content://")) return false
         if (!inIndex(id) || id in openedHere) return true
-        return withContext(Dispatchers.IO) { runCatching { indexed(id) }.getOrNull()?.let { sameSong(track, it) } ?: false }
+        return withContext(Dispatchers.IO) {
+            // An index that can't be read (Android's permission withdrawn) says nothing of the file:
+            // opening it fails for that reason, which is the one to give.
+            val indexed = runCatching { indexed(id) }.getOrElse { return@withContext true }
+            indexed != null && sameSong(track, indexed)
+        }
     }
 
     private fun indexed(id: String): Indexed? {
