@@ -7,7 +7,9 @@ milestone delivered, its figures and the decisions taken on the way. The current
 ## While Opium waits for uwui (from 2026-11-17)
 
 The milestones of [ADR-0051](adr/0051-what-opium-builds-while-it-waits-for-uwui.md), built while
-Opium waits for its port in uwui's first stage; those still to build are in [the PLAN](PLAN.md).
+Opium waited for its port in uwui's first stage, until the owner paused it on 2026-12-24
+([ADR-0085](adr/0085-opium-paused-until-uwuis-first-stage.md)); those left are in
+[the PLAN](PLAN.md).
 
 ### Documentation under the method's new rules (done on 2026-12-24)
 

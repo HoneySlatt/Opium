@@ -262,16 +262,18 @@ flaws and broken services it found are fixed (M1.15).
 
 **Goal.** The desktop window drawn by uwui, the owner's UI framework, egui gone. Opium is one of the
 programs uwui's first stage ports, after SlimeEngine's Stage 6d, before uwui's API is declared
-stable. Stage 1 is finished first; Opium then waits for the port, and this stage comes right after
-Stage 1 ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)).
+stable. This stage comes right after Stage 1
+([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)). Opium is paused until uwui's
+first stage starts; the milestones left in the [PLAN](PLAN.md) then come before the port
+([ADR-0085](adr/0085-opium-paused-until-uwuis-first-stage.md)).
 
 - First, the one layer of state and actions in Rust, free of any toolkit, for the desktop, the
   phone, `opium-headless`, the `opium` command and users' agents, where `app.rs`, the phone's Kotlin
   system layer and `desktop::backend` each hold part of it today
   ([audit ARC-1](audits/2026-11-17-architecture.md#the-applications-layer)): its half that needs no
-  toolkit designed during the wait, how state binds to the interface and how actions are declared
-  designed here, on uwui's; then built, the parity tests of the wait passing; uwui is adapted where
-  the design needs it ([ADR-0051](adr/0051-what-opium-builds-while-it-waits-for-uwui.md))
+  toolkit designed just before this stage, how state binds to the interface and how actions are
+  declared designed here, on uwui's; then built, the parity tests written before it passing; uwui is
+  adapted where the design needs it ([ADR-0085](adr/0085-opium-paused-until-uwuis-first-stage.md))
 - The interface's state and logic taken out of `app.rs` into a model free of any toolkit
 - Each page and component, in each theme's variants, on the framework, with every need marked
   indispensable in [`ui-framework-needs.md`](ui-framework-needs.md)

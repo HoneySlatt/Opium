@@ -146,7 +146,8 @@ Opium plays from the song's enhanced HLS ([ADR-0062](adr/0062-apple-music-throug
 
 **Standby.** Opium's wait, from M1.6, for SlimeEngine's Stage 6d, with no work on it meanwhile;
 ended for Stage 1's last milestones on 2026-11-07
-([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)).
+([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)). Not the pause that began on
+2026-12-24 ([ADR-0085](adr/0085-opium-paused-until-uwuis-first-stage.md)).
 
 **Station.** A radio station: live (on air now), an episode (a show that aired, from its start), or
 a station of songs that the service picks one after the other (`opium_core::model::Station`).

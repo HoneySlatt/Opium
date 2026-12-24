@@ -11,28 +11,28 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
 
 - **Stage 1 — Under the method is done** (2026-11-12): every milestone, its audit and the audit's
   fixes, in [the history](history.md#stage-1--under-the-method-done-on-2026-11-12).
-- **Opium waits for its port in uwui's first stage**, after SlimeEngine's Stage 6d. Meanwhile it
-  fixes a loss of data, a crash, a security flaw or a service that stops working, and builds the
-  eight milestones of [ADR-0051](adr/0051-what-opium-builds-while-it-waits-for-uwui.md) in their
-  order, those left below, as the owner decided on 2026-11-17 after the
-  [architecture audit](audits/2026-11-17-architecture.md#decisions-for-the-owner).
+- **Opium is paused** since 2026-12-24, by the owner's decision, until uwui's first stage starts,
+  after SlimeEngine's Stage 6d ([ADR-0085](adr/0085-opium-paused-until-uwuis-first-stage.md)).
+  Start none of the milestones below. Only a loss of data, a crash, a security flaw or a service
+  that stops working is fixed, unless the owner asks otherwise.
 - **Done: Kotlin's CI** (2026-11-18), in [the history](history.md#kotlins-ci-done-on-2026-11-18).
 - **Done: Final sign-outs** (2026-12-24), in
   [the history](history.md#final-sign-outs-done-on-2026-12-24).
 - **Done: Rust 1.100** (2026-12-24), in [the history](history.md#rust-1100-done-on-2026-12-24).
 - **Done: Documentation under the method's new rules** (2026-12-24), in
   [the history](history.md#documentation-under-the-methods-new-rules-done-on-2026-12-24).
-- **Next: The files' formats and versions**, not started, [below](#the-files-formats-and-versions).
+- **When Opium resumes**: the five milestones below, in their order, from [The files' formats and
+  versions](#the-files-formats-and-versions), once the owner has confirmed it.
 - **Then Stage 5**, the move to uwui, from the design of the last milestone
   ([ROADMAP](ROADMAP.md#stage-5--on-uwui)), and the stages after it in the
   [ROADMAP's order](ROADMAP.md#4-stages).
-- **Next field watch: by 2027-01-08**, a session of its own beside the milestones
+- **Next field watch: by 2027-01-08**, a session of its own, which the pause keeps
   ([ADR-0056](adr/0056-the-field-watched-every-two-months.md)); each watch moves this date two
   months on.
 - **Still due with the owner**: a SoundCloud song served encrypted, not yet played after the
   clean-room rewrite.
 
-Each milestone below starts by reading its findings in the
+Each milestone below, none of them started, begins by reading its findings in the
 [audit](audits/2026-11-17-architecture.md); its conventions a newcomer would question are put to the
 owner at its start, then written in an ADR.
 
@@ -47,7 +47,7 @@ Not started. Audit DON-1, DON-2, DON-5, DON-6, DON-8.
     `ARCHITECTURE.md`.
   - Its first commit: the JSON today's build writes, kept as tests.
   - A version in each file, a migration per step, a backup before a migration writes, a newer profile
-    refused with nothing written ([ADR-0051](adr/0051-what-opium-builds-while-it-waits-for-uwui.md)).
+    refused with nothing written ([ADR-0085](adr/0085-opium-paused-until-uwuis-first-stage.md)).
   - Types of their own where data crosses versions (shared state's rows, manifest's entries), keeping
     unknown services, fields and values; ids spelt explicitly, not by Rust's debug form.
   - The downloads' manifest put aside read back, and saved once per removal of many; the files'

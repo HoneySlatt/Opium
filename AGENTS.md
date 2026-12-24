@@ -24,15 +24,13 @@ Rules for AI agents working here, read fully at the start of every session.
 
 - Work on the current milestone or what the owner asks; what changes the plan goes into the PLAN.
 - Start no later stage, nor prepare abstractions for one.
-- Until the port to uwui, the owner's UI framework
-  ([ADR-0066](docs/adr/0066-opium-moves-to-uwui-before-anything-else.md)), work beyond the current
-  milestone fixes only data loss, a crash, a security flaw or a broken service, unless the owner
-  asks otherwise.
+- Opium is paused until the first stage of uwui, the owner's UI framework
+  ([ADR-0085](docs/adr/0085-opium-paused-until-uwuis-first-stage.md)): start no milestone, fix only
+  data loss, a crash, a security flaw or a broken service, unless the owner asks otherwise.
 - `crates/app-desktop` and the phone's Compose screens (`ui/`) are frozen until then
   ([ADR-0065](docs/adr/0065-todays-windows-frozen-until-uwui-replaces-them.md)): change them only
-  for data loss, a crash or a security flaw, mechanically where a milestone of the wait needs it,
-  showing nothing new, or, in `app-desktop`, for M1.14's measuring. The phone's
-  Kotlin system layer is not frozen. Start no other interface framework.
+  for data loss, a crash or a security flaw, mechanically where a milestone before the port needs
+  it, showing nothing new, or, in `app-desktop`, for M1.14's measuring. The phone's Kotlin system layer is not frozen. Start no other interface framework.
 - When experience contradicts the roadmap, propose a change, recorded in an ADR once accepted.
 
 ## Commands

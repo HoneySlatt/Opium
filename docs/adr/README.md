@@ -79,7 +79,7 @@ How the numbers came to be:
 | [0048](0048-formats-and-connects-versions-before-the-port.md) | Formats and Connect's versions before the port | Superseded by 0051 |
 | [0049](0049-the-apps-names-and-its-desktop-id.md) | The app's names, and its desktop id | Accepted; supersedes 0023 |
 | [0050](0050-contributions-under-githubs-terms-alone.md) | Contributions under GitHub's terms alone | Accepted |
-| [0051](0051-what-opium-builds-while-it-waits-for-uwui.md) | What Opium builds while it waits for uwui | Accepted; supersedes 0048; supersedes in part 0035; superseded in part by 0057 |
+| [0051](0051-what-opium-builds-while-it-waits-for-uwui.md) | What Opium builds while it waits for uwui | Superseded by 0085; supersedes 0048; supersedes in part 0035; superseded in part by 0057 |
 | [0052](0052-apples-licences-paced-in-one-place.md) | Apple's licences paced in one place | Accepted |
 | [0053](0053-a-forgotten-device-forgotten-everywhere.md) | A forgotten device forgotten everywhere | Superseded by 0077 |
 | [0054](0054-a-minimal-export-at-the-first-release.md) | A minimal export at the first release | Accepted |
@@ -113,3 +113,4 @@ How the numbers came to be:
 | [0082](0082-the-exit-watch-without-a-core-dump.md) | The exit watch, and no core dump unless asked | Accepted; supersedes 0021, 0024, 0039 and 0045 |
 | [0083](0083-the-phones-ci-job-blocks.md) | The phone's CI job blocks, even when a server it downloads from fails | Accepted; supersedes 0036 |
 | [0084](0084-the-lyrics-word-by-word-from-apple-music-alone.md) | Lyrics: word by word from Apple Music alone, the song's own source first, LRCLIB alone by default | Accepted; supersedes 0074 |
+| [0085](0085-opium-paused-until-uwuis-first-stage.md) | Opium paused until uwui's first stage | Accepted; supersedes 0051 |
