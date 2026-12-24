@@ -113,4 +113,5 @@ How the numbers came to be:
 | [0082](0082-the-exit-watch-without-a-core-dump.md) | The exit watch, and no core dump unless asked | Accepted; supersedes 0021, 0024, 0039 and 0045 |
 | [0083](0083-the-phones-ci-job-blocks.md) | The phone's CI job blocks, even when a server it downloads from fails | Accepted; supersedes 0036 |
 | [0084](0084-the-lyrics-word-by-word-from-apple-music-alone.md) | Lyrics: word by word from Apple Music alone, the song's own source first, LRCLIB alone by default | Accepted; supersedes 0074 |
-| [0085](0085-opium-paused-until-uwuis-first-stage.md) | Opium paused until uwui's first stage | Accepted; supersedes 0051 |
+| [0085](0085-opium-paused-until-uwuis-first-stage.md) | Opium paused until uwui's first stage | Superseded by 0086; supersedes 0051 |
+| [0086](0086-the-five-milestones-left-built-while-opium-waits.md) | The five milestones left built while Opium waits for uwui | Accepted; supersedes 0085 |

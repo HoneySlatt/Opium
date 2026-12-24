@@ -253,7 +253,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   machine (D3); what a contributor proves with fakes and what the owner checks (D6).
 
 - **Found by the [architecture audit of 2026-11-17](audits/2026-11-17-architecture.md)**, each
-  placed in a milestone ([ADR-0085](adr/0085-opium-paused-until-uwuis-first-stage.md)) or a
+  placed in a milestone ([ADR-0086](adr/0086-the-five-milestones-left-built-while-opium-waits.md)) or a
   stage:
   - in the PLAN: Kotlin's cancellations that never reach Rust (SEC-6), weighed in *Final sign-outs*
     and left to *The shared layer's design*: a sign-out voids their effects, but their work runs on

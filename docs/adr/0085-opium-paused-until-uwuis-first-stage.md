@@ -1,6 +1,7 @@
 # 0085. Opium paused until uwui's first stage
 
-- Status: Accepted; supersedes [0051](0051-what-opium-builds-while-it-waits-for-uwui.md)
+- Status: Superseded by [0086](0086-the-five-milestones-left-built-while-opium-waits.md); supersedes
+  [0051](0051-what-opium-builds-while-it-waits-for-uwui.md)
 - Date: 2026-12-24
 
 ## Context
