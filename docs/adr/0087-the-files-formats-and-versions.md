@@ -2,7 +2,8 @@
 
 - Status: Accepted; supersedes in part [0086](0086-the-five-milestones-left-built-while-opium-waits.md)
   (the formats' conventions); superseded in part by [0088](0088-what-an-older-opium-keeps-and-going-back-to-it.md)
-  (what an older build keeps, and going back to one)
+  (what an older build keeps, and going back to one) and [0089](0089-the-copies-of-what-the-user-clears-deleted.md)
+  (the copies made before a conversion)
 - Date: 2026-12-24
 
 ## Context

@@ -306,7 +306,8 @@ renamed over it.
 | The web view's data | SoundCloud's and Apple's pages, cookies among them | Android | By signing in | none: Android's |
 | Cache: covers, the car's covers, covers' colours | Pictures and colours | `playback/`, `ui/`, Coil | Yes | none |
 
-Beside them stand the copies Opium makes and never deletes: `<name>.v<version>` before a file
+Beside them stand the copies Opium makes, and deletes only when the user clears the list they hold
+([ADR-0089](adr/0089-the-copies-of-what-the-user-clears-deleted.md)): `<name>.v<version>` before a file
 changes version, `<name>.bad` (`manifest.corrupt.json`, then `manifest.read-back.json`, for the
 downloads) when one does not read; a
 sign-in that does not read is asked for again. Both apps still read `history.json` and

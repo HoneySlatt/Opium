@@ -150,6 +150,36 @@ fn an_older_file_is_copied_before_it_is_written_over() {
     }
 }
 
+/// Only the file's own copies go: not the file, nor another whose name starts alike.
+#[test]
+fn a_files_copies_are_deleted_and_nothing_else() {
+    let dir = dir();
+    let copies = [
+        "a.json.v1",
+        "a.json.v1.2",
+        "a.json.v12",
+        "a.json.bad",
+        "a.json.bad.1",
+    ];
+    let others = [
+        "a.json",
+        "a.json.bak",
+        "a.json.v",
+        "a.json.v1.old",
+        "a.json.version",
+        "ba.json.v1",
+        "a.json5.v1",
+        "a.json.v1.2.3",
+    ];
+    for name in copies.iter().chain(&others) {
+        std::fs::write(dir.0.join(name), "[]").unwrap();
+    }
+    delete_copies(&dir.0.join("a.json")).unwrap();
+    let mut left = others.map(String::from);
+    left.sort();
+    assert_eq!(names(&dir), left);
+}
+
 #[test]
 fn a_newer_file_is_never_written_over() {
     let dir = dir();

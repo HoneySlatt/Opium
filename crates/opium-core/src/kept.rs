@@ -264,6 +264,43 @@ pub fn write(path: &Path, bytes: &[u8], mode: Mode, version: u32) -> io::Result<
     Ok(())
 }
 
+/// Delete the copies of the file at `path` left beside it: by [`write()`]
+/// before a conversion, and by [`read`] when it didn't read. For a list the
+/// user clears, which a copy would outlive; the file itself stays.
+///
+/// # Errors
+///
+/// The folder can't be listed, or a copy can't be deleted: the others are.
+pub fn delete_copies(path: &Path) -> io::Result<()> {
+    /// Whether `suffix`, what a name adds to the file's, is a copy's:
+    /// `.v<version>` or `.bad`, then `.1`, `.2`… or nothing.
+    fn is_copy(suffix: &str) -> bool {
+        let number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+        let mut parts = suffix.split('.');
+        parts.next() == Some("")
+            && parts
+                .next()
+                .is_some_and(|kind| kind == "bad" || kind.strip_prefix('v').is_some_and(number))
+            && parts.next().is_none_or(number)
+            && parts.next().is_none()
+    }
+    let (Some(dir), Some(file)) = (path.parent(), path.file_name().and_then(|f| f.to_str())) else {
+        return Ok(());
+    };
+    let mut outcome = Ok(());
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let suffix = name.to_str().and_then(|name| name.strip_prefix(file));
+        if suffix.is_some_and(is_copy)
+            && let Err(e) = std::fs::remove_file(entry.path())
+        {
+            outcome = Err(e);
+        }
+    }
+    outcome
+}
+
 /// The version of the library's lists the apps keep as a cache, and so of
 /// the types in them ([`crate::model`]): raised when one of those changes in
 /// a way that a list kept before doesn't read, or would read wrong.

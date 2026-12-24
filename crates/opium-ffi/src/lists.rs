@@ -103,7 +103,8 @@ fn write(path: &str, version: u32, list: &impl Serialize) {
 }
 
 /// Keep at `path` the user's recent searches, `items`. Those there that this
-/// build doesn't know stay after them, until the list is cleared.
+/// build doesn't know stay after them, until the list is cleared: the copies
+/// of it left beside go then too (ADR-0089).
 #[uniffi::export]
 pub fn keep_searched(path: String, items: Vec<RecentlySearched>) {
     #[derive(Serialize)]
@@ -113,6 +114,7 @@ pub fn keep_searched(path: String, items: Vec<RecentlySearched>) {
         AsRead(Value),
     }
     let before = List::<Value>::read(&path, SEARCHED.version);
+    let held_some = !before.items.is_empty();
     let known = |row: &Value| {
         let read = RecentlySearched::deserialize(row).ok()?;
         serde_json::to_value(read).ok()
@@ -148,6 +150,14 @@ pub fn keep_searched(path: String, items: Vec<RecentlySearched>) {
         more: before.more,
     };
     write(&path, SEARCHED.version, &list);
+    // After the write, which may just have made one. An empty list where none
+    // was read clears nothing: it may be one just put aside.
+    if cleared
+        && held_some
+        && let Err(e) = kept::delete_copies(Path::new(&path))
+    {
+        eprintln!("opium: a copy of {path} isn't deleted: {e}");
+    }
 }
 
 /// The recent searches kept at `path`, but those this build doesn't know.

@@ -299,3 +299,26 @@ fn a_profile_with_one_newer_file_is_refused() {
         dir.write(name, &at(version));
     }
 }
+
+/// Cleared, the recent searches are in no copy either: neither the one of their first version, be it
+/// made by this very write, nor one put aside.
+#[test]
+fn searches_cleared_are_in_no_copy() {
+    for converted_before in [true, false] {
+        let dir = dir();
+        let path = dir.path("searched.json");
+        dir.write("searched.json", SEARCHED);
+        dir.write("searched.json.bad", SEARCHED);
+        if converted_before {
+            keep_searched(path.clone(), kept_searched(path.clone()));
+            assert!(dir.0.join("searched.json.v1").exists());
+        }
+        keep_searched(path.clone(), Vec::new());
+        let names: Vec<_> = std::fs::read_dir(&dir.0)
+            .unwrap()
+            .map(|file| file.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["searched.json"]);
+        assert!(kept_searched(path).is_empty());
+    }
+}

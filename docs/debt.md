@@ -154,10 +154,10 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   deletes them on every device.
 - **A file whose `version` is no longer its first key**, sorted by some tool, is taken for version 1.
   Once a file reaches version 2, it would be written over with no copy.
-- **Copies of an older version outlive what the user clears**: the recent searches cleared on the
-  phone stay in `recently-searched.json.v1`, as ADR-0087 has Opium delete no copy. To settle with the
-  owner before the first release, as before `shared.json` or `playlists.json` change version: their
-  copies would keep the passwords named [above](#not-waiting-for-a-stage).
+- **Copies of an older version would outlive what the user clears** once `shared.json` or
+  `playlists.json` change version: the history of songs played, and the passwords named
+  [above](#not-waiting-for-a-stage). To settle at that change, by the rule of
+  [ADR-0089](adr/0089-the-copies-of-what-the-user-clears-deleted.md).
 - **A file moved or renamed** loses the day it joined the library, kept by its path: it takes the
   file's own date. A content key would find it.
 - **A `content://` song of another phone** is never played nor changed here, but shows the cover this
