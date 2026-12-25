@@ -92,14 +92,21 @@ impl Services {
         let files_side = async { Some(files?.search_library(query).await) };
         let (a, b, n, f) = tokio::join!(apple_side, sc_side, nd_side, files_side);
         let mut error = None;
-        let mut ok = |side: Option<opium_core::Result<SearchResults>>| match side? {
+        let mut ok = |service: &str, side: Option<opium_core::Result<SearchResults>>| match side? {
             Ok(r) => Some(r),
             Err(e) => {
+                // Said here, as the results of the others may hide it.
+                tracing::warn!("the search on {service}: {}: {e}", e.kind());
                 error = Some(e.to_string());
                 None
             }
         };
-        let (apple, sc, nd, files) = (ok(a), ok(b), ok(n), ok(f));
+        let (apple, sc, nd, files) = (
+            ok("Apple Music", a),
+            ok("SoundCloud", b),
+            ok("Navidrome", n),
+            ok("the files", f),
+        );
         let any = apple.is_some() || sc.is_some() || nd.is_some() || files.is_some();
         // What several have is the best copy's, as in the library: the
         // device's own file, the server's, then Apple Music's AAC 256, then

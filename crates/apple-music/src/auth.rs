@@ -45,9 +45,9 @@ static JWT_SHAPED: LazyLock<Regex> = LazyLock::new(|| {
 ///
 /// Each step that fails says which it is: the page out of reach, a page naming no main
 /// script, the script out of reach, a script holding no token, or a token whose payload does
-/// not decode. No connection, or an answer cut short, is an [`Error::Network`]; every other
-/// failure, a page or a script answering a failure status (named) included, is an
-/// [`Error::Protocol`]. No message carries the token.
+/// not decode. No connection, or an answer cut short, is an [`Error::Network`]; a page or a
+/// script answering a failure status (named) is told by [`Error::answered`]; every other failure
+/// is an [`Error::Protocol`]. No message carries the token.
 pub async fn developer_token(http: &reqwest::Client) -> Result<String> {
     developer_token_at(http, crate::WEB_PLAYER).await
 }
@@ -128,7 +128,8 @@ fn decoded_json(segment: &str) -> Option<serde_json::Value> {
 /// # Errors
 ///
 /// [`Error::Network`] when the connection fails or the answer is cut short;
-/// [`Error::Protocol`] for a failure status, named, or a body over [`LARGEST_FILE`].
+/// [`Error::answered`] for a failure status, named; [`Error::Protocol`] for a body over
+/// [`LARGEST_FILE`].
 async fn read(http: &reqwest::Client, url: &str, what: &str) -> Result<String> {
     let out_of_reach =
         |e: reqwest::Error| Error::Network(format!("{what} is out of reach: {}", e.without_url()));
@@ -137,9 +138,10 @@ async fn read(http: &reqwest::Client, url: &str, what: &str) -> Result<String> {
     // An answer, though a failure: a protocol error, which the renewal on a 401 waits after
     // rather than read the page again at every request.
     if !status.is_success() {
-        return Err(Error::Protocol(format!(
-            "{what} is out of reach: HTTP {status}"
-        )));
+        return Err(Error::answered(
+            status.as_u16(),
+            format!("{what} is out of reach: HTTP {status}"),
+        ));
     }
     let mut body = Vec::new();
     while let Some(chunk) = resp.chunk().await.map_err(out_of_reach)? {
@@ -634,7 +636,7 @@ mod tests {
                 .await
                 .unwrap_err();
             // A failure status too: the page or the script answered.
-            assert!(matches!(error, Error::Protocol(_)), "{error}");
+            assert!(!matches!(error, Error::Network(_)), "{error}");
             let error = error.to_string();
             assert!(error.contains(expected), "{error} names {expected}");
         }

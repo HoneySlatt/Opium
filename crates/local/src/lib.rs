@@ -176,10 +176,12 @@ impl Local {
         if after != dates
             && let Err(e) = after.write(&self.dates)
         {
-            eprintln!("files: when they were added isn't kept: {e}");
+            tracing::warn!("when they were added isn't kept: {e}");
         }
         if changed || index.skipped != before.skipped {
-            let _ = index.write(&self.index_path);
+            if let Err(e) = index.write(&self.index_path) {
+                tracing::warn!("the files' index isn't kept: {e}");
+            }
             // The albums and artists are built here, with the files they
             // come from, and the two are put in place together.
             let catalog = Catalog::of(Arc::new(index));
@@ -257,8 +259,14 @@ fn audio(id: &ItemId, index: &Index) -> Result<Audio> {
         return Err(Error::Protocol("not a file of this device".into()));
     }
     let path = Path::new(&id.id);
-    let file = std::fs::File::open(path)
-        .map_err(|e| Error::Playback(format!("{}: {e}", path.display())))?;
+    let file = std::fs::File::open(path).map_err(|e| {
+        let said = format!("{}: {e}", path.display());
+        if e.kind() == std::io::ErrorKind::NotFound {
+            Error::NotFound(format!("playback failed: {said}"))
+        } else {
+            Error::Playback(said)
+        }
+    })?;
     let len = file
         .metadata()
         .map_err(|e| Error::Playback(e.to_string()))?
@@ -605,7 +613,7 @@ impl Provider for Local {
         self.catalog()
             .album(album)
             .map(|(a, _)| a.clone())
-            .ok_or_else(|| Error::Protocol("this album's files are gone".into()))
+            .ok_or_else(|| Error::not_found("this album's files are gone"))
     }
 
     async fn album_tracks(&self, album: &ItemId) -> Result<Vec<Track>> {
@@ -614,7 +622,7 @@ impl Provider for Local {
         catalog
             .album(album)
             .map(|(_, songs)| catalog.tracks(songs))
-            .ok_or_else(|| Error::Protocol("this album's files are gone".into()))
+            .ok_or_else(|| Error::not_found("this album's files are gone"))
     }
 
     async fn artist(&self, artist: &ItemId) -> Result<ArtistDetail> {
@@ -625,7 +633,7 @@ impl Provider for Local {
             .iter()
             .find(|a| a.id == *artist)
             .cloned()
-            .ok_or_else(|| Error::Protocol("this artist's files are gone".into()))?;
+            .ok_or_else(|| Error::not_found("this artist's files are gone"))?;
         let key = fold(&name.name);
         let (mut own, mut appears_on) = (Vec::new(), Vec::new());
         for (album, songs) in &catalog.albums {
@@ -693,9 +701,7 @@ impl Provider for Local {
         _playlist: &ItemId,
         _cursor: Option<&Cursor>,
     ) -> Result<Page<Track>> {
-        Err(Error::Protocol(
-            "files have no playlists of their own".into(),
-        ))
+        Err(Error::not_offered("files have no playlists of their own"))
     }
 }
 
@@ -745,6 +751,28 @@ mod tests {
             }))),
             reading: Mutex::new(()),
         }
+    }
+
+    #[tokio::test]
+    async fn a_file_gone_and_an_album_gone_are_told_as_such() {
+        let library = local(vec![entry("/m/gone.flac", "Gone", "Ébène", None, 1)]);
+        let file = ItemId::new(ProviderKind::Local, "/m/gone.flac");
+        let error = library.audio(&file).err().unwrap();
+        assert_eq!(error.kind(), "not found");
+        let said = error.to_string();
+        assert!(
+            said.starts_with("playback failed: /m/gone.flac: "),
+            "{said}"
+        );
+        let album = ItemId::new(ProviderKind::Local, "none");
+        let error = library.album(&album).await.unwrap_err();
+        assert_eq!(error.kind(), "not found");
+        assert_eq!(
+            error.to_string(),
+            "unexpected response: this album's files are gone"
+        );
+        let playlist = library.playlist_tracks(&album, None).await.unwrap_err();
+        assert_eq!(playlist.kind(), "not offered by the service");
     }
 
     #[tokio::test]

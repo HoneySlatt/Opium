@@ -247,7 +247,7 @@ impl Host {
     pub(crate) fn run(&mut self) {
         self.library.module.initialize();
         let version = self.library.module.version();
-        self.log(format_args!("the CDM's version is {version}"));
+        self.note(format_args!("the CDM's version is {version}"));
         loop {
             self.shared.counters.turns.fetch_add(1, Ordering::Relaxed);
             self.fire_due_timers();
@@ -725,7 +725,7 @@ impl Host {
                 // that gave a deadline and then 0 would log two lines a song, the second no use
                 // to read: 0 is not logged.
                 Some(_) if expiry == 0.0 => {}
-                Some(_) => self.log(format_args!(
+                Some(_) => self.note(format_args!(
                     "a session's licence expires at {expiry} s since 1970"
                 )),
                 None => self.ignore("an expiry for an unknown session"),
@@ -1133,7 +1133,7 @@ impl Host {
         if closed {
             self.waits.remove(index);
             self.forget_session(session);
-            self.log(format_args!("a session closed"));
+            self.note(format_args!("a session closed"));
         }
     }
 
@@ -1240,12 +1240,22 @@ impl Host {
     /// Logs one line; in tests, also keeps it where the test can read it.
     fn log(&self, what: fmt::Arguments<'_>) {
         log::line(what);
+        self.keep_line(what);
+    }
+
+    /// As [`log`](Self::log), for what goes as it should.
+    fn note(&self, what: fmt::Arguments<'_>) {
+        log::note(what);
+        self.keep_line(what);
+    }
+
+    fn keep_line(&self, _what: fmt::Arguments<'_>) {
         #[cfg(test)]
         self.shared
             .lines
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(what.to_string());
+            .push(_what.to_string());
     }
 
     fn ignore(&self, what: &str) {
@@ -1309,7 +1319,7 @@ impl Host {
         self.destroy_instance();
         self.library.module.deinitialize();
         let counters = &self.shared.counters;
-        self.log(format_args!(
+        self.note(format_args!(
             "shut down; the CDM set {} timers ({} fired) and asked {} times for a storage id; {} callbacks ignored",
             counters.timers_set.load(Ordering::Relaxed),
             counters.timers_fired.load(Ordering::Relaxed),

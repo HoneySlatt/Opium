@@ -48,7 +48,30 @@
                 <data android:scheme="content" />
                 <data android:mimeType="audio/*" />
             </intent-filter>
+            <!-- What a long press on the icon offers: "Share log". -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+        <!-- "Share log" itself, for the launcher's shortcut alone, which Android starts as the
+             app's own. In a task apart (no affinity): Android empties the task a shortcut opens
+             in, which would close the screen above. -->
+        <activity
+            android:name=".ShareLog"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <!-- Lends the log's copy to the app it is shared with, and nothing else. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.shared"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
         <service
             android:name=".playback.PlaybackService"
             android:exported="true"

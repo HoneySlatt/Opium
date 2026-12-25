@@ -507,7 +507,7 @@ impl Node {
                 port
             }
             Err(e) => {
-                eprintln!("opium connect: can't listen: {e}");
+                tracing::error!("can't listen: {e}");
                 PORT
             }
         };
@@ -516,7 +516,7 @@ impl Node {
             .on_network
             .then(|| {
                 discover(&inner, port)
-                    .map_err(|e| eprintln!("opium connect: can't look for devices: {e}"))
+                    .map_err(|e| tracing::warn!("can't look for devices: {e}"))
                     .ok()
             })
             .flatten();
@@ -899,7 +899,7 @@ impl Inner {
             && let Some(behind) = greeting::behind(self.speaks, theirs, &kept.name)
             && lock(&self.told_behind).insert(kept.id)
         {
-            eprintln!("opium connect: {behind}");
+            tracing::warn!("{behind}");
         }
     }
 
@@ -1000,7 +1000,7 @@ impl Inner {
         if gone.is_empty() {
             return;
         }
-        eprintln!("opium connect: forgotten: {}", gone.join(", "));
+        tracing::info!("forgotten: {}", gone.join(", "));
         let mut seen = lock(&self.seen);
         for id in gone {
             let Some(s) = seen.get_mut(id) else {
@@ -1307,6 +1307,8 @@ impl Inner {
         let ended = {
             let reading = async {
                 let mut nonce = 0;
+                // Said once a connection: every message of a newer Opium's may hold some.
+                let mut told_behind = false;
                 loop {
                     // The wait is per piece, inside `receive`: a whole message of
                     // several megabytes mustn't be cut off for taking longer than
@@ -1317,9 +1319,9 @@ impl Inner {
                     };
                     // Something a later version says is passed over.
                     let (message, left_out) = reading::read(&bytes);
-                    if left_out > 0 {
-                        eprintln!(
-                            "opium connect: left out of what {} sent, as this Opium can't read it: {left_out}",
+                    if left_out > 0 && !std::mem::replace(&mut told_behind, true) {
+                        tracing::warn!(
+                            "left out of what {} sent, as this Opium can't read it: {left_out}",
                             peer.id
                         );
                     }
@@ -1437,8 +1439,8 @@ impl Inner {
                 // A playlist's id names its cover's file here.
                 let left_out = shared.leave_out_bad_ids();
                 if left_out > 0 {
-                    eprintln!(
-                        "opium connect: {from} sent {left_out} playlists whose id this app \
+                    tracing::warn!(
+                        "{from} sent {left_out} playlists whose id this app \
                          doesn't make: left out"
                     );
                 }
@@ -1478,8 +1480,8 @@ impl Inner {
                     (store.leave_out(&mut marks), store.hear(&marks, now()))
                 };
                 if left_out > 0 {
-                    eprintln!(
-                        "opium connect: left out of the devices {from} says are forgotten, as no Opium \
+                    tracing::warn!(
+                        "left out of the devices {from} says are forgotten, as no Opium \
                          makes such an id, or this one keeps no more: {left_out}"
                     );
                 }

@@ -223,7 +223,7 @@ impl Store {
         // pairings being worth more than a fresh start.
         let writable = match &newer {
             Some(newer) => {
-                eprintln!("opium connect: {newer}");
+                tracing::error!("{newer}");
                 false
             }
             None => saved.is_some() || missing || set_aside(&path),
@@ -625,13 +625,15 @@ impl Store {
         if !self.writable {
             return;
         }
-        let Ok(bytes) = serde_json::to_vec_pretty(&self.saved) else {
-            return;
-        };
-        if let Some(dir) = self.path.parent() {
-            let _ = std::fs::create_dir_all(dir);
+        let written = serde_json::to_vec_pretty(&self.saved)
+            .map_err(io::Error::from)
+            .and_then(|bytes| {
+                self.path.parent().map_or(Ok(()), std::fs::create_dir_all)?;
+                kept::write(&self.path, &bytes, Mode::Private, FORMAT.version)
+            });
+        if let Err(e) = written {
+            tracing::error!("the pairings aren't saved: {e}");
         }
-        let _ = kept::write(&self.path, &bytes, Mode::Private, FORMAT.version);
     }
 }
 
@@ -640,16 +642,16 @@ impl Store {
 fn set_aside(path: &Path) -> bool {
     match put_aside(path, &path.with_extension("json.bad")) {
         Ok(aside) => {
-            eprintln!(
-                "opium connect: {} doesn't read: put aside as {}",
+            tracing::error!(
+                "{} doesn't read: put aside as {}",
                 path.display(),
                 aside.display()
             );
             true
         }
         Err(e) => {
-            eprintln!(
-                "opium connect: {} doesn't read, and can't be put aside ({e}): left as it is, \
+            tracing::error!(
+                "{} doesn't read, and can't be put aside ({e}): left as it is, \
                  never written over; the pairings made are kept in memory only until Opium closes",
                 path.display()
             );

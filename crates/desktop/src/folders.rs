@@ -1,4 +1,4 @@
-//! Opium's three folders, found as the XDG Base Directory specification
+//! Opium's four folders, found as the XDG Base Directory specification
 //! says: each from its variable, or under `$HOME` when the variable is
 //! unset, empty or not an absolute path (the specification: "If an
 //! implementation encounters a relative path in any of these variables it
@@ -29,6 +29,13 @@ pub fn cache() -> Option<PathBuf> {
 /// downloads then.
 pub fn data() -> Option<PathBuf> {
     opium_folder("XDG_DATA_HOME", ".local/share")
+}
+
+/// `$XDG_STATE_HOME/opium`, or `$HOME/.local/state/opium`: the log. `None`
+/// when neither variable names an absolute folder: the log is on standard
+/// error only then.
+pub fn state() -> Option<PathBuf> {
+    opium_folder("XDG_STATE_HOME", ".local/state")
 }
 
 /// The downloads' folder, in [`data`].

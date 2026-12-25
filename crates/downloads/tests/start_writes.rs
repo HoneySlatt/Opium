@@ -13,13 +13,14 @@ use std::sync::Arc;
 
 use downloads::queue::{Downloading, Downloads, Fetched, Fetcher, KeptSong, Listener};
 use downloads::store::Store;
+use opium_core::NotReady;
 use opium_core::model::{ItemId, ProviderKind, Track};
 
 struct NoFetch;
 
 #[async_trait::async_trait]
 impl Fetcher for NoFetch {
-    async fn fetch(&self, _: Track, _: bool) -> Result<Fetched, String> {
+    async fn fetch(&self, _: Track, _: bool) -> Result<Fetched, NotReady> {
         Err("no fetch in this test".into())
     }
 }

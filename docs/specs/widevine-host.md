@@ -208,7 +208,7 @@ the window being closed by then.
 
 ## 9. Errors
 
-What is logged goes to standard error, as in the rest of Opium, one line naming the step; never a
+What is logged goes to Opium's log, one line naming the step; never a
 challenge's, a licence's or a sample's bytes.
 
 Each error names its step and keeps what the CDM said:

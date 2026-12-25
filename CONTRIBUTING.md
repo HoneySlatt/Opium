@@ -78,21 +78,25 @@ What the app needs besides, at run time (the [README](README.md#requirements) sa
   `libwidevinecdm.so` elsewhere.
 - For Opium Connect, 47820/tcp and 5353/udp open in the firewall.
 
-The app keeps its files in three folders, each following its XDG variable:
+The app keeps its files in four folders, each following its XDG variable:
 
 - `$XDG_CONFIG_HOME/opium`: the settings, the sign-ins and what is the user's own; one instance at a
   time holds its `instance.lock` ([ADR-0081](docs/adr/0081-one-instance-per-profile.md)).
 - `$XDG_CACHE_HOME/opium`: what is read again if it goes, and `exit.log`.
 - `$XDG_DATA_HOME/opium`: downloads.
+- `$XDG_STATE_HOME/opium`: the log, `opium.log` and the one before it, `opium.1.log`
+  ([ADR-0093](docs/adr/0093-the-log.md)).
 
 A variable unset, empty or not an absolute path counts as unset, as the XDG Base Directory
-specification says: `~/.config`, `~/.cache` and `~/.local/share` are used (`desktop::folders`).
+specification says: `~/.config`, `~/.cache`, `~/.local/share` and `~/.local/state` are used
+(`desktop::folders`).
 With no usable `HOME` either, there is no folder: without a config folder the app refuses to start;
-without the others, nothing is cached, the files are not opened, or there are no downloads.
+without the others, nothing is cached, the files are not opened, there are no downloads, or the log
+goes to standard error alone.
 
 Each file, its owner and its version are in the
 [architecture](docs/ARCHITECTURE.md#the-files-opium-keeps). A profile a newer Opium wrote is refused
-at start, the reason on standard error, and nothing in it is written: go back to that build, or put
+at start, the reason in the log and on standard error, and nothing in it is written: go back to that build, or put
 back the copies it made. A sign-in has none: delete its file and sign in again. A device forgotten
 since the copy is paired again: forget it again
 ([ADR-0088](docs/adr/0088-what-an-older-opium-keeps-and-going-back-to-it.md)).
@@ -422,7 +426,8 @@ The desktop app saves its own window once it has had time to load, then quits
 
 ### What the folders do not redirect
 
-The three XDG variables move every file the app keeps. They do **not** move:
+The four XDG variables move every file the app keeps. One left out lets a test write in the owner's
+folder: without `XDG_STATE_HOME`, in the owner's log. They do **not** move:
 
 - **the session bus**: the MPRIS name, which an older Opium, from before 2026-11-10, lets a newer
   one take; and **the keyring**, whose one item "Opium downloads" holds the key every download is
@@ -446,7 +451,7 @@ cargo build --release -p app-desktop
 test=$(mktemp -d /tmp/opium-test.XXXXXX)
 unshare --user --map-current-user --net env \
     XDG_CONFIG_HOME="$test/config" XDG_CACHE_HOME="$test/cache" XDG_DATA_HOME="$test/data" \
-    DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent WIDEVINE_CDM=/nonexistent \
+    XDG_STATE_HOME="$test/state" DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent WIDEVINE_CDM=/nonexistent \
     OPIUM_SCREENSHOT="$test/shot.png" OPIUM_SCREENSHOT_AFTER=6 \
     target/release/opium
 rm -rf "$test"
@@ -461,8 +466,8 @@ rm -rf "$test"
   ```
 
 - It writes only under `$test`.
-- It prints `media controls unavailable: …`, `the keyring that keeps the downloads' key: …` (so no
-  downloads) and `opium connect: can't look for devices: …`, which is expected.
+- It prints its log, which it also keeps in `$test/state/opium`: the version, then `media controls unavailable: …`, `the keyring that keeps the downloads' key: …` (so no
+  downloads) and `connect: can't look for devices: …`, which is expected.
 - Without the screenshot variables the window stays until closed.
 - Checked on 2026-11-05 under the Opium names, with the debug build on the desktop's compositor: the
   capture saved after about 8.6 s, and only `$test` was written (`config/opium/` with
@@ -533,11 +538,11 @@ setsid -f <the program pgrep showed> >/dev/null 2>&1   # started again, detached
 ### Settings care
 
 - `settings.toml` is rewritten whole from memory on every change, so an edit made while the app
-  runs is lost. A save that fails says why on standard error.
+  runs is lost. A save that fails says why in the log.
 - A value this build does not know, a newer build's, is left out and written back unchanged, until
-  the user changes that setting; of a list, the entries it knows apply. Standard error says so.
+  the user changes that setting; of a list, the entries it knows apply. The log says so.
 - A file that is not TOML (not UTF-8, a typo), or cannot be read at all, is moved aside at the start, as `settings.toml.bad`, or `settings.toml.bad.1`,
-  `.2`… when that name is taken; standard error names the file used. Its settings that read, or
+  `.2`… when that name is taken; the log names the file used. Its settings that read, or
   the defaults for a file that could not be read, are written in its place at once. A file that
   cannot be moved aside is never written over while the app runs.
 - Keys the build does not know, a newer build's, are kept and written back unchanged. `version`, the

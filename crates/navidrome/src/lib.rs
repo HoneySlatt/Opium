@@ -329,21 +329,22 @@ impl Navidrome {
         };
         // The one address the user types: what went wrong with it is said
         // in a way they can act on, rather than as the request's own words.
-        nd.call("ping", &[]).await.map_err(|e| match e {
-            Error::NotSignedIn => Error::NotSignedIn,
-            Error::Network(_) => Error::Network(format!(
-                "Nothing answered at {}: check the address, and that the server is on",
-                nd.credentials.url
-            )),
-            Error::Protocol(said) if said.contains("HTTP 404") => Error::Protocol(format!(
-                "{} answered, but not as a Navidrome server: give its address alone, without /rest",
-                nd.credentials.url
-            )),
-            Error::Protocol(_) => Error::Protocol(format!(
-                "{} answered, but not as a Navidrome server: check the address",
-                nd.credentials.url
-            )),
-            other => other,
+        nd.call("ping", &[]).await.map_err(|e| {
+            let url = &nd.credentials.url;
+            let answered = format!("{url} answered, but not as a Navidrome server");
+            match e {
+                Error::NotSignedIn => Error::NotSignedIn,
+                Error::Network(_) => Error::Network(format!(
+                    "Nothing answered at {url}: check the address, and that the server is on"
+                )),
+                Error::NotFound(_) => {
+                    Error::not_found(format!("{answered}: give its address alone, without /rest"))
+                }
+                Error::Unavailable(_) => {
+                    Error::answered(503, format!("{answered}: check the address"))
+                }
+                _ => Error::Protocol(format!("{answered}: check the address")),
+            }
         })?;
         // Used, the session is renewed: kept alive while the app is.
         if lock(&nd.session).is_some() {
@@ -376,10 +377,10 @@ impl Navidrome {
             return Ok(false);
         }
         if !resp.status().is_success() {
-            return Err(Error::Protocol(format!(
-                "Navidrome sign-in: HTTP {}",
-                resp.status()
-            )));
+            return Err(Error::answered(
+                resp.status().as_u16(),
+                format!("Navidrome sign-in: HTTP {}", resp.status()),
+            ));
         }
         let body: serde_json::Value = resp
             .json()
@@ -417,14 +418,17 @@ impl Navidrome {
                 if status == reqwest::StatusCode::NOT_FOUND
                     || status == reqwest::StatusCode::METHOD_NOT_ALLOWED =>
             {
-                Err(Error::Protocol(
-                    "this server can't change covers: Navidrome 0.61 or later can".into(),
+                Err(Error::not_offered(
+                    "this server can't change covers: Navidrome 0.61 or later can",
                 ))
             }
-            Some(status) if status == reqwest::StatusCode::FORBIDDEN => Err(Error::Protocol(
-                "this server lets only its admins change covers".into(),
+            Some(status) if status == reqwest::StatusCode::FORBIDDEN => Err(Error::refused(
+                "this server lets only its admins change covers",
             )),
-            Some(status) => Err(Error::Protocol(format!("Navidrome cover: HTTP {status}"))),
+            Some(status) => Err(Error::answered(
+                status.as_u16(),
+                format!("Navidrome cover: HTTP {status}"),
+            )),
         }
     }
 
@@ -494,10 +498,10 @@ impl Navidrome {
             .await
             .map_err(|e| Error::Network(format!("Navidrome {view}: {}", e.without_url())))?;
         if !resp.status().is_success() {
-            return Err(Error::Protocol(format!(
-                "Navidrome {view}: HTTP {}",
-                resp.status()
-            )));
+            return Err(Error::answered(
+                resp.status().as_u16(),
+                format!("Navidrome {view}: HTTP {}", resp.status()),
+            ));
         }
         let envelope: types::Envelope<types::Body> = resp
             .json()
@@ -509,10 +513,14 @@ impl Navidrome {
                 code: 0,
                 message: "refused".into(),
             });
-            // A wrong user or password, or a server that takes no tokens.
+            let said = format!("Navidrome {view}: {}", error.message);
+            // The codes of the Subsonic API (https://www.subsonic.org/pages/api.jsp).
             return Err(match error.code {
+                // A wrong user or password, or a server that takes no tokens.
                 40 | 41 => Error::NotSignedIn,
-                _ => Error::Protocol(format!("Navidrome {view}: {}", error.message)),
+                50 => Error::refused(said),
+                70 => Error::not_found(said),
+                _ => Error::Protocol(said),
             });
         }
         Ok(response.body)
@@ -536,10 +544,10 @@ impl Navidrome {
             |e: reqwest::Error| Error::Network(format!("Navidrome stream: {}", e.without_url()));
         let mut resp = self.http.get(&url).send().await.map_err(failed)?;
         if !resp.status().is_success() {
-            return Err(Error::Playback(format!(
-                "Navidrome stream: HTTP {}",
-                resp.status()
-            )));
+            return Err(Error::playback_answered(
+                resp.status().as_u16(),
+                format!("Navidrome stream: HTTP {}", resp.status()),
+            ));
         }
         let content_type = resp
             .headers()
@@ -639,7 +647,7 @@ impl Navidrome {
         self.call("getPlaylist", &[("id", playlist.id.clone())])
             .await?
             .playlist
-            .ok_or_else(|| Error::Protocol("Navidrome: no such playlist".into()))
+            .ok_or_else(|| Error::not_found("Navidrome: no such playlist"))
     }
 }
 
@@ -776,7 +784,7 @@ impl Provider for Navidrome {
         let body = self.call("getAlbum", &[("id", album.id.clone())]).await?;
         let found = body
             .album
-            .ok_or_else(|| Error::Protocol("Navidrome: no such album".into()))?;
+            .ok_or_else(|| Error::not_found("Navidrome: no such album"))?;
         Ok(self.album_of(types::Album {
             song: Vec::new(),
             ..found
@@ -802,7 +810,7 @@ impl Provider for Navidrome {
         let found = found?;
         let found = found
             .artist
-            .ok_or_else(|| Error::Protocol("Navidrome: no such artist".into()))?;
+            .ok_or_else(|| Error::not_found("Navidrome: no such artist"))?;
         let top = self
             .call(
                 "getTopSongs",
@@ -885,9 +893,9 @@ impl Provider for Navidrome {
             .await
         {
             Ok(body) => Ok(body.lyrics_list.and_then(convert::lyrics)),
+            Err(e @ (Error::NotSignedIn | Error::Network(_))) => Err(e),
             // A server without OpenSubsonic's lyrics has none to give.
-            Err(Error::Protocol(_)) => Ok(None),
-            Err(e) => Err(e),
+            Err(_) => Ok(None),
         }
     }
 
@@ -1239,6 +1247,178 @@ mod format_tests {
 #[cfg(test)]
 mod tests {
     use super::Navidrome;
+    use opium_core::model::{ItemId, ProviderKind};
+    use opium_core::{Error, Provider};
+
+    const SIGNED_IN: (&str, &str) = ("200 OK", r#"{"subsonic-response":{"status":"ok"}}"#);
+
+    /// A server that answers the first request, the sign-in's, and gives every other one `status`
+    /// and `body`.
+    fn failing(status: &'static str, body: &'static str) -> String {
+        answering(vec![SIGNED_IN, (status, body)])
+    }
+
+    /// A server that gives each request the next of `answers`, a status and a body, and the last of
+    /// them to every one after.
+    fn answering(answers: Vec<(&'static str, &'static str)>) -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for (n, mut stream) in listener.incoming().flatten().enumerate() {
+                let _ = stream.read(&mut [0; 4096]);
+                let (status, body) = answers[n.min(answers.len() - 1)];
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        url
+    }
+
+    async fn connected(url: &str) -> Navidrome {
+        let credentials = super::Credentials::new(url, "me", "hunter2").unwrap();
+        Navidrome::connect(credentials).await.unwrap()
+    }
+
+    /// What the server's own API refuses, and a song, a playlist and lyrics that aren't there.
+    #[tokio::test]
+    async fn the_other_failures_are_told_as_their_kinds_too() {
+        const SESSION: (&str, &str) = ("200 OK", r#"{"token":"a-session"}"#);
+        const OK: (&str, &str) = SIGNED_IN;
+        let busy = ("503 Service Unavailable", "");
+        let id = ItemId::new(ProviderKind::Navidrome, "1");
+
+        let server = connected(&answering(vec![SIGNED_IN, busy])).await;
+        let error = server.open_session("hunter2").await.unwrap_err();
+        assert_eq!(error.kind(), "service unavailable", "{error}");
+        let Err(error) = server.audio(&id).await else {
+            panic!("a song from a server that is busy");
+        };
+        assert_eq!(error.kind(), "service unavailable", "{error}");
+        assert_eq!(
+            error.to_string(),
+            "playback failed: Navidrome stream: HTTP 503 Service Unavailable"
+        );
+        assert_eq!(server.lyrics(&id).await.unwrap(), None);
+
+        for (status, kind) in [
+            ("403 Forbidden", "refused"),
+            ("404 Not Found", "not offered by the service"),
+            ("405 Method Not Allowed", "not offered by the service"),
+            ("503 Service Unavailable", "service unavailable"),
+        ] {
+            let server = connected(&answering(vec![SIGNED_IN, SESSION, (status, "")])).await;
+            assert!(server.open_session("hunter2").await.unwrap());
+            let error = server.set_playlist_cover("1", None).await.unwrap_err();
+            assert_eq!(error.kind(), kind, "{status}: {error}");
+        }
+
+        let server = connected(&answering(vec![SIGNED_IN, OK])).await;
+        let error = server.playlist_tracks(&id, None).await.unwrap_err();
+        assert_eq!(error.kind(), "not found", "{error}");
+    }
+
+    /// A server that hangs up: the address asked signs in, so it isn't named.
+    #[tokio::test]
+    async fn a_request_that_does_not_arrive_never_names_its_address() {
+        let server = connected(&failing("", "")).await;
+        let id = ItemId::new(ProviderKind::Navidrome, "1");
+        let error = server.album(&id).await.unwrap_err();
+        assert_eq!(error.kind(), "offline", "{error}");
+        assert!(!error.to_string().contains("http"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn each_failure_is_told_as_its_kind_without_the_sign_in() {
+        const CODE_0: &str =
+            r#"{"subsonic-response":{"status":"failed","error":{"code":0,"message":"no"}}}"#;
+        const CODE_40: &str =
+            r#"{"subsonic-response":{"status":"failed","error":{"code":40,"message":"no"}}}"#;
+        const CODE_50: &str =
+            r#"{"subsonic-response":{"status":"failed","error":{"code":50,"message":"no"}}}"#;
+        const CODE_70: &str =
+            r#"{"subsonic-response":{"status":"failed","error":{"code":70,"message":"no"}}}"#;
+        for (status, body, kind, said) in [
+            ("200 OK", CODE_0, "not understood", "no"),
+            ("200 OK", CODE_40, "session lapsed", ""),
+            ("200 OK", CODE_50, "refused", "no"),
+            ("200 OK", CODE_70, "not found", "no"),
+            (
+                "200 OK",
+                "{",
+                "not understood",
+                "error decoding response body",
+            ),
+            ("404 Not Found", "", "not found", "HTTP 404 Not Found"),
+            (
+                "429 Too Many Requests",
+                "",
+                "rate limited",
+                "HTTP 429 Too Many Requests",
+            ),
+            (
+                "502 Bad Gateway",
+                "",
+                "service unavailable",
+                "HTTP 502 Bad Gateway",
+            ),
+        ] {
+            let credentials = super::Credentials::new(&failing(status, body), "me", "hunter2");
+            let credentials = credentials.unwrap();
+            let secrets = [credentials.token.clone(), credentials.salt.clone()];
+            let server = Navidrome::connect(credentials).await.unwrap();
+            let id = ItemId::new(ProviderKind::Navidrome, "1");
+            let error = server.album(&id).await.unwrap_err();
+            assert_eq!(error.kind(), kind, "{status} {body}: {error}");
+            let text = error.to_string();
+            if error != Error::NotSignedIn {
+                assert_eq!(
+                    text,
+                    format!("unexpected response: Navidrome getAlbum: {said}")
+                );
+            }
+            assert!(
+                !secrets.iter().any(|secret| text.contains(secret)),
+                "{text}"
+            );
+        }
+    }
+
+    /// What answers at a wrong address: the words the user is shown, and their kind.
+    #[tokio::test]
+    async fn an_address_that_is_no_navidrome_server_is_said_as_such() {
+        for (status, kind, said) in [
+            (
+                "404 Not Found",
+                "not found",
+                "give its address alone, without /rest",
+            ),
+            ("403 Forbidden", "not understood", "check the address"),
+            (
+                "503 Service Unavailable",
+                "service unavailable",
+                "check the address",
+            ),
+        ] {
+            let url = failing(status, "");
+            // Its one good answer.
+            let _ = reqwest::get(&url).await;
+            let credentials = super::Credentials::new(&url, "me", "hunter2").unwrap();
+            let Err(error) = Navidrome::connect(credentials).await else {
+                panic!("{status} signed in");
+            };
+            assert_eq!(error.kind(), kind, "{error}");
+            assert_eq!(
+                error.to_string(),
+                format!(
+                    "unexpected response: {url} answered, but not as a Navidrome server: {said}"
+                )
+            );
+        }
+    }
 
     // Stage 1 audit W2: a cursor handed back is always past the offset it was asked at; a page
     // the same as the one before is out of reach (the server's answer is not compared).

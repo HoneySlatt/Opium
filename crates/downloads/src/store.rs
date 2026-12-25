@@ -362,8 +362,8 @@ impl Store {
                     Ok(m) => (m, true),
                     Err(why) => {
                         let aside = put_aside(&path, &dir.join(PUT_ASIDE))?;
-                        eprintln!(
-                            "downloads: {} doesn't read ({why}): put aside as {}, the songs \
+                        tracing::warn!(
+                            "{} doesn't read ({why}): put aside as {}, the songs \
                              left alone",
                             path.display(),
                             aside.display()
@@ -507,17 +507,34 @@ impl Store {
             }
         }
         // Read again at the next opening if they can't be saved.
-        if read.is_empty() || self.save().is_err() {
+        if read.is_empty() {
+            return;
+        }
+        if let Err(e) = self.save() {
+            tracing::error!("the downloads read back aren't saved: {e}");
             return;
         }
         for path in read {
-            let _ = put_aside(&path, &self.dir.join(READ_BACK));
+            if let Err(e) = put_aside(&path, &self.dir.join(READ_BACK)) {
+                tracing::warn!("{} isn't put aside: {e}", path.display());
+            }
         }
         if count > 0 {
-            eprintln!(
-                "downloads: {count} songs of a manifest put aside in {} read back",
+            tracing::info!(
+                "{count} songs of a manifest put aside in {} read back",
                 self.dir.display()
             );
+        }
+    }
+
+    /// Delete the folder's file `name`, which nothing names any more; one that stays, said in the
+    /// log, is swept at a later opening.
+    fn delete(&self, name: &str) {
+        let path = self.dir.join(name);
+        if let Err(e) = std::fs::remove_file(&path)
+            && e.kind() != io::ErrorKind::NotFound
+        {
+            tracing::warn!("{} isn't deleted: {e}", path.display());
         }
     }
 
@@ -531,7 +548,7 @@ impl Store {
             gone.extend(self.unnamed(names));
         }
         for name in gone {
-            let _ = std::fs::remove_file(self.dir.join(name));
+            self.delete(name);
         }
     }
 
@@ -606,7 +623,7 @@ impl Store {
     /// When the count of a service crossed [`PROTECTED_FOR`], or grew by an
     /// hour, since the manifest was last written, it saves the manifest, on
     /// the caller's thread, so that a restart with the clock set back finds
-    /// the count as it was; a failed save is printed. Where it may not wait,
+    /// the count as it was; a failed save is said in the log. Where it may not wait,
     /// [`Downloads`](crate::queue::Downloads) judges through `Store::judge`
     /// and makes that write on a blocking thread.
     pub fn standing(&self, item: &Item, now: u64) -> Standing {
@@ -648,12 +665,12 @@ impl Store {
     }
 
     /// Save the manifest if [`Store::progress_unsaved`]; a failed save is
-    /// printed, and tried again at the next judgement that needs it.
+    /// said in the log, and tried again at the next judgement that needs it.
     pub(crate) fn keep_progress(&self) {
         if self.progress_unsaved()
             && let Err(e) = self.save()
         {
-            eprintln!("downloads: couldn't keep the time counted: {e}");
+            tracing::warn!("couldn't keep the time counted: {e}");
         }
     }
 
@@ -749,12 +766,12 @@ impl Store {
                 None => self.items.remove(&id),
             };
             if let Some(new) = new {
-                let _ = std::fs::remove_file(self.dir.join(new.file));
+                self.delete(&new.file);
             }
             return Err(e);
         }
         if let Some(before) = before {
-            let _ = std::fs::remove_file(self.dir.join(before.file));
+            self.delete(&before.file);
         }
         Ok(&self.items[&id])
     }
@@ -776,7 +793,7 @@ impl Store {
             return Err(e);
         }
         for item in gone {
-            let _ = std::fs::remove_file(self.dir.join(item.file));
+            self.delete(&item.file);
         }
         Ok(())
     }

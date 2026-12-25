@@ -1,7 +1,7 @@
 //! The library as it was last read, kept in `~/.cache/opium/library/`: shown at
 //! once when the app starts or a playlist opens, while Apple is asked again.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use opium_core::files::{Mode, write_whole};
 use opium_core::kept::{cached, from_cache};
@@ -37,7 +37,7 @@ pub fn read<T: DeserializeOwned>(name: &str) -> Option<T> {
 /// Keep `value` under `name`, replacing the old one whole or not at all, as
 /// a cache ([`write_whole`], [`Mode::Cache`]), even with two writers of one
 /// entry at once (an album opened twice over). A write that fails keeps
-/// nothing, and says nothing: it is a cache.
+/// nothing, and is said in the log.
 pub fn write<T: Serialize>(name: &str, value: &T) {
     let (Some(dir), Some(path)) = (dir(), file(name)) else {
         return;
@@ -45,13 +45,18 @@ pub fn write<T: Serialize>(name: &str, value: &T) {
     let Ok(bytes) = cached(value) else {
         return;
     };
-    let _ = std::fs::create_dir_all(&dir).and_then(|()| write_whole(&path, &bytes, Mode::Cache));
+    let written =
+        std::fs::create_dir_all(&dir).and_then(|()| write_whole(&path, &bytes, Mode::Cache));
+    if let Err(e) = written {
+        unkept(&path, &e);
+    }
 }
 
 /// [`write()`] in two steps, for a write that must not happen once a sign-out
 /// has come: `value` written whole beside its file now, then put in place
 /// by the returned [`Aside::put_in_place`], quick enough to run under the
-/// sign-outs' lock. `None` when there is nowhere to write, or it failed.
+/// sign-outs' lock. `None` when there is nowhere to write, or it failed, which
+/// the log says.
 pub fn write_aside<T: Serialize>(name: &str, value: &T) -> Option<Aside> {
     let (dir, path) = (dir()?, file(name)?);
     let bytes = cached(value).ok()?;
@@ -62,9 +67,17 @@ pub fn write_aside<T: Serialize>(name: &str, value: &T) -> Option<Aside> {
     let mut aside = path.clone().into_os_string();
     aside.push(format!(".part.{}.{n}", std::process::id()));
     let aside = PathBuf::from(aside);
-    std::fs::create_dir_all(&dir).ok()?;
-    write_whole(&aside, &bytes, Mode::Cache).ok()?;
+    let written =
+        std::fs::create_dir_all(&dir).and_then(|()| write_whole(&aside, &bytes, Mode::Cache));
+    if let Err(e) = written {
+        unkept(&path, &e);
+        return None;
+    }
     Some(Aside { aside, path })
+}
+
+fn unkept(path: &Path, e: &std::io::Error) {
+    tracing::warn!("{} isn't kept: {e}", path.display());
 }
 
 /// A cache entry written beside its file, by [`write_aside`]. Dropped
@@ -76,9 +89,12 @@ pub struct Aside {
 }
 
 impl Aside {
-    /// Put in place of the entry, whole; a rename that fails keeps nothing.
+    /// Put in place of the entry, whole; a rename that fails keeps nothing,
+    /// and is said in the log.
     pub fn put_in_place(self) {
-        let _ = std::fs::rename(&self.aside, &self.path);
+        if let Err(e) = std::fs::rename(&self.aside, &self.path) {
+            unkept(&self.path, &e);
+        }
     }
 }
 
@@ -89,9 +105,13 @@ impl Drop for Aside {
     }
 }
 
-/// Forget everything kept: another account may sign in.
+/// Forget everything kept: another account may sign in. What can't be deleted
+/// is said in the log.
 pub fn clear() {
-    if let Some(dir) = dir() {
-        let _ = std::fs::remove_dir_all(dir);
+    if let Some(dir) = dir()
+        && let Err(e) = std::fs::remove_dir_all(&dir)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::error!("{} isn't deleted: {e}", dir.display());
     }
 }

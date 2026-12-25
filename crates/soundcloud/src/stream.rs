@@ -123,17 +123,27 @@ fn unplayable(track: &types::Track) -> Error {
         .as_ref()
         .map(|m| m.transcodings.as_slice())
         .unwrap_or_default();
-    let message = if transcodings
+    let policy = track.policy.as_deref();
+    let said = |why: &str| format!("playback failed: SoundCloud: {why}");
+    if transcodings
         .iter()
         .any(|t| t.format.protocol.contains("encrypted"))
     {
-        "this track is encrypted, and no Widevine module was found: install Brave, Chrome or Firefox"
-    } else if transcodings.iter().any(|t| t.snipped) || track.policy.as_deref() == Some("SNIP") {
-        "only a preview of this track plays without SoundCloud Go+"
+        Error::Encrypted(said(
+            "this track is encrypted, and no Widevine module was found: install Brave, Chrome or Firefox",
+        ))
+    } else if transcodings.iter().any(|t| t.snipped) || policy == Some("SNIP") {
+        Error::SubscriptionNeeded(said(
+            "only a preview of this track plays without SoundCloud Go+",
+        ))
+    } else if policy == Some("BLOCK") {
+        // Not in the user's country, as yt-dlp takes it when no stream is left
+        // (`yt_dlp/extractor/soundcloud.py`, `raise_geo_restricted`). The words stay those shown
+        // before the kinds: ADR-0065.
+        Error::NotInCountry(said("this track has no stream"))
     } else {
-        "this track has no stream"
-    };
-    Error::Playback(format!("SoundCloud: {message}"))
+        Error::Playback("SoundCloud: this track has no stream".into())
+    }
 }
 
 /// The format of a downloaded original, from its type, else its first bytes.
@@ -273,9 +283,9 @@ impl SoundCloud {
         if original && found.downloadable && found.has_downloads_left {
             match self.original(&found).await {
                 Ok(audio) => return Ok(audio),
+                Err(e @ (Error::Network(_) | Error::Playback(_))) => return Err(e),
                 // Not for this account or client: the stream will do.
-                Err(Error::NotSignedIn | Error::Protocol(_)) => {}
-                Err(e) => return Err(e),
+                Err(_) => {}
             }
         }
         let quality = stream_quality;
@@ -406,10 +416,10 @@ impl SoundCloud {
             .await
             .map_err(failed)?;
         if !resp.status().is_success() {
-            return Err(Error::Playback(format!(
-                "SoundCloud licence: HTTP {}",
-                resp.status()
-            )));
+            return Err(Error::playback_answered(
+                resp.status().as_u16(),
+                format!("SoundCloud licence: HTTP {}", resp.status()),
+            ));
         }
         resp.bytes().await.map(|b| b.to_vec()).map_err(failed)
     }
@@ -427,10 +437,10 @@ impl SoundCloud {
             .await
             .map_err(failed)?;
         if !resp.status().is_success() {
-            return Err(Error::Protocol(format!(
-                "SoundCloud download: HTTP {}",
-                resp.status()
-            )));
+            return Err(Error::answered(
+                resp.status().as_u16(),
+                format!("SoundCloud download: HTTP {}", resp.status()),
+            ));
         }
         let content_type = resp
             .headers()
@@ -544,9 +554,50 @@ mod tests {
             false,
         )]);
         assert!(best_transcoding(&drm).is_none());
-        assert!(unplayable(&drm).to_string().contains("encrypted"));
         let preview = track(vec![transcoding("mp3_0_1", "sq", "hls", true)]);
-        assert!(unplayable(&preview).to_string().contains("Go+"));
+        let with_policy = |policy: &str| types::Track {
+            policy: Some(policy.into()),
+            ..track(Vec::new())
+        };
+        for (track, kind, text) in [
+            (
+                drm,
+                "encrypted",
+                "this track is encrypted, and no Widevine module was found: install Brave, Chrome or Firefox",
+            ),
+            (
+                preview,
+                "subscription needed",
+                "only a preview of this track plays without SoundCloud Go+",
+            ),
+            (
+                types::Track {
+                    policy: Some("BLOCK".into()),
+                    ..track(vec![transcoding("mp3_0_1", "sq", "hls", true)])
+                },
+                "subscription needed",
+                "only a preview of this track plays without SoundCloud Go+",
+            ),
+            (
+                with_policy("SNIP"),
+                "subscription needed",
+                "only a preview of this track plays without SoundCloud Go+",
+            ),
+            (
+                with_policy("BLOCK"),
+                "not in the user's country",
+                "this track has no stream",
+            ),
+            (with_policy("ALLOW"), "playback", "this track has no stream"),
+            (track(Vec::new()), "playback", "this track has no stream"),
+        ] {
+            let error = unplayable(&track);
+            assert_eq!(error.kind(), kind);
+            assert_eq!(
+                error.to_string(),
+                format!("playback failed: SoundCloud: {text}")
+            );
+        }
     }
 
     #[test]

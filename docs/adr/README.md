@@ -120,3 +120,5 @@ How the numbers came to be:
 | [0089](0089-the-copies-of-what-the-user-clears-deleted.md) | The copies of what the user clears are deleted | Accepted; supersedes in part 0087 |
 | [0090](0090-connects-versions.md) | Opium Connect's versions, and the greeting that settles them | Accepted |
 | [0091](0091-how-the-news-of-a-forgotten-device-travels.md) | How the news of a forgotten device travels | Accepted |
+| [0092](0092-the-errors-kinds.md) | The errors' kinds | Accepted |
+| [0093](0093-the-log.md) | The log | Accepted |

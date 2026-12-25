@@ -585,7 +585,7 @@ enum Found<T> {
 /// open it ([`kept::refuse_newer`]). One that can't be read, or that
 /// `parse` refuses, is put aside rather than written over, as `<name>.bad`
 /// or, when taken, the first of `<name>.bad.1`, `.2`… free
-/// ([`put_aside`]); what was done is said on the standard error.
+/// ([`put_aside`]); what was done is said in the log.
 fn read_kept<T>(path: &Path, format: Format, parse: impl FnOnce(&[u8]) -> Option<T>) -> Found<T> {
     let newer = |bytes: &[u8]| kept::not_newer(path, kept::json_version(bytes), format.version);
     let why = match std::fs::read(path) {
@@ -593,7 +593,7 @@ fn read_kept<T>(path: &Path, format: Format, parse: impl FnOnce(&[u8]) -> Option
         Err(e) => format!("can't be read: {e}"),
         Ok(bytes) => match newer(&bytes) {
             Err(newer) => {
-                eprintln!("synced: {newer}");
+                tracing::error!("{newer}");
                 return Found::Stuck;
             }
             Ok(()) => match parse(&bytes) {
@@ -604,16 +604,12 @@ fn read_kept<T>(path: &Path, format: Format, parse: impl FnOnce(&[u8]) -> Option
     };
     match put_aside(path, &path.with_extension("json.bad")) {
         Ok(aside) => {
-            eprintln!(
-                "synced: {} {why}: put aside as {}",
-                path.display(),
-                aside.display()
-            );
+            tracing::error!("{} {why}: put aside as {}", path.display(), aside.display());
             Found::PutAside
         }
         Err(e) => {
-            eprintln!(
-                "synced: {} {why}, and can't be put aside ({e}): left as it is, never written \
+            tracing::error!(
+                "{} {why}, and can't be put aside ({e}): left as it is, never written \
                  over; what it would keep is kept in memory only until Opium closes",
                 path.display()
             );
@@ -883,7 +879,7 @@ impl Kept {
     /// what it held; for `shared.json`, with a new device id and no history
     /// from before, as that is no first run. One that can't be put aside is
     /// left as it is and never written over; the copy then keeps what would
-    /// go in it in memory only. Each is said on the standard error. The
+    /// go in it in memory only. Each is said in the log. The
     /// folder is made if missing. Never fails.
     pub fn open(dir: &Path, history: impl FnOnce() -> Vec<Track>) -> Self {
         // There once opened, rather than once first written to: an error
@@ -1027,8 +1023,10 @@ impl Kept {
                     }
                 }
             }
-            let _ = std::fs::create_dir_all(&self.covers);
-            if write_whole(&path, &bytes, Mode::Cache).is_err() {
+            let written = std::fs::create_dir_all(&self.covers)
+                .and_then(|()| write_whole(&path, &bytes, Mode::Cache));
+            if let Err(e) = written {
+                tracing::warn!("a playlist's cover isn't kept in {}: {e}", path.display());
                 return playlist;
             }
         }
@@ -1373,10 +1371,14 @@ fn write(path: &Path, bytes: &[u8], format: Format) -> bool {
     if tests::write_fails(path) {
         return false;
     }
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+    let written = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| kept::write(path, bytes, Mode::Private, format.version));
+    if let Err(e) = &written {
+        tracing::error!("{} isn't saved: {e}", path.display());
     }
-    kept::write(path, bytes, Mode::Private, format.version).is_ok()
+    written.is_ok()
 }
 
 #[cfg(test)]

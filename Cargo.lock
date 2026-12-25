@@ -329,6 +329,7 @@ dependencies = [
  "browser-signin",
  "cenc",
  "futures-util",
+ "logging",
  "m3u8-rs",
  "opium-core",
  "player",
@@ -338,6 +339,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
  "url",
  "widevine",
 ]
@@ -1394,6 +1396,7 @@ dependencies = [
  "spake2",
  "synced",
  "tokio",
+ "tracing",
  "uniffi",
 ]
 
@@ -1696,6 +1699,7 @@ dependencies = [
  "ehttp",
  "libc",
  "local",
+ "logging",
  "lyrics",
  "mpris-server",
  "navidrome",
@@ -1709,6 +1713,7 @@ dependencies = [
  "synced",
  "tokio",
  "toml",
+ "tracing",
  "widevine",
  "wreq",
  "wreq-util",
@@ -1814,6 +1819,7 @@ dependencies = [
  "aes-gcm",
  "apple-music",
  "async-trait",
+ "logging",
  "navidrome",
  "oo7",
  "opium-core",
@@ -1822,6 +1828,7 @@ dependencies = [
  "serde_json",
  "symphonia",
  "tokio",
+ "tracing",
  "widevine",
 ]
 
@@ -3711,6 +3718,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -3753,6 +3761,14 @@ name = "log"
 version = "0.4.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
+
+[[package]]
+name = "logging"
+version = "0.1.0"
+dependencies = [
+ "tracing",
+ "tracing-subscriber",
+]
 
 [[package]]
 name = "loom"
@@ -5031,6 +5047,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "toml",
+ "tracing",
  "uniffi",
 ]
 
@@ -5045,6 +5062,7 @@ dependencies = [
  "downloads",
  "jni 0.22.4",
  "local",
+ "logging",
  "lyrics",
  "navidrome",
  "opium-core",
@@ -5056,6 +5074,7 @@ dependencies = [
  "synced",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
  "uniffi",
 ]
 
@@ -5409,6 +5428,7 @@ dependencies = [
  "symphonia",
  "symphonia-adapter-libopus",
  "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]
@@ -6360,6 +6380,7 @@ dependencies = [
  "opium-core",
  "soundcloud",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -6638,6 +6659,7 @@ dependencies = [
  "browser-signin",
  "cenc",
  "futures-util",
+ "logging",
  "opium-core",
  "regex",
  "reqwest",
@@ -6980,6 +7002,7 @@ dependencies = [
  "rand 0.10.3",
  "serde",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]
@@ -8378,7 +8401,9 @@ name = "widevine"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "logging",
  "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]

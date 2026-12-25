@@ -1,0 +1,11 @@
+[package]
+name = "logging"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Opium's log: the lines the crates say through `tracing`, their secrets taken out, in two files of bounded size"
+
+[dependencies]
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
+# `fmt` alone: no colours, no environment filter, nothing taken from the `log` crate.
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std"] }

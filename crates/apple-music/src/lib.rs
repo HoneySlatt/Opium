@@ -33,6 +33,7 @@ use opium_core::model::{
     Album, AlbumExtras, Artist, ArtistDetail, Artwork, Collection, Cursor, FavouriteKind, ItemId,
     Lyrics, Page, Pick, Playlist, ProviderKind, SearchResults, Shelf, SongLinks, Track,
 };
+use opium_core::provider::without_query;
 use opium_core::{Error, Provider, Result};
 use serde::de::DeserializeOwned;
 
@@ -468,7 +469,9 @@ impl AppleMusic {
             token = self.developer_token();
         }
         let again = request.try_clone();
-        let failed = |e: reqwest::Error| Error::Network(format!("{what}: {e}"));
+        // Named without its query: a search's holds the words the user typed.
+        let what = without_query(what);
+        let failed = |e: reqwest::Error| Error::Network(format!("{what}: {}", e.without_url()));
         let resp = self
             .authorized_with(&token, request)
             .send()
@@ -648,18 +651,16 @@ impl AppleMusic {
         match status.as_u16() {
             401 | 403 => return Err(Error::NotSignedIn),
             404 => return Ok(None),
-            _ if !status.is_success() => {
-                return Err(Error::Protocol(format!("{path}: HTTP {status}")));
-            }
+            _ if !status.is_success() => return Err(answered(path, status)),
             _ => {}
         }
         let body = resp
             .text()
             .await
-            .map_err(|e| Error::Network(format!("{path}: {e}")))?;
+            .map_err(|e| Error::Network(format!("{}: {}", without_query(path), e.without_url())))?;
         serde_json::from_str(&body)
             .map(Some)
-            .map_err(|e| Error::Protocol(format!("{path}: {e}")))
+            .map_err(|e| Error::Protocol(format!("{}: {e}", without_query(path))))
     }
 
     /// Run a search request; the catalog and the library answer alike, but
@@ -693,14 +694,14 @@ impl AppleMusic {
         match resp.status().as_u16() {
             401 | 403 => Err(Error::NotSignedIn),
             code if (200..300).contains(&code) => Ok(()),
-            _ => Err(Error::Protocol(format!("{path}: HTTP {}", resp.status()))),
+            _ => Err(answered(path, resp.status())),
         }
     }
 
     async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
         self.fetch(path)
             .await?
-            .ok_or_else(|| Error::Protocol(format!("{path}: not found")))
+            .ok_or_else(|| Error::not_found(format!("{}: not found", without_query(path))))
     }
 
     /// One page of a list endpoint. `first` is the first page's request; the cursor
@@ -1167,13 +1168,21 @@ impl AppleMusic {
             let last = next.is_none() && stuck.is_none();
             each(resp.data.into_iter().map(convert).collect(), last);
             if let Some(after) = stuck {
+                let offset = offset_in(&after).map_or(String::new(), |n| format!("?offset={n}"));
                 return Err(Error::Protocol(format!(
-                    "{after}: the list's next page does not move on"
+                    "{}{offset}: the list's next page does not move on",
+                    without_query(&after)
                 )));
             }
         }
         Ok(())
     }
+}
+
+/// The failure status that asking for `path` got, as its kind.
+fn answered(path: &str, status: reqwest::StatusCode) -> Error {
+    let path = without_query(path);
+    Error::answered(status.as_u16(), format!("{path}: HTTP {status}"))
 }
 
 /// Where the page `next` starts.
@@ -1380,7 +1389,7 @@ impl Provider for AppleMusic {
             .into_iter()
             .next()
             .map(convert::album)
-            .ok_or_else(|| Error::Protocol(format!("{path}: no album")))
+            .ok_or_else(|| Error::not_found(format!("{}: no album", without_query(&path))))
     }
 
     async fn album_tracks(&self, album: &ItemId) -> Result<Vec<Track>> {
@@ -1406,7 +1415,7 @@ impl Provider for AppleMusic {
                 Some(next) if !asked.insert(next.0.clone()) => {
                     return Err(Error::Protocol(format!(
                         "{}: the album's next page does not move on",
-                        next.0
+                        without_query(&next.0)
                     )));
                 }
                 Some(next) => cursor = Some(next),
@@ -1440,7 +1449,7 @@ impl Provider for AppleMusic {
                 .into_iter()
                 .next()
                 .map(|a| a.id)
-                .ok_or_else(|| Error::Protocol(format!("{path}: not in the catalog")))?
+                .ok_or_else(|| Error::not_found(format!("{path}: not in the catalog")))?
         } else {
             artist.id.clone()
         };
@@ -1453,7 +1462,7 @@ impl Provider for AppleMusic {
             .data
             .into_iter()
             .next()
-            .ok_or_else(|| Error::Protocol(format!("{path}: no artist")))?;
+            .ok_or_else(|| Error::not_found(format!("{}: no artist", without_query(&path))))?;
         fn all<A, T>(list: Option<types::Response<A>>, f: fn(A) -> T) -> Vec<T> {
             list.map(|l| l.data.into_iter().map(f).collect())
                 .unwrap_or_default()
@@ -1651,12 +1660,12 @@ impl Provider for AppleMusic {
             return Err(Error::NotSignedIn);
         }
         if !status.is_success() {
-            return Err(Error::Protocol(format!("{path}: HTTP {status}")));
+            return Err(answered(path, status));
         }
         let created: types::Response<types::Playlist> = resp
             .json()
             .await
-            .map_err(|e| Error::Protocol(format!("{path}: {e}")))?;
+            .map_err(|e| Error::Protocol(format!("{path}: {}", e.without_url())))?;
         let playlist = created
             .data
             .into_iter()
@@ -1994,15 +2003,13 @@ impl AppleMusic {
         let status = resp.status();
         match status.as_u16() {
             401 | 403 => return Err(Error::NotSignedIn),
-            _ if !status.is_success() => {
-                return Err(Error::Protocol(format!("{path}: HTTP {status}")));
-            }
+            _ if !status.is_success() => return Err(answered(path, status)),
             _ => {}
         }
         let body = resp
             .text()
             .await
-            .map_err(|e| Error::Network(format!("{path}: {e}")))?;
+            .map_err(|e| Error::Network(format!("{}: {}", without_query(path), e.without_url())))?;
         station::songs_in(path, &body)
     }
 }
@@ -2311,6 +2318,200 @@ mod http_tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     const PROFILE: &str = "/v1/me/social-profile";
+
+    /// Each failure keeps the text it had before the kinds, but for the words searched; a login
+    /// refused is told by a 401 and a 403 alike, as Apple's documentation says of the user's token.
+    #[tokio::test]
+    async fn each_failure_is_told_as_its_kind_without_the_words_searched() {
+        let failing = Arc::new(AtomicUsize::new(0));
+        let answer = failing.clone();
+        let server = apple_server(move |_| match answer.load(Ordering::SeqCst) {
+            200 => reply(200, "not json"),
+            status => reply(status as u16, ""),
+        });
+        let am = apple_music(&server).await;
+        for (status, kind, text) in [
+            (200, "not understood", "expected ident"),
+            (400, "not understood", "HTTP 400 Bad Request"),
+            (401, "session lapsed", "not signed in"),
+            (403, "session lapsed", "not signed in"),
+            (429, "rate limited", "HTTP 429 Too Many Requests"),
+            (503, "service unavailable", "HTTP 503 Service Unavailable"),
+        ] {
+            failing.store(status, Ordering::SeqCst);
+            let error = am.search("words of mine").await.unwrap_err();
+            assert_eq!(error.kind(), kind, "{status}: {error}");
+            let said = error.to_string();
+            assert!(
+                said.ends_with(text) || said.contains(text),
+                "{status}: {said}"
+            );
+            assert!(!said.contains("words"), "{said}");
+            if error != Error::NotSignedIn {
+                let start = "unexpected response: /v1/catalog/zz/search: ";
+                assert!(said.starts_with(start), "{said}");
+            }
+        }
+        failing.store(404, Ordering::SeqCst);
+        let gone = am.album(&ItemId::new(ProviderKind::AppleMusic, "1")).await;
+        let gone = gone.unwrap_err();
+        assert_eq!(gone.kind(), "not found");
+        assert_eq!(
+            gone.to_string(),
+            "unexpected response: /v1/catalog/zz/albums/1: not found"
+        );
+        // No longer there at all.
+        drop(server);
+        let error = am.search("words of mine").await.unwrap_err();
+        assert_eq!(error.kind(), "offline");
+        let said = error.to_string();
+        assert!(
+            said.starts_with("network error: /v1/catalog/zz/search: "),
+            "{said}"
+        );
+        assert!(!said.contains("words"), "{said}");
+    }
+
+    /// The requests that read the status themselves, and what is answered empty.
+    #[tokio::test]
+    async fn the_other_requests_tell_their_kinds_too() {
+        let failing = Arc::new(AtomicUsize::new(503));
+        let answer = failing.clone();
+        let server = apple_server(move |_| match answer.load(Ordering::SeqCst) {
+            200 => json_reply(&json!({ "data": [] })),
+            status => reply(status as u16, ""),
+        });
+        let am = apple_music(&server).await;
+        let id = |id: &str| ItemId::new(ProviderKind::AppleMusic, id);
+        for (status, kind) in [(503, "service unavailable"), (404, "not found")] {
+            failing.store(status, Ordering::SeqCst);
+            for error in [
+                am.create_playlist("mine", "", &[]).await.unwrap_err(),
+                am.delete_playlist(&id("p.1")).await.unwrap_err(),
+                am.station_tracks(&id("ra.1"), 5).await.unwrap_err(),
+            ] {
+                assert_eq!(error.kind(), kind, "{status}: {error}");
+            }
+        }
+        failing.store(200, Ordering::SeqCst);
+        for error in [
+            am.album(&id("1")).await.unwrap_err(),
+            am.artist(&id("1")).await.unwrap_err(),
+            am.artist(&id("r.1")).await.unwrap_err(),
+        ] {
+            assert_eq!(error.kind(), "not found", "{error}");
+            assert!(!error.to_string().contains('?'), "{error}");
+        }
+    }
+
+    /// The web player's page, read before anything is asked of Apple.
+    #[tokio::test]
+    async fn a_web_player_that_is_busy_is_told_as_such() {
+        let server = crate::test_support::TestServer::start(|_| reply(503, ""));
+        let connected = AppleMusic::connect_through(
+            crate::test_support::test_client(server.port()),
+            server.hosts(),
+            USER_TOKEN.into(),
+        );
+        let Err(error) = connected.await else {
+            panic!("connected through a web player that is busy");
+        };
+        assert_eq!(error.kind(), "service unavailable", "{error}");
+    }
+
+    /// A station's address that answers a failure was taken for a lost network, and Opium waited for
+    /// it. Neither it nor the licence's answer is quoted: the one is signed, the other may hold a
+    /// licence.
+    #[tokio::test]
+    async fn a_station_that_fails_is_told_by_its_status() {
+        let server = apple_server(|request| match request.path.as_str() {
+            path if path.starts_with("/gone") => reply(404, ""),
+            path if path.starts_with("/licence") => {
+                reply(403, r#"{"errorCode":-1002,"said":"5ecret"}"#)
+            }
+            _ => reply(503, ""),
+        });
+        let am = apple_music(&server).await;
+        let at = |path: &str| {
+            format!(
+                "http://aod-ssl.itunes.apple.com:{}{path}?sig=5ecret",
+                server.port()
+            )
+        };
+        for (path, kind, status) in [
+            ("/gone", "not found", "HTTP 404 Not Found"),
+            (
+                "/busy",
+                "service unavailable",
+                "HTTP 503 Service Unavailable",
+            ),
+        ] {
+            let error = am.live_key_uri(&at(path)).await.unwrap_err();
+            assert_eq!(error.kind(), kind);
+            assert_eq!(
+                error.to_string(),
+                format!("playback failed: station: {status}")
+            );
+        }
+        let refused = am
+            .live_license(&at("/licence"), "data:x", b"challenge")
+            .await;
+        let refused = refused.unwrap_err();
+        assert_eq!(refused.kind(), "refused");
+        assert_eq!(
+            refused.to_string(),
+            "playback failed: the radio licence was refused (403 Forbidden, errorCode -1002)"
+        );
+        // No longer there at all: this one is the network's.
+        let (station, licence) = (at("/gone"), at("/licence"));
+        drop(server);
+        for error in [
+            am.live_key_uri(&station).await.unwrap_err(),
+            am.live_license(&licence, "data:x", b"challenge")
+                .await
+                .unwrap_err(),
+        ] {
+            assert_eq!(error.kind(), "offline", "{error}");
+            assert!(!error.to_string().contains("5ecret"), "{error}");
+        }
+    }
+
+    /// A licence refused by its status, a file and a station's page: their kinds, and no address.
+    #[tokio::test]
+    async fn what_a_song_plays_from_fails_as_its_kind_too() {
+        let server = apple_server(|request| match request.path.as_str() {
+            path if path.starts_with("/gone") => reply(404, ""),
+            _ => reply(503, ""),
+        });
+        let am = apple_music(&server).await;
+        let at = |path: &str| {
+            format!(
+                "http://aod-ssl.itunes.apple.com:{}{path}?sig=5ecret",
+                server.port()
+            )
+        };
+        for (path, kind, status) in [
+            ("/gone", "not found", "HTTP 404 Not Found"),
+            (
+                "/busy",
+                "service unavailable",
+                "HTTP 503 Service Unavailable",
+            ),
+        ] {
+            let error = am.download(&at(path)).await.unwrap_err();
+            assert_eq!(error.kind(), kind);
+            assert_eq!(
+                error.to_string(),
+                format!("playback failed: asset download: {status}")
+            );
+            let error = am.motion_video(&at(path), 100).await.unwrap_err();
+            assert_eq!(error.kind(), kind);
+            assert_eq!(
+                error.to_string(),
+                format!("unexpected response: animated cover: {status}")
+            );
+        }
+    }
 
     fn profile() -> Reply {
         json_reply(&json!({ "data": [{ "id": "me", "attributes": { "name": "Made Up" } }] }))

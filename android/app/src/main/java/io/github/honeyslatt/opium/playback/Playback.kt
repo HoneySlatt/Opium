@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.source.MediaSource
 import android.os.SystemClock
 import io.github.honeyslatt.opium.core.OpiumException
+import io.github.honeyslatt.opium.core.logWarning
 import io.github.honeyslatt.opium.core.PlayQueue
 import io.github.honeyslatt.opium.core.QueueRepeat
 import io.github.honeyslatt.opium.core.connect.Command
@@ -80,6 +81,9 @@ private val REFUSED = setOf(
 
 /** How long after the network went a song still goes on by itself when it comes back. */
 private const val RESUME_WITHIN = 10 * 60_000L
+
+/** Why a song doesn't play here, in the app's own words: shown, and said in the log as it is. */
+private class NotPlayable(why: String) : Exception(why)
 
 /**
  * What plays: the queue (the Rust core's, as on the desktop) and the
@@ -414,6 +418,8 @@ class Playback(private val context: Context, private val core: Core, private val
 
             override fun onPlayerError(error: PlaybackException) {
                 _error.value = "Couldn't play “${_now.value?.title}”: ${error.errorCodeName}"
+                // Its message may hold the song's signed address: the code alone.
+                logWarning("“${_now.value?.title}” stopped: ${error.errorCodeName}")
                 when {
                     // Paused on a station too long: back to what airs now.
                     error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> {
@@ -772,9 +778,10 @@ class Playback(private val context: Context, private val core: Core, private val
                 _loading.value = false
                 heldPaused = false
                 _error.value = "Couldn't play “${track.title}”: ${e.message}"
+                logWarning("“${track.title}” doesn't play: ${if (e is OpiumException || e is NotPlayable) e.message else e.javaClass.simpleName}")
                 // Offline, every song would fail alike: the queue waits on
                 // this one, for Play, or the network back, to try it again.
-                if ((e as? OpiumException.Failed)?.reason?.startsWith("network error") == true) {
+                if (e is OpiumException.Network) {
                     lostAt = SystemClock.elapsedRealtime()
                     lostResolving = true
                 } else {
@@ -1038,7 +1045,7 @@ class Playback(private val context: Context, private val core: Core, private val
             val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 val songs = all.filter { !(it.id.provider == ProviderKind.LOCAL && !it.id.id.startsWith("content://")) }
                 io.github.honeyslatt.opium.core.copyOf(track, songs)
-            } ?: error("this song's file is on another device")
+            } ?: throw NotPlayable("this song's file is on another device")
             return playable(found, generation, copy = true)
         }
         // Downloaded: from the phone, before any service is asked.
@@ -1062,7 +1069,7 @@ class Playback(private val context: Context, private val core: Core, private val
                 } catch (e: OpiumException) {
                     val copy = track.libraryId?.takeIf { it != track.id } ?: throw e
                     core.session.protected(copy, spatial)
-                } ?: error("a song you uploaded can't play here yet")
+                } ?: throw NotPlayable("a song you uploaded can't play here yet")
                 if (protected.spatial()) atmos += track.id.id else atmos -= track.id.id
                 scope.launch { protected.lesserKbps()?.let { lesser[track.id.id] = it } }
                 appleSource(protected, "$generation-${keys++}", item, player)
@@ -1078,12 +1085,12 @@ class Playback(private val context: Context, private val core: Core, private val
             }
             ProviderKind.NAVIDROME -> navidromeSource(core.session.navidromeStreamUrl(track.id), item)
             // Its playlists' songs are the services'.
-            ProviderKind.OPIUM -> error("no song is Opium's own")
+            ProviderKind.OPIUM -> throw NotPlayable("no song is Opium's own")
             // The phone's own file; another device's isn't here.
             ProviderKind.LOCAL -> if (track.id.id.startsWith("content://")) {
                 localSource(context, track.id.id, item)
             } else {
-                error("this song's file is on another device")
+                throw NotPlayable("this song's file is on another device")
             }
         }
     }

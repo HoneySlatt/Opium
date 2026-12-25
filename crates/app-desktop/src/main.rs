@@ -38,10 +38,12 @@ fn main() -> eframe::Result {
             std::process::exit(1);
         }
         Err(refused) => {
-            eprintln!("Opium can't start: {refused}");
+            desktop::log::start();
+            desktop::log::cannot_start(&refused);
             std::process::exit(1);
         }
     };
+    desktop::log::start();
     backend::sweep_partials(&_instance);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -60,6 +62,9 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| Ok(Box::new(app::App::new(cc)))),
     );
+    if let Err(e) = &result {
+        desktop::log::window_failed(e);
+    }
     desktop::exit::reached("the window closed");
     // Decryption threads may still be finishing: keep them out of the CDM
     // while it is torn down.

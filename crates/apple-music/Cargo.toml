@@ -25,9 +25,11 @@ serde_json = "1.0.154"
 tokio = { version = "1.54.1", features = ["process", "time", "fs", "rt", "macros", "sync"] }
 url = "2.5.8"
 widevine = { version = "0.1.0", path = "../widevine" }
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 # Tracks download as they are read: the reading mustn't hold up the runtime.
 tokio = { version = "1.54.1", features = ["rt-multi-thread"] }
+logging = { path = "../logging" }
 player = { path = "../player" }
 widevine = { path = "../widevine" }

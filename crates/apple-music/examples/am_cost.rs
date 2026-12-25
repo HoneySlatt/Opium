@@ -38,6 +38,8 @@ const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KH
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // What the crates say goes to standard error, as in the app.
+    logging::start(None, true, "an example");
     let result = run().await;
     widevine::shutdown();
     result

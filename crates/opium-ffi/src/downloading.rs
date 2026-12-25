@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use downloads::queue::{self, Fetched, Fetcher, Listener};
 use downloads::sealed;
 use downloads::store::{Song, Standing, Store};
+use opium_core::NotReady;
 use opium_core::model::{ItemId, ProviderKind, Track};
 
 use crate::{Connect, OpiumError, Session};
@@ -102,6 +103,11 @@ impl Listener for Told {
     }
 }
 
+/// Whether a song that failed so is one the paired computer can bring: encrypted, with no CDM here.
+fn comes_from_the_computer(error: &opium_core::Error) -> bool {
+    matches!(error, opium_core::Error::Encrypted(_))
+}
+
 /// Fetches through the session's services, as they are when a song's turn
 /// comes; what they can't give the phone, through the computer.
 struct Phone {
@@ -111,7 +117,7 @@ struct Phone {
 
 impl Phone {
     /// `track` from the paired computer connected now.
-    async fn borrow(&self, track: Track, original: bool) -> Result<Fetched, String> {
+    async fn borrow(&self, track: Track, original: bool) -> Result<Fetched, NotReady> {
         let connect = self
             .connect
             .lock()
@@ -143,13 +149,13 @@ impl Phone {
 
 #[async_trait::async_trait]
 impl Fetcher for Phone {
-    async fn fetch(&self, track: Track, original: bool) -> Result<Fetched, String> {
+    async fn fetch(&self, track: Track, original: bool) -> Result<Fetched, NotReady> {
         let services = self.session.services();
         let id = &track.id;
         match id.provider {
             ProviderKind::Navidrome => {
                 let nd = services.navidrome.ok_or("Navidrome isn't connected")?;
-                let audio = nd.audio(id).await.map_err(|e| e.to_string())?;
+                let audio = nd.audio(id).await?;
                 Ok(Fetched {
                     len: audio.len,
                     song: Song {
@@ -169,10 +175,10 @@ impl Fetcher for Phone {
                 // the computer brings it.
                 let audio = match sc.audio(id, original, None).await {
                     Ok(audio) => audio,
-                    Err(opium_core::Error::Playback(m)) if m.contains("encrypted") => {
+                    Err(e) if comes_from_the_computer(&e) => {
                         return self.borrow(track, original).await;
                     }
-                    Err(e) => return Err(e.to_string()),
+                    Err(e) => return Err(e.into()),
                 };
                 Ok(Fetched {
                     len: audio.len,
@@ -218,8 +224,11 @@ impl Downloads {
                 .map_err(|e| OpiumError::Failed {
                     reason: e.to_string(),
                 })?
-                .map_err(|e| OpiumError::Failed {
-                    reason: format!("Couldn't open the downloads: {e}"),
+                .map_err(|e| {
+                    // Said in the log by the app, with what else keeps them closed.
+                    OpiumError::Failed {
+                        reason: format!("Couldn't open the downloads: {e}"),
+                    }
                 })?;
         let phone = Arc::new(Phone {
             session,
@@ -329,5 +338,28 @@ impl KeptAudio {
         }
         buf.truncate(got);
         Ok(buf)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use opium_core::Error;
+
+    use super::comes_from_the_computer;
+
+    /// By its kind, whatever the words: they are SoundCloud's to change.
+    #[test]
+    fn only_an_encrypted_song_is_borrowed_from_the_computer() {
+        assert!(comes_from_the_computer(&Error::Encrypted(
+            "any words".into()
+        )));
+        for other in [
+            Error::Playback("this track is encrypted".into()),
+            Error::SubscriptionNeeded("encrypted".into()),
+            Error::Network("encrypted".into()),
+            Error::NotSignedIn,
+        ] {
+            assert!(!comes_from_the_computer(&other), "{other}");
+        }
     }
 }

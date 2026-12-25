@@ -83,7 +83,7 @@ C++), libclang for `bindgen`, FFmpeg, PipeWire and libopus to link against, and 
 `git` to build BoringSSL from source.
 
 Settings live in `~/.config/opium`; covers and animated artwork are cached in `~/.cache/opium`;
-downloaded songs in `~/.local/share/opium`.
+downloaded songs in `~/.local/share/opium`; the log in `~/.local/state/opium`.
 
 ### The Android app
 
@@ -100,7 +100,10 @@ now, so it is not fit to hand to anyone else.
 
 ## Taking part
 
-- **A bug or an idea**: [open an issue](https://github.com/HoneySlatt/Opium/issues/new/choose).
+- **A bug or an idea**: [open an issue](https://github.com/HoneySlatt/Opium/issues/new/choose). For a
+  bug, attach the log: `opium.log` in `~/.local/state/opium` on the computer, with `opium.1.log`, the
+  older part, if it is there; on the phone, a long press on Opium's icon, then "Share log". It holds no
+  password, but it names songs and folders: read it first.
 - **A security flaw**: report it in private, as [SECURITY.md](SECURITY.md) says.
 - **A change**: [CONTRIBUTING.md](CONTRIBUTING.md#from-outside-the-project) says how to start, what
   a pull request proves and what the author checks.

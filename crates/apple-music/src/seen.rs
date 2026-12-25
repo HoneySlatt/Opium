@@ -140,15 +140,17 @@ impl Seen {
         out
     }
 
-    /// Written whole or not at all ([`kept::write`]).
+    /// Written whole or not at all ([`kept::write`]); a write that fails is said in the log.
     fn save(&self) {
-        let Ok(bytes) = serde_json::to_vec(&self.kept) else {
-            return;
-        };
-        if let Some(dir) = self.path.parent() {
-            let _ = std::fs::create_dir_all(dir);
+        let written = serde_json::to_vec(&self.kept)
+            .map_err(std::io::Error::from)
+            .and_then(|bytes| {
+                self.path.parent().map_or(Ok(()), std::fs::create_dir_all)?;
+                kept::write(&self.path, &bytes, Mode::Default, FORMAT.version)
+            });
+        if let Err(e) = written {
+            tracing::warn!("when Apple's songs were first seen isn't kept: {e}");
         }
-        let _ = kept::write(&self.path, &bytes, Mode::Default, FORMAT.version);
     }
 }
 

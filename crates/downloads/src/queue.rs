@@ -7,6 +7,7 @@ use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use opium_core::NotReady;
 use opium_core::model::{ItemId, ProviderKind, Track};
 use tokio::runtime::Handle;
 
@@ -42,7 +43,8 @@ pub struct Fetched {
 /// Brings a song as playing it would: the app's services.
 #[async_trait::async_trait]
 pub trait Fetcher: Send + Sync + 'static {
-    async fn fetch(&self, track: Track, original: bool) -> Result<Fetched, String>;
+    /// `track`, or why it can't be brought, which the queue says in the log.
+    async fn fetch(&self, track: Track, original: bool) -> Result<Fetched, NotReady>;
 }
 
 /// Told how the downloads go.
@@ -78,7 +80,7 @@ impl Queue {
     }
 }
 
-type Fetching = tokio::task::JoinHandle<Result<Fetched, String>>;
+type Fetching = tokio::task::JoinHandle<Result<Fetched, NotReady>>;
 
 /// The store, as the downloads hold it.
 enum StoreState {
@@ -118,7 +120,7 @@ impl Downloads {
 
     /// The store opened, or why it couldn't be: what it keeps is told.
     /// Opened, it is told the subscriptions said meanwhile, in order, and
-    /// the time, which its manifest keeps (a failed save is printed).
+    /// the time, which its manifest keeps (a failed save is said in the log).
     pub fn opened(&self, store: Result<Store, String>) {
         {
             let mut state = lock(&self.store);
@@ -135,7 +137,7 @@ impl Downloads {
                     // once per start: the exception to `keep_progress_soon`'s
                     // rule, which the debt records.
                     if let Err(e) = store.note_time(now()) {
-                        eprintln!("downloads: couldn't save the manifest: {e}");
+                        tracing::warn!("couldn't save the manifest: {e}");
                     }
                     StoreState::Open(Box::new(store))
                 }
@@ -189,7 +191,7 @@ impl Downloads {
             Ok(open) => Some(open),
             // Damaged: it plays from the service, as if not kept.
             Err(e) => {
-                eprintln!("downloads: {id}: {e}");
+                tracing::warn!("{id}: {e}");
                 None
             }
         }
@@ -250,7 +252,9 @@ impl Downloads {
             let mut states = Vec::new();
             if let StoreState::Open(store) = &mut *lock(&store) {
                 if let Err(e) = store.remove(&ids) {
-                    listener.failed(format!("Couldn't remove the downloads: {e}"));
+                    let failed = format!("Couldn't remove the downloads: {e}");
+                    tracing::error!("{failed}");
+                    listener.failed(failed);
                 }
                 // Those that couldn't be removed play on.
                 let now = now();
@@ -328,13 +332,13 @@ impl Downloads {
     /// `provider` said whether its subscription is active: its protected
     /// songs play for 30 days more, or no longer. Said before the store
     /// opens, it is kept and told the store once it does; a failed save is
-    /// printed.
+    /// said in the log.
     pub fn subscription(&self, provider: ProviderKind, active: bool) {
         let now = now();
         match &mut *lock(&self.store) {
             StoreState::Open(store) => {
                 if let Err(e) = store.subscription(provider, active, now) {
-                    eprintln!("downloads: couldn't save {provider:?}'s subscription: {e}");
+                    tracing::warn!("couldn't save {provider:?}'s subscription: {e}");
                 }
             }
             StoreState::Opening(said) => said.push((provider, active, now)),
@@ -381,23 +385,23 @@ impl Downloads {
                 },
             };
             self.listener.state(id.clone(), Downloading::Coming(0.0));
-            let fetched = fetching.await.map_err(|e| e.to_string()).and_then(|f| f);
+            let fetched = fetching
+                .await
+                .map_err(|e| e.to_string().into())
+                .and_then(|f| f);
             if let Some((track, original)) = self.next(false) {
                 ahead = Some((track.id.clone(), self.fetch(track, original)));
             }
             let state = match fetched {
                 _ if lock(&self.queue).called_off(&id) => Ok(None),
-                Ok(fetched) => self.keep(fetched).await,
+                Ok(fetched) => self.keep(fetched).await.map_err(NotReady::from),
                 Err(e) => Err(e),
             };
             lock(&self.queue).active.retain(|(a, _)| a != &id);
             let state = match state {
                 Ok(Some(standing)) => Downloading::Kept(standing),
                 Ok(None) => Downloading::Gone,
-                Err(e) => {
-                    eprintln!("downloads: {id}: {e}");
-                    Downloading::Failed(e)
-                }
+                Err(e) => Downloading::Failed(e.said_of("download", &id)),
             };
             let kept = matches!(state, Downloading::Kept(_));
             self.listener.state(id, state);
@@ -534,7 +538,7 @@ mod tests {
     struct Songs;
     #[async_trait::async_trait]
     impl Fetcher for Songs {
-        async fn fetch(&self, track: Track, _: bool) -> Result<Fetched, String> {
+        async fn fetch(&self, track: Track, _: bool) -> Result<Fetched, NotReady> {
             if track.id.id == "bad" {
                 return Err("refused".into());
             }
@@ -786,7 +790,7 @@ mod tests {
     }
     #[async_trait::async_trait]
     impl Fetcher for Held {
-        async fn fetch(&self, track: Track, _: bool) -> Result<Fetched, String> {
+        async fn fetch(&self, track: Track, _: bool) -> Result<Fetched, NotReady> {
             self.fetching.store(true, Ordering::SeqCst);
             while !self.release.load(Ordering::SeqCst) {
                 tokio::time::sleep(Duration::from_millis(1)).await;
@@ -833,7 +837,7 @@ mod tests {
     struct SignsOutAtTheEnd(Mutex<Option<Downloads>>);
     #[async_trait::async_trait]
     impl Fetcher for SignsOutAtTheEnd {
-        async fn fetch(&self, track: Track, _: bool) -> Result<Fetched, String> {
+        async fn fetch(&self, track: Track, _: bool) -> Result<Fetched, NotReady> {
             let downloads = lock(&self.0).clone().ok_or("no downloads")?;
             Ok(Fetched {
                 reader: Box::new(SignsOut {

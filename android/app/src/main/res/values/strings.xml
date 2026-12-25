@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android shows of the app's outside its screens, which it takes from resources only. -->
+<resources>
+    <string name="share_log">Share log</string>
+    <string name="share_log_long">Share Opium’s log</string>
+</resources>

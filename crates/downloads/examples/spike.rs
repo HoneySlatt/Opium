@@ -14,6 +14,8 @@ use opium_core::model::{ItemId, ProviderKind};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // What the crates say goes to standard error, as in the app.
+    logging::start(None, true, "an example");
     let result = run().await;
     // The CDM, when one was loaded, is torn down before the process exits.
     widevine::shutdown();

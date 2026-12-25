@@ -24,13 +24,13 @@ pub async fn endpoint(secret: [u8; 32], relay: Option<&str>) -> Option<iroh::End
     if let Some(relay) = relay {
         match relay.parse::<iroh::RelayUrl>() {
             Ok(url) => builder = builder.relay_mode(iroh::RelayMode::custom([url])),
-            Err(e) => eprintln!("opium connect: the relay {relay} isn't an address: {e}"),
+            Err(e) => tracing::warn!("the relay {relay} isn't an address: {e}"),
         }
     }
     builder
         .bind()
         .await
-        .map_err(|e| eprintln!("opium connect: can't go on iroh: {e}"))
+        .map_err(|e| tracing::warn!("can't go on iroh: {e}"))
         .ok()
 }
 

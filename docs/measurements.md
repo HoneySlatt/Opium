@@ -11,6 +11,29 @@ cited live in [`scripts/measure/`](../scripts/measure/), each described at its h
 ([CONTRIBUTING.md](../CONTRIBUTING.md#measuring)), but `weston.sh`, the headless Weston of the
 figures before 2026-12-24, removed for [Yuna](../CONTRIBUTING.md#a-headless-compositor).
 
+## The log, *Errors and the log* (2026-12-25)
+
+What the milestone had to leave no worse: the wake-ups at rest and the start-up. Release builds of `e6f0cbc`
+(before) and of the milestone's code (after), on the machine
+[below](#rust-199-against-1100-rust-1100-2026-12-24); `library.py`'s 8,500 songs, nothing signed in, no CDM, in a
+headless Yuna (`agent-headless --gpu --output 2560x1440@240,1`); the two builds in turn, on one profile.
+
+**Disturbed**: other projects were being built, 13 to 16 cores busy, a load of 48 to 120. The figures compare the two
+builds under one load; they are no baseline.
+
+| Measure | Before | After |
+|---|---|---|
+| At rest, wake-ups a second, `rest.sh`, two runs of 60 s | 26.9 and 28.9 | 28.3 and 27.3 |
+| At rest, processor | 0.20 and 0.18 % | 0.18 and 0.20 % |
+| Highest resident memory | 220 MiB | 219 to 220 MiB |
+| Start to the first saved frame, `startup.py`, medians of 3 times 7 runs | 258, 320 and 401 ms | 238, 286 and 347 ms |
+| Instructions of the program, that start, `perf stat -e instructions:u`, 6 runs | median 1.76 billion (1.43 to 1.92) | median 1.80 billion (1.68 to 1.92) |
+
+Neither is shown worse: each difference is within the runs' own spread. The log adds no thread.
+
+**One line** costs the thread that says it 9 µs, 17 µs at the 99th percentile (20,000 lines in a row, the secrets
+taken out and the file written). The longest took 56 ms, on that loaded machine. Not measured: the phone.
+
 ## The digests over sorted keys, *Connect's versions* (2026-12-24)
 
 What comparing the shared state costs once a digest no longer depends on the order of an object's keys.

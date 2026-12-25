@@ -93,11 +93,52 @@ impl From<LocalFile> for local::Entry {
     }
 }
 
+/// Why something couldn't be done: the kinds of [`opium_core::Error`], one variant each, and
+/// what only the app can meet.
+///
+/// Each kind holds its text as `reason` and nothing else: Kotlin's exceptions make their message
+/// of their fields, names included, and the screens show it
+/// ([ADR-0092](../../../docs/adr/0092-the-errors-kinds.md)). Not `message`: Kotlin's exceptions
+/// have one of their own.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum OpiumError {
+    /// The session lapsed, or there is none.
     #[error("not signed in")]
     NotSignedIn,
-    // Not `message`: Kotlin's exceptions have one of their own.
+    /// The service wasn't reached.
+    #[error("{reason}")]
+    Network { reason: String },
+    /// The service can't answer now.
+    #[error("{reason}")]
+    Unavailable { reason: String },
+    /// The service asks for fewer requests.
+    #[error("{reason}")]
+    RateLimited { reason: String },
+    /// It isn't there, or no longer.
+    #[error("{reason}")]
+    NotFound { reason: String },
+    /// The service won't do it for this account, or takes Opium for a robot.
+    #[error("{reason}")]
+    Refused { reason: String },
+    /// It plays only with a subscription the account doesn't have.
+    #[error("{reason}")]
+    SubscriptionNeeded { reason: String },
+    /// It doesn't play in the user's country.
+    #[error("{reason}")]
+    NotInCountry { reason: String },
+    /// The service doesn't do this.
+    #[error("{reason}")]
+    NotOffered { reason: String },
+    /// It comes encrypted, with nothing in the core to open it.
+    #[error("{reason}")]
+    Encrypted { reason: String },
+    /// The service's answer isn't understood.
+    #[error("{reason}")]
+    Protocol { reason: String },
+    /// The sound couldn't be made ready.
+    #[error("{reason}")]
+    Playback { reason: String },
+    /// Something else, of the app's own.
     #[error("{reason}")]
     Failed { reason: String },
     /// Navidrome wants the password again for this change (its own API's
@@ -123,15 +164,70 @@ async fn off<T: Send + 'static>(
     })?
 }
 
+/// A service's failure on its way to the app: said in the log, with its kind.
 impl From<opium_core::Error> for OpiumError {
     fn from(e: opium_core::Error) -> Self {
+        tracing::warn!("{}: {e}", e.kind());
+        Self::of(e)
+    }
+}
+
+/// As the conversion above, for a connect to `service`, which the error may not name.
+fn unconnected(service: &str) -> impl FnOnce(opium_core::Error) -> OpiumError {
+    move |e| {
+        tracing::warn!("{service}: {}: {e}", e.kind());
+        OpiumError::of(e)
+    }
+}
+
+impl OpiumError {
+    /// `e` as the app gets it: its kind and its text.
+    fn of(e: opium_core::Error) -> Self {
+        use opium_core::Error;
+        let reason = e.to_string();
         match e {
-            opium_core::Error::NotSignedIn => Self::NotSignedIn,
-            e => Self::Failed {
-                reason: e.to_string(),
-            },
+            Error::NotSignedIn => Self::NotSignedIn,
+            Error::Network(_) => Self::Network { reason },
+            Error::Unavailable(_) => Self::Unavailable { reason },
+            Error::RateLimited(_) => Self::RateLimited { reason },
+            Error::NotFound(_) => Self::NotFound { reason },
+            Error::Refused(_) => Self::Refused { reason },
+            Error::SubscriptionNeeded(_) => Self::SubscriptionNeeded { reason },
+            Error::NotInCountry(_) => Self::NotInCountry { reason },
+            Error::NotOffered(_) => Self::NotOffered { reason },
+            Error::Encrypted(_) => Self::Encrypted { reason },
+            Error::Protocol(_) => Self::Protocol { reason },
+            Error::Playback(_) => Self::Playback { reason },
         }
     }
+}
+
+/// Keep the log in `dir`, its first line naming `system`, what the phone is and runs
+/// ([ADR-0093](../../../docs/adr/0093-the-log.md)). The app calls it once, before anything else of
+/// the core's.
+#[uniffi::export]
+pub fn start_log(dir: String, system: String) {
+    logging::start(Some(Path::new(&dir)), false, &system);
+}
+
+/// Say `line` in the log: what went wrong in the app's own half. No secret goes in it.
+#[uniffi::export]
+pub fn log_warning(line: String) {
+    tracing::warn!("{line}");
+}
+
+/// Write the whole log in the file `to`, in place of the last one, for the user to share.
+///
+/// # Errors
+///
+/// The log isn't kept, can't be read, or `to` can't be written.
+#[uniffi::export]
+pub fn save_log(to: String) -> Result<(), OpiumError> {
+    logging::whole()
+        .and_then(|log| write_whole(Path::new(&to), &log, Mode::Private))
+        .map_err(|e| OpiumError::Failed {
+            reason: e.to_string(),
+        })
 }
 
 /// A page of a list, and where the next one starts (`None` at the end).
@@ -332,8 +428,11 @@ impl Session {
     /// [ADR-0087]: ../../../docs/adr/0087-the-files-formats-and-versions.md
     pub fn keep_in(&self, dir: String) -> Result<(), OpiumError> {
         let dir = std::path::PathBuf::from(dir);
-        lists::refuse_newer(&dir).map_err(|newer| OpiumError::Failed {
-            reason: newer.to_string(),
+        lists::refuse_newer(&dir).map_err(|newer| {
+            tracing::error!("Opium can't start: {newer}");
+            OpiumError::Failed {
+                reason: newer.to_string(),
+            }
         })?;
         for folder in [
             dir.join(KEPT_LISTS),
@@ -363,7 +462,8 @@ impl Session {
     ) -> Result<String, OpiumError> {
         let fence = self.fence_since(ProviderKind::AppleMusic, sign_outs);
         off(async move {
-            let apple = Arc::new(AppleMusic::connect(&user_token).await?);
+            let connected = AppleMusic::connect(&user_token).await;
+            let apple = Arc::new(connected.map_err(unconnected("Apple Music"))?);
             if let Some(dir) = self.dir.read().unwrap_or_else(|e| e.into_inner()).clone() {
                 apple.keep_seen_in(
                     dir.join(apple_music::seen::FORMAT.file),
@@ -373,6 +473,7 @@ impl Session {
             let storefront = apple.storefront().to_owned();
             let warming = apple.clone();
             self.install(&fence, |s| s.apple = Some(apple))?;
+            tracing::info!("Apple Music: connected, storefront {storefront}");
             tokio::spawn(async move { warming.warm().await });
             Ok(storefront)
         })
@@ -416,9 +517,11 @@ impl Session {
                 serde_json::from_str(&credentials).map_err(|e| OpiumError::Failed {
                     reason: e.to_string(),
                 })?;
-            let server = Arc::new(Navidrome::connect(credentials).await?);
+            let connected = Navidrome::connect(credentials).await;
+            let server = Arc::new(connected.map_err(unconnected("Navidrome"))?);
             let user = server.user().to_owned();
             self.install(&fence, |s| s.navidrome = Some(server))?;
+            tracing::info!("Navidrome: connected");
             Ok(user)
         })
         .await
@@ -445,10 +548,11 @@ impl Session {
             });
             let tokens = soundcloud::Tokens { oauth, refresh };
             let browser: Arc<dyn soundcloud::Browser> = Arc::new(ForeignBrowser(browser));
-            let sc =
-                Arc::new(soundcloud::SoundCloud::connect(tokens, on_tokens, Some(browser)).await?);
+            let connected = soundcloud::SoundCloud::connect(tokens, on_tokens, Some(browser)).await;
+            let sc = Arc::new(connected.map_err(unconnected("SoundCloud"))?);
             let user = sc.username().to_owned();
             self.install(&fence, |s| s.soundcloud = Some(sc))?;
+            tracing::info!("SoundCloud: connected");
             Ok(user)
         })
         .await
@@ -1421,7 +1525,9 @@ fn keep<T: serde::Serialize>(path: &str, items: &[T]) {
     let Ok(bytes) = kept::cached(&items) else {
         return;
     };
-    let _ = write_whole(Path::new(path), &bytes, Mode::Cache);
+    if let Err(e) = write_whole(Path::new(path), &bytes, Mode::Cache) {
+        tracing::warn!("{path} isn't kept: {e}");
+    }
 }
 
 /// The list kept at `path`: nothing if nothing readable was.
@@ -2229,6 +2335,56 @@ mod format_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The screens show an error's text: each kind reaches them with the one it has in the core,
+    /// alone (ADR-0092).
+    #[test]
+    fn each_kind_reaches_the_app_with_its_text() {
+        use opium_core::Error;
+        let why = || "why".to_owned();
+        for (error, same_kind) in [
+            (
+                Error::Network(why()),
+                (|e| matches!(e, OpiumError::Network { .. })) as fn(&OpiumError) -> bool,
+            ),
+            (Error::Unavailable(why()), |e| {
+                matches!(e, OpiumError::Unavailable { .. })
+            }),
+            (Error::RateLimited(why()), |e| {
+                matches!(e, OpiumError::RateLimited { .. })
+            }),
+            (Error::NotFound(why()), |e| {
+                matches!(e, OpiumError::NotFound { .. })
+            }),
+            (Error::Refused(why()), |e| {
+                matches!(e, OpiumError::Refused { .. })
+            }),
+            (Error::SubscriptionNeeded(why()), |e| {
+                matches!(e, OpiumError::SubscriptionNeeded { .. })
+            }),
+            (Error::NotInCountry(why()), |e| {
+                matches!(e, OpiumError::NotInCountry { .. })
+            }),
+            (Error::NotOffered(why()), |e| {
+                matches!(e, OpiumError::NotOffered { .. })
+            }),
+            (Error::Encrypted(why()), |e| {
+                matches!(e, OpiumError::Encrypted { .. })
+            }),
+            (Error::Protocol(why()), |e| {
+                matches!(e, OpiumError::Protocol { .. })
+            }),
+            (Error::Playback(why()), |e| {
+                matches!(e, OpiumError::Playback { .. })
+            }),
+            (Error::NotSignedIn, |e| matches!(e, OpiumError::NotSignedIn)),
+        ] {
+            let text = error.to_string();
+            let told = OpiumError::from(error);
+            assert_eq!(told.to_string(), text);
+            assert!(same_kind(&told), "{told:?}");
+        }
+    }
 
     /// What a test's `SignedInWrite` did.
     struct Counted(std::sync::atomic::AtomicUsize);

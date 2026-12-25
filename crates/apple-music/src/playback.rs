@@ -951,9 +951,10 @@ impl AppleMusic {
     ///
     /// # Errors
     ///
-    /// [`Error::NotSignedIn`] on a 401 or 403 once the developer token was renewed; a
-    /// playback error naming another failure status, a refusal (its `errorCode`) or an
-    /// answer without a licence; [`Error::Protocol`] for an answer that is not JSON.
+    /// [`Error::NotSignedIn`] on a 401 or 403 once the developer token was renewed; what
+    /// [`Error::playback_answered`] makes of another failure status, named; a playback error for a
+    /// refusal (its `errorCode`) or an answer without a licence; [`Error::Protocol`] for an answer
+    /// that is not JSON.
     async fn ask_licence(
         &self,
         challenge: &[u8],
@@ -1046,10 +1047,10 @@ impl AppleMusic {
         // The part asked for, and only it: an error page, or the whole file,
         // isn't what was asked.
         if resp.status() != reqwest::StatusCode::PARTIAL_CONTENT {
-            return Err(Error::Protocol(format!(
-                "asset download: HTTP {}",
-                resp.status()
-            )));
+            return Err(Error::answered(
+                resp.status().as_u16(),
+                format!("asset download: HTTP {}", resp.status()),
+            ));
         }
         let bytes = resp.bytes().await.map_err(failed)?;
         if bytes.len() as u64 != length {
@@ -1075,10 +1076,10 @@ impl AppleMusic {
             .await
             .map_err(|e| Error::Network(format!("asset download: {}", e.without_url())))?;
         if !resp.status().is_success() {
-            return Err(playback_error(format!(
-                "asset download: HTTP {}",
-                resp.status()
-            )));
+            return Err(Error::playback_answered(
+                resp.status().as_u16(),
+                format!("asset download: HTTP {}", resp.status()),
+            ));
         }
         Ok(resp)
     }
@@ -1102,16 +1103,20 @@ impl AppleMusic {
 }
 
 async fn json_body(resp: reqwest::Response, what: &str) -> Result<serde_json::Value> {
-    match resp.status().as_u16() {
+    let status = resp.status();
+    match status.as_u16() {
         401 | 403 => return Err(Error::NotSignedIn),
-        _ if !resp.status().is_success() => {
-            return Err(playback_error(format!("{what}: HTTP {}", resp.status())));
+        code if !status.is_success() => {
+            return Err(Error::playback_answered(
+                code,
+                format!("{what}: HTTP {status}"),
+            ));
         }
         _ => {}
     }
     resp.json()
         .await
-        .map_err(|e| Error::Protocol(format!("{what}: {e}")))
+        .map_err(|e| Error::Protocol(format!("{what}: {}", e.without_url())))
 }
 
 /// Entry points to this file's readers for the `cargo fuzz` targets, through

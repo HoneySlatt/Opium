@@ -7,6 +7,7 @@ import io.github.honeyslatt.opium.core.DownloadState
 import io.github.honeyslatt.opium.core.KeptAudio
 import io.github.honeyslatt.opium.core.KeptDownload
 import io.github.honeyslatt.opium.core.OpiumException
+import io.github.honeyslatt.opium.core.logWarning
 import io.github.honeyslatt.opium.core.model.ItemId
 import io.github.honeyslatt.opium.core.model.ProviderKind
 import io.github.honeyslatt.opium.core.model.Track
@@ -107,19 +108,25 @@ class Downloads(private val context: Context, private val core: Core, private va
 
     private val dir = File(context.filesDir, "downloads")
 
+    /** Why there are no downloads this run: shown, and said in the log. */
+    private fun cannotOpen(why: String) {
+        logWarning(why)
+        _failed.value = why
+    }
+
     /** The store, opened with its key; none, and why said, when it can't be this run. Never throws. */
     private suspend fun openStore(): io.github.honeyslatt.opium.core.Downloads? {
         val key = key() ?: return null
         return try {
             io.github.honeyslatt.opium.core.Downloads.open(core.session, dir.path, key, listener)
         } catch (e: OpiumException) {
-            _failed.value = e.message
+            cannotOpen(e.message ?: e.toString())
             null
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             // A fault in the core: said, never a crash.
-            _failed.value = "The downloads couldn't open (${e.javaClass.simpleName})"
+            cannotOpen("The downloads couldn't open (${e.javaClass.simpleName})")
             null
         }
     }
@@ -136,7 +143,7 @@ class Downloads(private val context: Context, private val core: Core, private va
             is DownloadsKeyStep.Use -> try {
                 Base64.decode(step.kept, Base64.NO_WRAP)
             } catch (e: IllegalArgumentException) {
-                _failed.value = "The downloads' key is damaged"
+                cannotOpen("The downloads' key is damaged")
                 null
             }
             is DownloadsKeyStep.MakeNew -> {
@@ -146,13 +153,13 @@ class Downloads(private val context: Context, private val core: Core, private va
                 core.vault.write(KEY, Base64.encodeToString(key, Base64.NO_WRAP)).fold(
                     { key },
                     {
-                        _failed.value = "The downloads couldn't keep their key; tried again at the next start"
+                        cannotOpen("The downloads couldn't keep their key; tried again at the next start")
                         null
                     },
                 )
             }
             is DownloadsKeyStep.Unavailable -> {
-                _failed.value = "The downloads couldn't read their key (${step.why}); tried again at the next start"
+                cannotOpen("The downloads couldn't read their key (${step.why}); tried again at the next start")
                 null
             }
         }

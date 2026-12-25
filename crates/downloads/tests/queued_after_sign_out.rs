@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use downloads::queue::{Downloading, Downloads, Fetched, Fetcher, KeptSong, Listener};
 use downloads::store::Store;
+use opium_core::NotReady;
 use opium_core::model::{ItemId, ProviderKind, Track};
 
 /// A fetch that never ends: the first song stays coming, the others waiting behind it.
@@ -15,7 +16,7 @@ struct Stalled;
 
 #[async_trait::async_trait]
 impl Fetcher for Stalled {
-    async fn fetch(&self, _: Track, _: bool) -> Result<Fetched, String> {
+    async fn fetch(&self, _: Track, _: bool) -> Result<Fetched, NotReady> {
         std::future::pending().await
     }
 }

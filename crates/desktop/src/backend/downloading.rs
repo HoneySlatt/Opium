@@ -11,6 +11,7 @@ pub use downloads::queue::{Downloading, KeptSong};
 use downloads::queue::{Fetched, Fetcher, Listener};
 use downloads::store::{Song, Store};
 use navidrome::Navidrome;
+use opium_core::NotReady;
 use opium_core::model::{ItemId, ProviderKind, Track};
 use soundcloud::SoundCloud;
 
@@ -40,7 +41,7 @@ struct Desktop(Mutex<Services>);
 
 #[async_trait::async_trait]
 impl Fetcher for Desktop {
-    async fn fetch(&self, track: Track, original: bool) -> Result<Fetched, String> {
+    async fn fetch(&self, track: Track, original: bool) -> Result<Fetched, NotReady> {
         let services = lock(&self.0).clone();
         fetch(services, track, original).await
     }
@@ -80,11 +81,13 @@ impl connect::Lender for Lends {
         original: bool,
     ) -> Result<(connect::Lent, Box<dyn std::io::Read + Send>), String> {
         let services = lock(&self.fetcher.0).clone();
+        let id = track.id.clone();
         let fetched = self
             .runtime
             .spawn(fetch(services, track, original))
             .await
-            .map_err(|e| e.to_string())??;
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.said_of("lend", &id))?;
         let song = fetched.song;
         let lent = connect::Lent {
             len: fetched.len,
@@ -129,7 +132,7 @@ impl Downloads {
                 },
             };
             if let Err(e) = &opened {
-                eprintln!("downloads: {e}");
+                tracing::warn!("{e}");
             }
             opening.opened(opened);
         });
@@ -185,7 +188,7 @@ impl Downloads {
 }
 
 /// Fetch `track` as playing it would, in stereo, to read it into the store.
-async fn fetch(services: Services, track: Track, original: bool) -> Result<Fetched, String> {
+async fn fetch(services: Services, track: Track, original: bool) -> Result<Fetched, NotReady> {
     let id = &track.id;
     let playable = match id.provider {
         ProviderKind::AppleMusic => {
@@ -200,7 +203,7 @@ async fn fetch(services: Services, track: Track, original: bool) -> Result<Fetch
         }
         ProviderKind::Navidrome => {
             let nd = services.navidrome.ok_or("Navidrome isn't connected")?;
-            Playable::Navidrome(nd.audio(id).await.map_err(|e| e.to_string())?)
+            Playable::Navidrome(nd.audio(id).await?)
         }
         ProviderKind::Opium => return Err("Opium has no songs of its own".into()),
         ProviderKind::Local => return Err("this song's file is on this computer already".into()),

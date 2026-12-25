@@ -118,7 +118,7 @@ impl ChromeLike {
         let resp = request
             .send()
             .await
-            .map_err(|e| Error::Network(format!("SoundCloud: {e}")))?;
+            .map_err(|e| Error::Network(format!("SoundCloud: {}", e.without_uri())))?;
         // The guard renews its cookie with its answers: the next change
         // carries the new one.
         let renewed = resp.headers().get_all("set-cookie").iter().find_map(|v| {
@@ -134,7 +134,7 @@ impl ChromeLike {
         let body = resp
             .text()
             .await
-            .map_err(|e| Error::Network(format!("SoundCloud: {e}")))?;
+            .map_err(|e| Error::Network(format!("SoundCloud: {}", e.without_uri())))?;
         Ok(Answer {
             status,
             guard_header,
@@ -168,7 +168,7 @@ impl soundcloud::Browser for ChromeLike {
             CHECK_WITHIN,
         )
         .await
-        .map_err(|e| Error::Protocol(format!("SoundCloud's check: {e}")))?;
+        .map_err(|e| Error::refused(format!("SoundCloud's check: {e}")))?;
         *cookie = self.profile_cookie().await;
         if let Some(fresh) = cookie.as_deref() {
             self.keep(fresh);

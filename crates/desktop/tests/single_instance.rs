@@ -187,6 +187,7 @@ fn first_instance(test: &str, delay: Duration) -> First {
         .env("XDG_CONFIG_HOME", &profile)
         .env("XDG_CACHE_HOME", profile.join("cache"))
         .env("XDG_DATA_HOME", profile.join("data"))
+        .env("XDG_STATE_HOME", profile.join("state"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

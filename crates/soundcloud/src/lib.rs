@@ -20,6 +20,7 @@ use opium_core::model::{
     Album, Artist, ArtistDetail, Collection, Cursor, FavouriteKind, Genre, ItemId, Page, Playlist,
     ProviderKind, SearchResults, Shelf, SongLinks, Track,
 };
+use opium_core::provider::without_query;
 use opium_core::{Error, Provider, Result};
 use serde::de::DeserializeOwned;
 
@@ -47,15 +48,27 @@ const RESCRAPE_EVERY: std::time::Duration = std::time::Duration::from_secs(600);
 const MAX_RETRY_AFTER: u64 = 10;
 
 fn slow_down() -> Error {
-    Error::Protocol("SoundCloud asks to slow down: try again in a few minutes".into())
+    Error::answered(
+        429,
+        "SoundCloud asks to slow down: try again in a few minutes",
+    )
+}
+
+/// What an error calls `path`, one of the API's or an address SoundCloud gave (the next page's, a
+/// stream's): without its query, which names the client; one of another host, which is signed, not
+/// at all (ADR-0078).
+fn asked(path: &str) -> &str {
+    if path.starts_with('/') || path.starts_with(API) {
+        without_query(path)
+    } else {
+        "an address SoundCloud gave"
+    }
 }
 
 /// SoundCloud's bot guard (DataDome) turned a change away, a like or a
 /// playlist: with a [`Browser`], after the check it asked for, if any.
 fn turned_away() -> Error {
-    Error::Protocol(
-        "SoundCloud's bot guard turned this away: try again, passing its check if asked".into(),
-    )
+    Error::refused("SoundCloud's bot guard turned this away: try again, passing its check if asked")
 }
 
 /// Whether an answer is the bot guard's refusal: its header says so, or,
@@ -201,7 +214,7 @@ impl SoundCloud {
     /// transcoding's), with `query` and the client id.
     async fn get_with<T: DeserializeOwned>(&self, path: &str, query: &[(&str, &str)]) -> Result<T> {
         let body = self.call(reqwest::Method::GET, path, query, None).await?;
-        serde_json::from_str(&body).map_err(|e| Error::Protocol(format!("{path}: {e}")))
+        serde_json::from_str(&body).map_err(|e| Error::Protocol(format!("{}: {e}", asked(path))))
     }
 
     /// A change on the API, with `body` as JSON when there is one; what it
@@ -240,6 +253,8 @@ impl SoundCloud {
             .browser
             .as_ref()
             .filter(|_| ours && method != reqwest::Method::GET);
+        let unreached =
+            |e: reqwest::Error| Error::Network(format!("{}: {}", asked(&url), e.without_url()));
         let (mut renewed, mut rescraped, mut waited) = (false, false, false);
         loop {
             let client_id = self.client_id();
@@ -247,7 +262,7 @@ impl SoundCloud {
             let (status, guard_header, retry_after, text) = match browser {
                 Some(browser) => {
                     let mut full = reqwest::Url::parse(&url)
-                        .map_err(|e| Error::Protocol(format!("{url}: {e}")))?;
+                        .map_err(|e| Error::Protocol(format!("{}: {e}", asked(&url))))?;
                     full.query_pairs_mut()
                         .append_pair("client_id", &client_id)
                         .extend_pairs(query);
@@ -288,7 +303,7 @@ impl SoundCloud {
                         .header("Referer", format!("{WEB}/"))
                         .send()
                         .await
-                        .map_err(|e| Error::Network(format!("{url}: {}", e.without_url())))?;
+                        .map_err(unreached)?;
                     let status = resp.status().as_u16();
                     let guard_header = resp.headers().contains_key("x-dd-b");
                     let retry_after = resp
@@ -297,9 +312,7 @@ impl SoundCloud {
                         .and_then(|v| v.to_str().ok())
                         .and_then(|v| v.trim().parse::<u64>().ok());
                     let text = if (200..300).contains(&status) {
-                        resp.text()
-                            .await
-                            .map_err(|e| Error::Network(format!("{url}: {}", e.without_url())))?
+                        resp.text().await.map_err(unreached)?
                     } else {
                         String::new()
                     };
@@ -327,7 +340,7 @@ impl SoundCloud {
                 }
                 429 => return Err(slow_down()),
                 s if !(200..300).contains(&s) => {
-                    return Err(Error::Protocol(format!("{url}: HTTP {s}")));
+                    return Err(Error::answered(s, format!("{}: HTTP {s}", asked(&url))));
                 }
                 _ => return Ok(text),
             }
@@ -391,10 +404,10 @@ impl SoundCloud {
             400 | 401 => return Err(Error::NotSignedIn),
             403 if resp.headers().contains_key("x-dd-b") => return Err(turned_away()),
             _ if !resp.status().is_success() => {
-                return Err(Error::Protocol(format!(
-                    "SoundCloud sign-in: HTTP {}",
-                    resp.status()
-                )));
+                return Err(Error::answered(
+                    resp.status().as_u16(),
+                    format!("SoundCloud sign-in: HTTP {}", resp.status()),
+                ));
             }
             _ => {}
         }
@@ -420,10 +433,10 @@ impl SoundCloud {
             .await
             .map_err(|e| Error::Network(format!("SoundCloud stream: {}", e.without_url())))?;
         if !resp.status().is_success() {
-            return Err(Error::Protocol(format!(
-                "SoundCloud stream: HTTP {}",
-                resp.status()
-            )));
+            return Err(Error::answered(
+                resp.status().as_u16(),
+                format!("SoundCloud stream: HTTP {}", resp.status()),
+            ));
         }
         let content_type = resp
             .headers()
@@ -1368,6 +1381,120 @@ mod write_paths {
             .build()
             .unwrap();
         soundcloud
+    }
+
+    /// Answers each change with a status, the bot guard's header or not, and a body.
+    struct Answering(u16, bool, &'static str);
+
+    #[async_trait]
+    impl Browser for Answering {
+        async fn send(&self, _change: Change) -> Result<Answer> {
+            Ok(Answer {
+                status: self.0,
+                guard_header: self.1,
+                body: self.2.into(),
+            })
+        }
+    }
+
+    /// The kinds of failed changes and of a read out of reach; none names the client id, the token
+    /// or what was searched (ADR-0078).
+    #[tokio::test]
+    async fn each_failure_is_told_as_its_kind_without_the_address_asked() {
+        for (answer, kind, said) in [
+            (
+                Answering(200, false, "<html>"),
+                "not understood",
+                "unexpected response: playlists: ",
+            ),
+            (
+                Answering(400, false, ""),
+                "not understood",
+                "unexpected response: https://api-v2.soundcloud.com/playlists: HTTP 400",
+            ),
+            (
+                Answering(403, true, ""),
+                "refused",
+                "unexpected response: SoundCloud's bot guard turned this away: ",
+            ),
+            (
+                Answering(404, false, ""),
+                "not found",
+                "unexpected response: https://api-v2.soundcloud.com/playlists: HTTP 404",
+            ),
+            (
+                Answering(503, false, ""),
+                "service unavailable",
+                "unexpected response: https://api-v2.soundcloud.com/playlists: HTTP 503",
+            ),
+        ] {
+            let status = answer.0;
+            let mut soundcloud = offline(Arc::default());
+            soundcloud.browser = Some(Arc::new(answer));
+            let error = soundcloud.create_playlist("mine", "", &[]).await;
+            let error = error.unwrap_err();
+            assert_eq!(error.kind(), kind, "{status}: {error}");
+            assert!(error.to_string().starts_with(said), "{status}: {error}");
+            assert_says_no_secret(&error);
+        }
+        assert_eq!(slow_down().kind(), "rate limited");
+
+        let soundcloud = offline(Arc::default());
+        let next = Cursor(format!(
+            "{API}/users/42/track_likes?offset=1&client_id={}",
+            "a".repeat(32)
+        ));
+        for error in [
+            soundcloud.search("words of mine").await.unwrap_err(),
+            soundcloud.library_tracks(Some(&next)).await.unwrap_err(),
+        ] {
+            assert_eq!(error.kind(), "offline", "{error}");
+            assert_says_no_secret(&error);
+        }
+    }
+
+    /// A stream's address is signed: only its status is said.
+    #[tokio::test]
+    async fn a_stream_that_fails_is_told_by_its_kind_without_its_address() {
+        let soundcloud = signed_in(Arc::default());
+        for (status, kind) in [
+            ("403 Forbidden", "refused"),
+            ("404 Not Found", "not found"),
+            ("503 Service Unavailable", "service unavailable"),
+        ] {
+            let url = crate::client_id::tests::answering_once(status);
+            let error = soundcloud.public_bytes(&url).await.unwrap_err();
+            assert_eq!(error.kind(), kind);
+            assert_eq!(
+                error.to_string(),
+                format!("unexpected response: SoundCloud stream: HTTP {status}")
+            );
+        }
+    }
+
+    fn assert_says_no_secret(error: &Error) {
+        let said = error.to_string();
+        for never in ["client_id", &"a".repeat(32), "a-token", "words", "offset"] {
+            assert!(!said.contains(never), "{said}");
+        }
+    }
+
+    #[test]
+    fn an_error_names_what_was_asked_without_its_query() {
+        for (path, named) in [
+            ("/tracks/1", "/tracks/1"),
+            ("/search?q=words", "/search"),
+            (
+                "https://api-v2.soundcloud.com/me/x?client_id=1",
+                "https://api-v2.soundcloud.com/me/x",
+            ),
+            (
+                "https://cf-media.sndcdn.com/a?Signature=1",
+                "an address SoundCloud gave",
+            ),
+        ] {
+            assert_eq!(asked(path), named);
+        }
     }
 
     /// `result` is a refusal that names `id`, and `browser` was sent nothing.

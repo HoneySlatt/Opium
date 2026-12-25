@@ -1,11 +1,14 @@
 package io.github.honeyslatt.opium.data
 
 import android.content.Context
+import android.os.Build
 import io.github.honeyslatt.opium.core.OpiumException
 import io.github.honeyslatt.opium.core.Session
 import io.github.honeyslatt.opium.core.SignedInWrite
 import io.github.honeyslatt.opium.core.TokenKeeper
+import io.github.honeyslatt.opium.core.logWarning
 import io.github.honeyslatt.opium.core.model.ProviderKind
+import io.github.honeyslatt.opium.core.startLog
 import io.github.honeyslatt.opium.ui.theme.Appearance
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +38,11 @@ val SOURCES = SERVICES + ProviderKind.LOCAL
  * sign-ins (in the vault) and the settings.
  */
 class Core(context: Context) {
+    init {
+        // Before the core's first call here, so that what goes wrong in it is said (ADR-0093).
+        startLog(File(context.filesDir, "log").path, "Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}")
+    }
+
     private val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java)
 
     /** On mobile data (or another network that counts what it carries) now. */
@@ -43,7 +51,7 @@ class Core(context: Context) {
     /**
      * Before anything of the app's is read or written: the core refuses files a newer Opium wrote
      * (an older app put over a newer one from a computer), and the app stops there, its files as
-     * they were, why in Android's log (ADR-0087).
+     * they were, why in Opium's log and in Android's (ADR-0087).
      */
     val session = Session().apply {
         try {
@@ -254,6 +262,7 @@ class Core(context: Context) {
      * or the service's older one, kept before, and uses that.
      */
     private fun notKept(kind: ProviderKind, error: Throwable): Connection {
+        logWarning("$kind: couldn't keep the sign-in (${error.javaClass.simpleName}: ${error.message})")
         session.disconnect(kind)
         return Connection.Failed("Couldn’t keep the sign-in on this phone (${error.javaClass.simpleName}); try again")
             .also { connections.getValue(kind).value = it }
@@ -320,9 +329,9 @@ class Core(context: Context) {
         }
     }
 
-    /** A sign-in renewed but not kept, written to the system's log: nothing else can tell. */
+    /** A sign-in renewed but not kept, said in the log: nothing else can tell. */
     private fun notRenewed(service: String, error: Throwable) {
-        android.util.Log.w("Opium", "$service: couldn't keep the renewed sign-in (${error.javaClass.simpleName}: ${error.message})")
+        logWarning("$service: couldn't keep the renewed sign-in (${error.javaClass.simpleName}: ${error.message})")
     }
 
     private suspend fun connect(kind: ProviderKind): Connection {
@@ -333,12 +342,15 @@ class Core(context: Context) {
             SignInStep.NotSignedIn -> return Connection.Off.also { state.value = it }
             // Gone for good (its key lost, as after a restore): signed out, and told so.
             SignInStep.SignInAgain -> {
+                logWarning("$kind: the kept sign-in can't be read any more, and is deleted")
                 vault.delete(kind.vaultName)
                 return Connection.Failed("Sign in again").also { state.value = it }
             }
             // Not readable now: kept, and tried again with the network or at the next start.
-            is SignInStep.TryLater ->
+            is SignInStep.TryLater -> {
+                logWarning("$kind: couldn't read the kept sign-in (${step.why})")
                 return Connection.Failed("Couldn’t read the sign-in kept on this phone (${step.why})").also { state.value = it }
+            }
             is SignInStep.Use -> step.kept
         }
         return attempt(kind, signOuts) {
@@ -373,6 +385,7 @@ class Core(context: Context) {
         } catch (e: Exception) {
             // Unforeseen (a kept sign-in that doesn't parse, a fault in the core): failed, never
             // a crash. Its message is left out: it may quote the sign-in.
+            logWarning("$kind: couldn't sign in (${e.javaClass.simpleName})")
             Connection.Failed("Couldn’t sign in (${e.javaClass.simpleName})")
         }
         // Signed out of meanwhile: off, as the sign-out left it.

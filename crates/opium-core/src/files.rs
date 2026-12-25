@@ -54,7 +54,7 @@ const PARTIAL_NAMES_TRIED: usize = 8;
 /// link to the old file keeps the old bytes. The folder must exist. Its
 /// flush, last, is not an error when it fails: `path` is whole either way,
 /// though a power cut may then bring the old file back. The first such
-/// failure in the process is said on standard error, naming the folder.
+/// failure in the process is said in the log, naming the folder.
 ///
 /// # Errors
 ///
@@ -103,8 +103,8 @@ fn write_whole_with(
         // Said once: a file system that can't flush a folder fails every time.
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| {
-            eprintln!(
-                "opium: the folder {} couldn't be put on disk ({e}): what is written there is \
+            tracing::warn!(
+                "the folder {} couldn't be put on disk ({e}): what is written there is \
                  whole, but a power cut may bring back the files before (said once)",
                 folder.display()
             );

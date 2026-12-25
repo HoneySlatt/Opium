@@ -36,6 +36,8 @@ synced = { path = "../synced" }
 downloads = { path = "../downloads", features = ["keyring"] }
 # `setrlimit`, for no core dump (`exit`).
 libc = "0.2.191"
+logging = { path = "../logging" }
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 # Its local fake server, for the sign-out tests of `backend`.

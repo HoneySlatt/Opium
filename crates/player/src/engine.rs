@@ -279,6 +279,9 @@ impl Engine {
     }
 
     fn emit(&self, event: Event) {
+        if let Event::Error { message, .. } = &event {
+            tracing::warn!("{message}");
+        }
         if !self.shared.retired() {
             let _ = self.events.send(event);
         }

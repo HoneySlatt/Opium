@@ -20,6 +20,8 @@ use std::time::Instant;
 const MADE_UP_KEY_ID: [u8; 16] = *b"opium-probe-key!";
 
 fn main() -> ExitCode {
+    // What the crates say goes to standard error, as in the app.
+    logging::start(None, true, "an example");
     println!("candidates:");
     for candidate in widevine::cdm_candidates() {
         let version = candidate.version.as_deref().unwrap_or("no version");

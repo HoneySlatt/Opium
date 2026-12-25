@@ -20,6 +20,7 @@ spake2 = "0.4"
 synced = { path = "../synced" }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros"] }
 uniffi = { version = "0.32.2", optional = true }
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 
 [features]
 # The devices and what they say, as the Android app's Kotlin sees them.

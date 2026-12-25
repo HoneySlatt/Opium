@@ -204,7 +204,7 @@ fn toml_version(bytes: &[u8]) -> u32 {
 /// What `parse` makes of the bytes of the file at `path`, a JSON one read up
 /// to version `known`; `None` when there is none, or it can't be read. One
 /// that `parse` doesn't take is put aside as `<path>.bad`, or the first of
-/// `.bad.1`, `.2`… free, and said on standard error; a newer Opium's is left
+/// `.bad.1`, `.2`… free, and said in the log; a newer Opium's is left
 /// alone, as [`write()`] leaves it.
 pub fn read<T>(path: &Path, known: u32, parse: impl FnOnce(&[u8]) -> Option<T>) -> Option<T> {
     let bytes = std::fs::read(path).ok()?;
@@ -216,13 +216,13 @@ pub fn read<T>(path: &Path, known: u32, parse: impl FnOnce(&[u8]) -> Option<T>) 
         let mut bad = path.as_os_str().to_owned();
         bad.push(".bad");
         match put_aside(path, Path::new(&bad)) {
-            Ok(aside) => eprintln!(
-                "opium: {} doesn't read: put aside as {}",
+            Ok(aside) => tracing::warn!(
+                "{} doesn't read: put aside as {}",
                 path.display(),
                 aside.display()
             ),
-            Err(e) => eprintln!(
-                "opium: {} doesn't read, and can't be put aside: {e}",
+            Err(e) => tracing::warn!(
+                "{} doesn't read, and can't be put aside: {e}",
                 path.display()
             ),
         }
@@ -255,8 +255,8 @@ pub fn write(path: &Path, bytes: &[u8], mode: Mode, version: u32) -> io::Result<
         let _ = std::fs::remove_file(&copy);
         return Err(e);
     }
-    eprintln!(
-        "opium: {} goes from version {there} of its format to version {version}; as it was, it \
+    tracing::info!(
+        "{} goes from version {there} of its format to version {version}; as it was, it \
          is kept as {}",
         path.display(),
         copy.display()

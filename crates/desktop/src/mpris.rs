@@ -311,12 +311,12 @@ impl Mpris {
                     let server = match Server::new("opium", imp).await {
                         Ok(server) => server,
                         Err(e) => {
-                            eprintln!("media controls unavailable: {e}");
+                            tracing::warn!("media controls unavailable: {e}");
                             return;
                         }
                     };
                     if let Err(e) = keep_the_name(server.connection()).await {
-                        eprintln!("media controls unavailable: {e}");
+                        tracing::warn!("media controls unavailable: {e}");
                         return;
                     }
                     on_the_bus_now.store(true, std::sync::atomic::Ordering::Release);

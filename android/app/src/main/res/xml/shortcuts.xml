@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a long press on Opium's icon offers. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="share-log"
+        android:icon="@mipmap/ic_share_log"
+        android:shortcutShortLabel="@string/share_log"
+        android:shortcutLongLabel="@string/share_log_long">
+        <intent
+            android:action="android.intent.action.SEND"
+            android:targetPackage="io.github.honeyslatt.opium"
+            android:targetClass="io.github.honeyslatt.opium.ShareLog" />
+    </shortcut>
+</shortcuts>

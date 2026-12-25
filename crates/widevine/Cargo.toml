@@ -9,3 +9,8 @@ cc = "1.10.0"
 
 [dependencies]
 thiserror = "2.0.21"
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+# The examples say the host's lines on standard error.
+logging = { path = "../logging" }

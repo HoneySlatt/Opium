@@ -16,8 +16,8 @@ bindings for Rust ([ADR-0075](adr/0075-the-android-app.md)). Everything is one C
 
 | Layer | Crates | What it does |
 |---|---|---|
-| Model | `opium-core` | What a song, an album, a service and a queue are; no network, no window |
-| Tools | `cenc`, `widevine`, `browser-signin`, `lyrics` | Protected files, the browser's CDM (the module that decrypts them), the sign-in through a browser, the lyrics sites |
+| Model | `opium-core` | What a song, an album, a service, its errors and a queue are; no network, no window |
+| Tools | `cenc`, `widevine`, `browser-signin`, `lyrics`, `logging` | Protected files, the browser's CDM (the module that decrypts them), the sign-in through a browser, the lyrics sites, the log |
 | Services | `apple-music`, `soundcloud`, `navidrome`, `local`, joined by `services` | Each implements `opium_core::Provider`; `services` makes them one library |
 | Kept and shared | `downloads`, `synced`, `connect` | Downloads sealed (encrypted with the app's own key), what the user's devices share, and how they talk |
 | Desktop | `player`, `motion`, `desktop`, then `app-desktop`, the window | The sound through PipeWire, the workings without a toolkit, the drawing |
@@ -44,8 +44,8 @@ recovery](#limits-and-recovery).
 ### The core, shared by both apps
 
 - **`crates/opium-core`**: the model (`model.rs`: tracks, albums, artists, playlists, stations,
-  `ItemId` with its `ProviderKind`), the `Provider` trait every service implements
-  (`provider.rs`), the play queue and its `Handoff` (`queue.rs`), the best-copy matching
+  `ItemId` with its `ProviderKind`), the `Provider` trait every service implements and the kinds of
+  its errors (`provider.rs`, [ADR-0092](adr/0092-the-errors-kinds.md)), the play queue and its `Handoff` (`queue.rs`), the best-copy matching
   (`dedupe.rs`, [ADR-0007](adr/0007-one-library-and-the-best-copy.md)), themes
   (`theme.rs` and `assets/themes/`, [ADR-0071](adr/0071-themes-and-the-interface.md)),
   cover palettes and colour maths, `Growing`, a reader of a file still downloading, and `files`:
@@ -75,6 +75,9 @@ recovery](#limits-and-recovery).
   the library is in a file of its own (`added.rs`), as no scan finds it again.
 - **`crates/lyrics`**: LRCLIB, NetEase Cloud Music and KuGou, and the LRC format
   ([ADR-0084](adr/0084-the-lyrics-word-by-word-from-apple-music-alone.md)).
+- **`crates/logging`**: the log ([ADR-0093](adr/0093-the-log.md)). The crates say their lines through
+  `tracing`, and know nothing of it; it takes out of each what looks like a secret (`clean.rs`) and
+  writes it in two files of bounded size (`files.rs`).
 - **`crates/services`**: the services and files as one: an item goes to its own service, a search
   to all, and what several have shows once; and each service's count of sign-outs (`SignOuts`).
 - **`crates/cenc`**: encrypted fragmented MP4 (ISO BMFF and CENC), written from
@@ -123,7 +126,7 @@ recovery](#limits-and-recovery).
   ([ADR-0019](adr/0019-the-workings-apart-from-the-drawing.md)): `backend` (the services and the
   player's sources on a tokio runtime, `Request`/`Reply`, and `backend/downloading.rs`), `settings`,
   `cache` (the library as last read), `covers` (covers on disk, their signing and fetch queue),
-  `folders` (the config, cache and data folders, as XDG says), `instance` (the file lock that keeps
+  `folders` (the config, cache, data and state folders, as XDG says), `log` (starts the log), `instance` (the file lock that keeps
   one Opium per profile) and `mpris` (media controls, and what a second start hands to the running
   one, over the session bus; [ADR-0081](adr/0081-one-instance-per-profile.md) for both),
   `devices` (Opium Connect on the desktop), `soundcloud_browser`, `palette`, `exit`
@@ -154,7 +157,7 @@ recovery](#limits-and-recovery).
 Arrows read "depends on". No cycles; development-only dependencies are left out.
 
 ```
-opium-core, cenc, widevine, browser-signin, player, motion    (none in the workspace)
+opium-core, cenc, widevine, browser-signin, player, motion, logging    (none in the workspace)
 lyrics, synced, navidrome, downloads ──► opium-core
 local                                ──► opium-core, lyrics
 apple-music, soundcloud              ──► opium-core, browser-signin, cenc, widevine
@@ -162,10 +165,10 @@ connect                              ──► opium-core, synced
 services                             ──► opium-core, apple-music, soundcloud, navidrome, local
 
 desktop     ──► opium-core, apple-music, soundcloud, navidrome, local, lyrics, services,
-                browser-signin, widevine, player, connect, synced, downloads (keyring)
+                browser-signin, widevine, player, connect, synced, downloads (keyring), logging
 app-desktop ──► desktop, and the same crates directly
 opium-ffi   ──► opium-core (ffi), apple-music, soundcloud, navidrome, local, lyrics, services,
-                connect (ffi), synced, downloads
+                connect (ffi), synced, downloads, logging
 ```
 
 Rules that keep it so:
@@ -173,6 +176,8 @@ Rules that keep it so:
 - Only `app-desktop` names egui types; `desktop` and everything below it know no toolkit.
 - Nothing `opium-ffi` depends on may need the desktop: `player`, `motion`, `desktop` and
   `app-desktop` stay out of the phone's build, and `widevine` builds no C++ for Android.
+- Only the two programs' crates, `desktop` and `opium-ffi`, start the log, and the examples of the others,
+  which otherwise name `tracing` alone.
 - The service crates (`apple-music`, `soundcloud`, `navidrome`, `local`) depend on `opium-core`,
   the leaf crates and `lyrics` only (`local` reads `.lrc` files through it), never on each other
   nor on `services`.
@@ -185,7 +190,7 @@ Rules that keep it so:
    and takes the profile's lock (`desktop::instance`, a lock on a file,
    [ADR-0081](adr/0081-one-instance-per-profile.md)): held by a running Opium, it hands that one the
    files named on the command line, or raises it, over the session bus (`desktop::mpris`), and
-   exits. Then it sweeps the partial files a crash left (`backend::sweep_partials`).
+   exits. Then it starts the log (`desktop::log`) and sweeps the partial files a crash left (`backend::sweep_partials`).
 2. eframe opens the window; `App::new` loads the settings, resolves the theme, opens the shared
    state (`synced::Kept`), starts Opium Connect (`devices::Devices::start`), starts the backend
    with a `Wake` made from egui's context, then the player and the MPRIS server.
@@ -269,7 +274,7 @@ up, what a newer profile meets and which files carry none are decided in
 [ADR-0087](adr/0087-the-files-formats-and-versions.md). *Rebuilt* says whether Opium can make the file
 again without losing anything of the user's.
 
-**On the computer**, in the [three folders](../CONTRIBUTING.md#environment):
+**On the computer**, in the [four folders](../CONTRIBUTING.md#environment):
 
 | File | Holds | Owner | Rebuilt | Version |
 |---|---|---|---|---|
@@ -291,6 +296,7 @@ again without losing anything of the user's.
 | Cache: `exit.log` | The exits that hung | `desktop::exit` | No use after | none: text |
 | Data: `downloads/manifest.json` | What is downloaded | `downloads` | No | 1 |
 | Data: `downloads/*.sealed`, `*.part` | The songs; one on its way | `downloads` | By downloading | Its own, in its header |
+| State: `opium.log`, `opium.1.log` | What went wrong, for a report; the older file | `logging` | No use after | none: text |
 
 A song whose tags are being written has its new copy beside it, `.opium-tags-<id>`, until it is
 renamed over it.
@@ -307,6 +313,7 @@ renamed over it.
 | `themes/*.toml` | The user's themes, imported or shared by the desktop | `data/Themes.kt` | No | none: the user's own files |
 | Android's preferences, "opium" | The settings | `data/` | No | none: Android's, key by key |
 | `tag-writes/`, out of Android's backup | A tag's write under way; an original that could not be put back, `<id>.kept`, which stays | `local::tag_writes` | No | In its first line |
+| `log/opium.log`, `log/opium.1.log`; cache: `shared/opium-log.txt` | As on the computer; the copy last shared | `logging`; `ShareLog.kt` | No use after | none: text |
 | The web view's data | SoundCloud's and Apple's pages, cookies among them | Android | By signing in | none: Android's |
 | Cache: covers, the car's covers, covers' colours | Pictures and colours | `playback/`, `ui/`, Coil | Yes | none |
 
@@ -341,6 +348,8 @@ where the code falls short of them is in the [known debt](debt.md).
   warm and fetches are called off, every fetch of the service under way is answered as failed,
   and its lists are sent empty, after anything it sent before. Turning a service off counts
   nothing ([ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md)).
+- **The log** belongs to `logging`, behind one lock: a line is written whole by the thread that says it.
+  Its folder belongs to the process that holds the profile.
 - **The CDM** belongs to its one thread, `cdm`; everything else sends it requests.
 - **The shared state** belongs to `synced::Kept`, behind its lock; its merge ignores order and
   repetition, and a deletion is final (`crates/synced/src/tests.rs`).
@@ -358,7 +367,7 @@ where the code falls short of them is in the [known debt](debt.md).
 
 ## Limits and recovery
 
-- **Bounded**: the history keeps 100 songs (`KEPT` in `crates/synced/src/history.rs`); a Connect
+- **Bounded**: the log keeps two files of 1 MiB, a line 4 KiB (`crates/logging`); the history keeps 100 songs (`KEPT` in `crates/synced/src/history.rs`); a Connect
   device sends the shared state in messages of at most 4 MiB, and takes in one of at most 32 MiB
   once encrypted, 64 KiB before (`crates/connect/src/wire.rs`); the downloads' queue keeps one song
   at a time, one more being fetched; what another device sends is written to disk within 5 s of its
@@ -374,6 +383,9 @@ where the code falls short of them is in the [known debt](debt.md).
 - **Not bounded yet**: Connect's sender queues a whole sync before writing it; one thread per cover
   file; a failed service retried every minute; a connect kept alive by a server with no overall
   deadline ([debt](debt.md)).
+- **A write that fails** is said in the log, and Opium goes on with what it holds in memory; but for a
+  cover, a cache read again when it is needed. The log's own are said nowhere, but
+  for a folder it can't open, on standard error.
 - **After a crash**: partial files are swept at start; a file that does not read is put aside as
   `<name>.bad` (`manifest.corrupt.json` for the downloads' manifest, whose songs still on disk
   return to the list at the next opening; it is then renamed `manifest.read-back.json`), never written over; the exit watch ends a hung exit ([ADR-0082](adr/0082-the-exit-watch-without-a-core-dump.md)).

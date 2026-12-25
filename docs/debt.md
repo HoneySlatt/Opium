@@ -16,11 +16,22 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   gave each topic one ADR changed no code. Each opens on the one in force, by its status; a change
   that touches such a comment names that one.
 
-- **A failed request still prints the address asked**: SoundCloud's changes, with the web player's
-  client id (`crates/desktop/src/soundcloud_browser.rs`), which
-  [ADR-0078](adr/0078-secrets-and-what-is-kept-on-disk.md) says they do not, and Apple Music's, with
-  the words searched (`crates/apple-music/src/lib.rs`, `motion.rs`, `radio.rs`). No user's token was
-  found in it. For the PLAN's *Errors and the log*, which strips secrets in one place.
+- **Left by *Errors and the log*** ([its review](history.md#errors-and-the-log-done-on-2026-12-25)):
+  - a panic goes to standard error alone, so nowhere on the phone: for the crash report, an idea in the
+    [PLAN](PLAN.md#ideas);
+  - the kinds "subscription needed", "not in the user's country" and "refused" were seen on fakes only,
+    never on the real services, and Apple Music never gives the first two;
+  - `soundcloud` has no local server to stand for its API in tests, as `apple-music` has: the kinds of a
+    failed renewal, of a licence and of an original file, and the fall-back from that file to the stream,
+    are untested;
+  - an error of the desktop's player names no song in the log: only the frozen window knows which one plays;
+  - of the writes whose failure is said, tests hold only those of SoundCloud's and Navidrome's sign-ins: the
+    pairings', the shared state's, the settings' and the caches' could fall silent again;
+  - two tests older than the milestone's can fail on a machine under a heavy load:
+    `a_launch_while_another_starts_finds_it` (`crates/desktop/tests/single_instance.rs`), which waits a fixed
+    100 ms, and those of `synced` that read a file after `flush`, which waits 3 s at most;
+  - the phone's Kotlin says in the log what fails in the vault, in playing and in opening the downloads;
+    what else it catches and drops (`runCatching`, in `data/` and `playback/`) stays unsaid.
 
 - **CI compiles clippy and rustfmt at every run**, 9 to 10 minutes of the warm `check` job's
   [19, for a budget of 20](measurements.md#rust-199-against-1100-rust-1100-2026-12-24): nixpkgs'
@@ -36,8 +47,6 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   - the phone's browser sign-ins note the count of sign-outs as the token arrives, not as the page
     opens, which only the frozen `ui/` could say;
   - a device forgotten before that milestone keeps, where it was forgotten, the devices it introduced;
-  - the phone's log, of the devices forgotten and of a device whose Opium is behind, goes nowhere: the phone has no log yet (the
-    PLAN's *Errors and the log*);
   - not checked: a sign-out while the desktop's browser sign-in is still open, whose browser may
     write its profile back after the deletion.
   - two tests not written, the owner's choice of 2026-12-24: Kotlin's `Core` under a sign-out on
@@ -263,7 +272,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   licence can take; which FFmpeg the packages link is decided at Stage 2.
 
 - **Found by the [architecture audit](audits/2026-11-16-architecture.md#before-the-first-release)**,
-  before 0.1.0 makes them permanent. Taken up by the PLAN: error kinds and the log (A5, A6) in *Errors and the log*. Left for Stage 2: the desktop's id set in the code and
+  before 0.1.0 makes them permanent. Left for Stage 2: the desktop's id set in the code and
   the packages ([ADR-0049](adr/0049-the-apps-names-and-its-desktop-id.md), A4); the code of conduct
   and SPDX headers (A7); CONTRIBUTING split between what every contributor needs and the owner's
   machine (D3); what a contributor proves with fakes and what the owner checks (D6).
@@ -273,8 +282,8 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   stage:
   - in the PLAN: Kotlin's cancellations that never reach Rust (SEC-6), weighed in *Final sign-outs*
     and left to *The shared layer's design*: a sign-out voids their effects, but their work runs on
-    to its end; silent writes,
-    sentences for errors, nothing logged on the phone (ERR-1 to ERR-3) in *Errors and the log*; no
+    to its end; the
+    desktop's replies, which carry an error's text and not its kind (what is left of ERR-3), and no
     application layer and services' abilities by matches (ARC-1, ARC-2) in *The shared layer's
     design*;
   - at Stage 5, with the shared layer: replies applied as they arrive (ARC-3), a dead backend unseen

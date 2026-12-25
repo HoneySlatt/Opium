@@ -11,6 +11,7 @@ pub mod devices;
 pub mod exit;
 pub mod folders;
 pub mod instance;
+pub mod log;
 pub mod mpris;
 pub mod palette;
 pub mod settings;

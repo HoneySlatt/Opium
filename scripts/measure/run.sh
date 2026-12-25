@@ -3,7 +3,7 @@
 #
 #   scripts/measure/run.sh <profile-dir> [VAR=value...]
 #
-# The profile's config, cache and data folders are <profile-dir>/{config,cache,data}. The session
+# The profile's config, cache, data and state folders are <profile-dir>/{config,cache,data,state}. The session
 # bus is pointed nowhere, so no MPRIS or keyring runs (CONTRIBUTING.md, "What the folders do not
 # redirect"); the profile's own lock keeps one instance on it. No Widevine CDM is loaded unless
 # WIDEVINE_CDM names one (a path that does not exist by default), as the search would otherwise
@@ -17,5 +17,5 @@ profile=$1
 shift
 : "${WAYLAND_DISPLAY:?set WAYLAND_DISPLAY, or run inside agent-headless (CONTRIBUTING.md, \"Measuring\")}"
 exec env XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache" \
-    XDG_DATA_HOME="$profile/data" DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent \
-    WIDEVINE_CDM="${WIDEVINE_CDM:-/nonexistent}" "$@" "${OPIUM_BIN:-target/release/opium}"
+    XDG_DATA_HOME="$profile/data" XDG_STATE_HOME="$profile/state" \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent WIDEVINE_CDM="${WIDEVINE_CDM:-/nonexistent}" "$@" "${OPIUM_BIN:-target/release/opium}"

@@ -174,7 +174,7 @@ Put to the owner one at a time on 2026-11-16, each decided the same day:
 2. **The desktop's id (A4)**: `io.github.honeyslatt.Opium`, from Stage 2
    ([ADR-0049](../adr/0049-the-apps-names-and-its-desktop-id.md)).
 3. **Errors and the log (A5, A6)**: a milestone during the wait, after the formats, on `tracing`
-   ([PLAN](../PLAN.md#errors-and-the-log)).
+   ([the milestone](../history.md#errors-and-the-log-done-on-2026-12-25)).
 4. **Contributions (A7)**: GitHub's terms alone, no DCO nor agreement
    ([ADR-0050](../adr/0050-contributions-under-githubs-terms-alone.md)); `SECURITY.md` and the
    templates for issues and pull requests now, the code of conduct and SPDX headers at Stage 2. A8

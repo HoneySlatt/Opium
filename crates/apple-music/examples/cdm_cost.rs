@@ -71,6 +71,8 @@ mod cdm {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // What the crates say goes to standard error, as in the app.
+    logging::start(None, true, "an example");
     let mut args = std::env::args().skip(1);
     let song = args
         .next()

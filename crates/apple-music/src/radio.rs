@@ -252,17 +252,25 @@ impl Licensing {
             .json(&body)
             .send()
             .await
-            .map_err(|e| Error::Network(format!("radio licence: {e}")))?;
+            .map_err(|e| Error::Network(format!("radio licence: {}", e.without_url())))?;
         let status = resp.status();
-        let json: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| Error::Protocol(format!("radio licence ({status}): {e}")))?;
+        let json: serde_json::Value = resp.json().await.map_err(|e| {
+            Error::answered(
+                status.as_u16(),
+                format!("radio licence ({status}): {}", e.without_url()),
+            )
+        })?;
         json["license"]
             .as_str()
             .and_then(|l| STANDARD.decode(l).ok())
             .ok_or_else(|| {
-                Error::Playback(format!("the radio licence was refused ({status}): {json}"))
+                // Its code, but not the answer whole, which may hold a licence.
+                let code = json["errorCode"].as_i64();
+                let code = code.map_or(String::new(), |code| format!(", errorCode {code}"));
+                Error::playback_answered(
+                    status.as_u16(),
+                    format!("the radio licence was refused ({status}{code})"),
+                )
             })
     }
 }
@@ -470,15 +478,15 @@ impl AppleMusic {
         // Said without the address: a station's is signed, and the message
         // is shown and screenshotted into bug reports.
         let failed = |e: reqwest::Error| Error::Network(format!("station: {}", e.without_url()));
-        self.http
-            .get(url)
-            .send()
-            .await
-            .and_then(|r| r.error_for_status())
-            .map_err(failed)?
-            .text()
-            .await
-            .map_err(failed)
+        let answer = self.http.get(url).send().await.map_err(failed)?;
+        let status = answer.status();
+        if !status.is_success() {
+            return Err(Error::playback_answered(
+                status.as_u16(),
+                format!("station: HTTP {status}"),
+            ));
+        }
+        answer.text().await.map_err(failed)
     }
 
     /// Where `station` streams, and its key server.
@@ -514,7 +522,7 @@ impl AppleMusic {
         let asset = &assets["results"]["assets"][0];
         let master_url = asset["url"]
             .as_str()
-            .ok_or_else(|| Error::Playback(format!("the station has no stream: {assets}")))?;
+            .ok_or_else(|| Error::Playback("the station has no stream".into()))?;
         Ok(LiveAsset {
             master: master_url.to_owned(),
             // The licence asks with the user's token: only of Apple.

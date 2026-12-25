@@ -41,13 +41,15 @@ body:
     validations:
       required: true
   - type: textarea
-    id: output
+    id: log
     attributes:
-      label: Output
+      label: Log
       description: |
-        What Opium printed when started from a terminal, and `~/.cache/opium/exit.log` if it hung
-        while closing. Read it first and remove anything personal.
-      render: text
+        The lines around the problem, or the file itself dropped here.
+        On the computer: `~/.local/state/opium/opium.log`, `opium.1.log` beside it, which holds the lines
+        before, and `~/.cache/opium/exit.log` if Opium hung while closing. On the phone: a long press on Opium's icon, then "Share log".
+        **Read it first**: Opium takes passwords and tokens out of it, but it names your songs, your
+        folders, your devices and your Navidrome server. Remove what you would not make public.
   - type: input
     id: machine
     attributes:

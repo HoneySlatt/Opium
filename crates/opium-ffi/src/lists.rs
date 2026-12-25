@@ -91,14 +91,13 @@ impl<T: DeserializeOwned> List<T> {
 }
 
 /// Written whole, on disk, one of an older version copied beside first
-/// ([`kept::write`]); a write that fails is said on standard error, which
-/// Android drops (docs/debt.md).
+/// ([`kept::write`]); a write that fails is said in the log.
 fn write(path: &str, version: u32, list: &impl Serialize) {
     let written = serde_json::to_vec(list)
         .map_err(io::Error::from)
         .and_then(|bytes| kept::write(Path::new(path), &bytes, Mode::Default, version));
     if let Err(e) = written {
-        eprintln!("opium: {path} isn't kept: {e}");
+        tracing::warn!("{path} isn't kept: {e}");
     }
 }
 
@@ -156,7 +155,7 @@ pub fn keep_searched(path: String, items: Vec<RecentlySearched>) {
         && held_some
         && let Err(e) = kept::delete_copies(Path::new(&path))
     {
-        eprintln!("opium: a copy of {path} isn't deleted: {e}");
+        tracing::warn!("a copy of {path} isn't deleted: {e}");
     }
 }
 

@@ -13,7 +13,7 @@ use opium_core::model::{
     Album, Artist, ArtistDetail, Collection, Cursor, FavouriteKind, ItemId, Lyrics, Playlist,
     ProviderKind, SearchResults, Shelf, Track,
 };
-use opium_core::{Error, Provider};
+use opium_core::{Error, NotReady, Provider};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use services::{Fence, Services, SignOuts};
@@ -633,6 +633,38 @@ fn soundcloud_dir() -> PathBuf {
     apple_music_dir().with_file_name("soundcloud")
 }
 
+/// What the reply says of `error`: its text. The log gets its kind too, which the replies don't
+/// carry (ADR-0092).
+fn said(error: Error) -> String {
+    tracing::warn!("{}: {error}", error.kind());
+    error.to_string()
+}
+
+/// What the log says of a connect that failed ([`Ended::failed`]).
+fn refusal(error: &Error) -> String {
+    format!("{}: {error}", error.kind())
+}
+
+/// As [`said`], for a reply that opens on what couldn't be done.
+fn said_of(what: &str, error: Error) -> String {
+    let reply = format!("{what}: {error}");
+    tracing::warn!("{}: {reply}", error.kind());
+    reply
+}
+
+/// The answer to a fetch, or to a warm, of `track`.
+fn fetched(token: player::Token, track: &ItemId, result: Result<Playable, NotReady>) -> Reply {
+    let result = result.map_err(|e| e.said_of("play", track));
+    Reply::Fetched { token, result }
+}
+
+/// A write that failed, its error said in the log: `what` isn't kept, and Opium goes on.
+fn unkept(what: &str, written: std::io::Result<()>) {
+    if let Err(e) = written {
+        tracing::error!("{what} isn't kept: {e}");
+    }
+}
+
 /// A directory only the user can open, made if missing.
 pub(crate) fn private_dir(dir: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
@@ -689,7 +721,7 @@ fn written_whole() -> Vec<PathBuf> {
 }
 
 /// Remove the partial files a crash left in the folders written whole
-/// ([`opium_core::files::sweep_partials`]), saying on standard error where
+/// ([`opium_core::files::sweep_partials`]), saying in the log where
 /// any went. Call it at start, right after [`crate::instance::take`], before
 /// anything is written: `_held`, the profile's lock, proves that no other
 /// Opium writes in its config folder.
@@ -707,8 +739,8 @@ pub fn sweep_partials(_held: &crate::instance::Instance) {
     for folder in written_whole() {
         let removed = opium_core::files::sweep_partials(&folder);
         if removed > 0 {
-            eprintln!(
-                "opium: removed {removed} partial files a crash left in {}",
+            tracing::info!(
+                "removed {removed} partial files a crash left in {}",
                 folder.display()
             );
         }
@@ -717,10 +749,11 @@ pub fn sweep_partials(_held: &crate::instance::Instance) {
 
 /// Keep SoundCloud's tokens, readable by the user only.
 fn keep_soundcloud_tokens(tokens: &soundcloud::Tokens) {
-    let _ = write_private(
+    let written = write_private(
         &crate::settings::dir().join(SOUNDCLOUD_TOKENS.file),
         soundcloud_tokens_kept(tokens).as_bytes(),
     );
+    unkept("SoundCloud's sign-in", written);
 }
 
 /// SoundCloud's sign-in, in the config folder, at the version this build
@@ -799,7 +832,10 @@ fn keep_soundcloud_cookie_while_signed_in(
     let fence = sign_outs.fence(&[ProviderKind::SoundCloud]);
     Box::new(move |cookie| {
         fence.unless_signed_out(|| {
-            let _ = write_private(&path, cookie.as_bytes());
+            unkept(
+                "SoundCloud's bot guard's answer",
+                write_private(&path, cookie.as_bytes()),
+            );
         });
     })
 }
@@ -842,7 +878,7 @@ fn open_local(
         return (None, None);
     }
     let Some(dir) = local_dir() else {
-        eprintln!("files: not opened, {NO_CACHE_FOLDER}");
+        tracing::warn!("files: not opened, {NO_CACHE_FOLDER}");
         replies.send(Reply::Files(None));
         return (None, None);
     };
@@ -925,7 +961,7 @@ fn local_request(
             Some(files) => files.audio(&track),
             None => local::file_audio(&track),
         };
-        audio.map(Playable::Local).map_err(|e| e.to_string())
+        audio.map(Playable::Local).map_err(NotReady::from)
     };
     let Some(request) = fetch_with(request, replies.clone(), warming, fetch) else {
         return;
@@ -967,10 +1003,15 @@ pub(crate) fn navidrome_kept(credentials: &navidrome::Credentials) -> serde_json
     })
 }
 
-/// Keep the server's sign-in, readable by the user only.
+/// Keep the server's sign-in, readable by the user only. A failure is said in the log too.
 fn keep_navidrome(credentials: &navidrome::Credentials) -> Result<(), String> {
-    let json = navidrome_kept(credentials).map_err(|e| e.to_string())?;
-    write_private(&navidrome_file(), &json).map_err(|e| e.to_string())
+    navidrome_kept(credentials)
+        .map_err(std::io::Error::from)
+        .and_then(|json| write_private(&navidrome_file(), &json))
+        .map_err(|e| {
+            tracing::error!("Navidrome's sign-in isn't kept: {e}");
+            e.to_string()
+        })
 }
 
 /// What keeps the session a connect started now renews: nothing once the
@@ -981,21 +1022,24 @@ fn keep_navidrome_while_signed_in(
 ) -> impl FnOnce(&navidrome::Credentials) + Send + 'static {
     let fence = sign_outs.fence(&[ProviderKind::Navidrome]);
     move |credentials| {
-        fence.unless_signed_out(|| {
-            let _ = keep_navidrome(credentials);
-        });
+        fence.unless_signed_out(|| keep_navidrome(credentials));
     }
 }
 
 /// What a sign-in left on the disk, gone: the tokens, the browser profile
-/// (its cookies), and the library kept from the account.
+/// (its cookies), and the library kept from the account. What can't be deleted is named in the log.
 fn forget_sign_in(provider: ProviderKind) {
     let gone = |path: PathBuf| {
-        let _ = if path.is_dir() {
+        let deleted = if path.is_dir() {
             std::fs::remove_dir_all(&path)
         } else {
             std::fs::remove_file(&path)
         };
+        if let Err(e) = deleted
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::error!("signed out, but {} isn't deleted: {e}", path.display());
+        }
     };
     match provider {
         ProviderKind::AppleMusic => {
@@ -1023,21 +1067,28 @@ async fn connect_navidrome(keep: impl FnOnce(&navidrome::Credentials)) -> Ended 
         .and_then(|text| serde_json::from_str::<navidrome::Credentials>(&text).ok());
     let Some(credentials) = kept else {
         return Ended {
+            failed: None,
             connection: Connection::Navidrome(None),
             told: Some(Reply::Navidrome(Ok(None))),
         };
     };
-    let (server, told) = match Navidrome::connect(credentials).await {
+    let (server, told, failed) = match Navidrome::connect(credentials).await {
         Ok(nd) => {
             // Its session renewed as it connected: kept so.
             keep(&nd.credentials());
+            tracing::info!("Navidrome: connected");
             let told = Reply::Navidrome(Ok(Some(nd.user().to_owned())));
-            (Some(Arc::new(nd)), told)
+            (Some(Arc::new(nd)), told, None)
         }
-        Err(Error::NotSignedIn) => (None, Reply::Navidrome(Ok(None))),
-        Err(e) => (None, Reply::Navidrome(Err(e.to_string()))),
+        Err(e @ Error::NotSignedIn) => (None, Reply::Navidrome(Ok(None)), Some(refusal(&e))),
+        Err(e) => (
+            None,
+            Reply::Navidrome(Err(e.to_string())),
+            Some(refusal(&e)),
+        ),
     };
     Ended {
+        failed,
         connection: Connection::Navidrome(server),
         told: Some(told),
     }
@@ -1050,17 +1101,19 @@ async fn connect_soundcloud(
     keep: soundcloud::OnTokens,
     keep_cookie: crate::soundcloud_browser::KeepCookie,
 ) -> Ended {
-    let unconnected = |told| Ended {
+    let unconnected = |told, failed| Ended {
+        failed,
         connection: Connection::SoundCloud(None),
         told: Some(told),
     };
     let Some(tokens) = kept_soundcloud_tokens() else {
-        return unconnected(Reply::SoundCloud(Ok(None)));
+        return unconnected(Reply::SoundCloud(Ok(None)), None);
     };
     // Its changes go through a browser: without one it can't connect, and
     // says why rather than stay connecting.
     let Some(browser) = sign_in_browser() else {
-        return unconnected(Reply::SoundCloud(Err(NO_BROWSER.to_owned())));
+        let failed = Some(NO_BROWSER.to_owned());
+        return unconnected(Reply::SoundCloud(Err(NO_BROWSER.to_owned())), failed);
     };
     let notify = replies.clone();
     let browser = crate::soundcloud_browser::ChromeLike::new(
@@ -1074,14 +1127,16 @@ async fn connect_soundcloud(
     .map(|b| Arc::new(b) as Arc<dyn soundcloud::Browser>);
     match SoundCloud::connect(tokens, keep, browser).await {
         Ok(sc) => {
+            tracing::info!("SoundCloud: connected");
             let told = Reply::SoundCloud(Ok(Some(sc.username().to_owned())));
             Ended {
+                failed: None,
                 connection: Connection::SoundCloud(Some(Arc::new(sc))),
                 told: Some(told),
             }
         }
-        Err(Error::NotSignedIn) => unconnected(Reply::SoundCloud(Ok(None))),
-        Err(e) => unconnected(Reply::SoundCloud(Err(e.to_string()))),
+        Err(e @ Error::NotSignedIn) => unconnected(Reply::SoundCloud(Ok(None)), Some(refusal(&e))),
+        Err(e) => unconnected(Reply::SoundCloud(Err(e.to_string())), Some(refusal(&e))),
     }
 }
 
@@ -1189,8 +1244,10 @@ impl Backend {
             soundcloud_dir(),
             soundcloud_dir().join("browser-profile"),
         ] {
-            if dir.exists() {
-                let _ = private_dir(&dir);
+            if dir.exists()
+                && let Err(e) = private_dir(&dir)
+            {
+                tracing::warn!("{} isn't made private: {e}", dir.display());
             }
         }
         let (requests, request_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -1301,25 +1358,32 @@ impl apple_music::SeenElsewhere for SeenShared {
 async fn connect(seen: Arc<dyn apple_music::SeenElsewhere>) -> Ended {
     let Ok(token) = std::fs::read_to_string(apple_music_dir().join("media-user-token")) else {
         return Ended {
+            failed: None,
             connection: Connection::Apple(None),
             told: Some(Reply::NotSignedIn),
         };
     };
-    let (am, told) = match AppleMusic::connect(token.trim()).await {
+    let (am, told, failed) = match AppleMusic::connect(token.trim()).await {
         Ok(am) => {
             am.keep_seen_in(
                 crate::settings::dir().join(apple_music::seen::FORMAT.file),
                 Some(seen),
             );
+            tracing::info!("Apple Music: connected, storefront {}", am.storefront());
             let told = Reply::Connected {
                 storefront: am.storefront().to_owned(),
             };
-            (Some(Arc::new(am)), told)
+            (Some(Arc::new(am)), told, None)
         }
-        Err(Error::NotSignedIn) => (None, Reply::NotSignedIn),
-        Err(e) => (None, Reply::CouldntConnect(e.to_string())),
+        Err(e @ Error::NotSignedIn) => (None, Reply::NotSignedIn, Some(refusal(&e))),
+        Err(e) => (
+            None,
+            Reply::CouldntConnect(e.to_string()),
+            Some(refusal(&e)),
+        ),
     };
     Ended {
+        failed,
         connection: Connection::Apple(am),
         told: Some(told),
     }
@@ -1423,6 +1487,8 @@ enum Connection {
 /// How a connect ended: the connection, and what the window is told of it,
 /// said only if the loop keeps it.
 struct Ended {
+    /// Why it failed, for the log: none once connected, with no sign-in kept, or already said.
+    failed: Option<String>,
     connection: Connection,
     told: Option<Reply>,
 }
@@ -1671,10 +1737,15 @@ async fn run(
     let cdm = widevine::find_cdm()
         .ok_or_else(|| "no Widevine module found: install Brave, Chrome or Firefox".to_owned())
         .and_then(|path| widevine::Cdm::load(&path).map_err(|e| e.to_string()));
+    if let Err(e) = &cdm {
+        tracing::warn!("{e}");
+    }
 
     let http = reqwest::Client::new();
     let finder = Arc::new(lyrics::Finder::new());
     let mut loading = Loading::default();
+    // Why each service out of reach was, when last tried.
+    let mut refusals: HashMap<ProviderKind, String> = HashMap::new();
     let mut warming: Option<tokio::task::JoinHandle<()>> = None;
     // The warm of an Apple Music song waiting to be played, by its token:
     // told so, it asks for its licence.
@@ -1704,8 +1775,16 @@ async fn run(
                     let kept = !turned_off.contains(&provider)
                         && !signed_out.contains(&provider)
                         && came.sign_outs == sign_outs.count(provider);
-                    let Some(Ended { connection, told }) = came.ended.filter(|_| kept) else {
+                    let Some(Ended { failed, connection, told }) = came.ended.filter(|_| kept) else {
                         continue;
+                    };
+                    // Tried again each minute while out of reach: said once, until that changes.
+                    if let Some(e) = failed.as_ref().filter(|e| refusals.get(&provider) != Some(e)) {
+                        tracing::warn!("{}: {e}", provider.name());
+                    }
+                    match failed {
+                        Some(e) => refusals.insert(provider, e),
+                        None => refusals.remove(&provider),
                     };
                     // What it starts lasts as long as its sign-in.
                     let replies = replies.fenced(&sign_outs, &[provider]);
@@ -1873,6 +1952,9 @@ async fn run(
                 tokio::spawn(async move {
                     let result = sign_in(fence).await;
                     let ok = result.is_ok();
+                    if let Err(e) = &result {
+                        tracing::warn!("Apple Music's sign-in: {e}");
+                    }
                     replies.send(Reply::SignedIn(result));
                     if ok {
                         // The library kept may be another account's.
@@ -1931,7 +2013,7 @@ async fn run(
             }
             Request::OpenFiles(paths) => {
                 let Some(dir) = local_dir() else {
-                    eprintln!("files: not opened, {NO_CACHE_FOLDER}");
+                    tracing::warn!("files: not opened, {NO_CACHE_FOLDER}");
                     replies.send(Reply::Opened(Vec::new()));
                     continue;
                 };
@@ -1968,10 +2050,14 @@ async fn run(
                     })
                     .await;
                     let Ok((failed, changed, files)) = written else {
+                        tracing::error!("writing tags stopped midway");
                         return replies.send(Reply::TagsWritten(Err(
                             "the tags couldn't be written".into(),
                         )));
                     };
+                    for file in &failed {
+                        tracing::error!("tags not written: {file}");
+                    }
                     if let (true, Some(files)) = (changed, files) {
                         show_local(&files, false, &replies);
                         replies.send(Reply::FilesChanged);
@@ -2095,6 +2181,9 @@ async fn run(
                 tokio::spawn(async move {
                     let result = sign_in_soundcloud(fence).await;
                     let ok = result.is_ok();
+                    if let Err(e) = &result {
+                        tracing::warn!("SoundCloud's sign-in: {e}");
+                    }
                     replies.send(Reply::SignedInSoundCloud(result));
                     if ok {
                         let _ = again.send(Request::ReconnectSoundCloud);
@@ -2133,7 +2222,7 @@ async fn run(
                 let credentials = match result {
                     Ok(c) => c,
                     Err(e) => {
-                        replies.send(Reply::SignedInNavidrome(Err(e.to_string())));
+                        replies.send(Reply::SignedInNavidrome(Err(said(e))));
                         continue;
                     }
                 };
@@ -2147,7 +2236,7 @@ async fn run(
                     // A session on its own API too, for a cover changed;
                     // the password goes no further.
                     if let Ok(server) = &connected {
-                        let _ = server.open_session(&password).await;
+                        let _ = server.open_session(&password).await.map_err(said);
                     }
                     drop(password);
                     let (server, told) = match connected {
@@ -2155,22 +2244,26 @@ async fn run(
                             let kept = fence
                                 .unless_signed_out(|| keep_navidrome(&server.credentials()))
                                 .unwrap_or_else(|| Err(SIGNED_OUT_MEANWHILE.to_owned()));
+                            tracing::info!("Navidrome: connected");
                             replies.send(Reply::SignedInNavidrome(kept));
                             let told = Reply::Navidrome(Ok(Some(server.user().to_owned())));
                             (Some(Arc::new(server)), Some(told))
                         }
-                        Err(Error::NotSignedIn) => {
+                        Err(e @ Error::NotSignedIn) => {
+                            tracing::warn!("Navidrome's sign-in: {}", e.kind());
                             replies.send(Reply::SignedInNavidrome(Err(
                                 "the server didn't take this user and password".into(),
                             )));
                             (None, None)
                         }
                         Err(e) => {
-                            replies.send(Reply::SignedInNavidrome(Err(e.to_string())));
+                            replies.send(Reply::SignedInNavidrome(Err(said(e))));
                             (None, None)
                         }
                     };
+                    // A failed sign-in is said above.
                     Ended {
+                        failed: None,
                         connection: Connection::Navidrome(server),
                         told,
                     }
@@ -2246,7 +2339,7 @@ async fn run(
                                 ids.extend(tracks.into_iter().map(|t| t.id))
                             })
                             .await;
-                        if read.is_ok() {
+                        if read.map_err(said).is_ok() {
                             newest_came(ProviderKind::AppleMusic, ids, &replies);
                         }
                     });
@@ -2274,7 +2367,8 @@ async fn run(
                         let mut ids = Vec::new();
                         let mut cursor: Option<Cursor> = None;
                         loop {
-                            let Ok(page) = p.library_tracks_newest(cursor.as_ref()).await else {
+                            let page = p.library_tracks_newest(cursor.as_ref()).await;
+                            let Ok(page) = page.map_err(said) else {
                                 return;
                             };
                             ids.extend(page.items.into_iter().map(|t| t.id));
@@ -2365,7 +2459,7 @@ async fn run(
                 {
                     let replies = replies.fenced(&sign_outs, &[ProviderKind::SoundCloud]);
                     tokio::spawn(async move {
-                        if let Ok(playlists) = soundcloud_playlists(&sc).await {
+                        if let Ok(playlists) = soundcloud_playlists(&sc).await.map_err(said) {
                             replies.send(Reply::Playlists {
                                 provider: ProviderKind::SoundCloud,
                                 playlists,
@@ -2378,7 +2472,7 @@ async fn run(
                 {
                     let replies = replies.fenced(&sign_outs, &[ProviderKind::Navidrome]);
                     tokio::spawn(async move {
-                        if let Ok(page) = nd.library_playlists(None).await {
+                        if let Ok(page) = nd.library_playlists(None).await.map_err(said) {
                             replies.send(Reply::Playlists {
                                 provider: ProviderKind::Navidrome,
                                 playlists: page.items,
@@ -2454,15 +2548,15 @@ async fn run(
                     let reply = match request {
                         Request::Home(_) => Reply::Home {
                             source,
-                            result: provider.home().await.map_err(|e| e.to_string()),
+                            result: provider.home().await.map_err(said),
                         },
                         Request::Radio(_) => Reply::Radio {
                             source,
-                            result: provider.radio().await.map_err(|e| e.to_string()),
+                            result: provider.radio().await.map_err(said),
                         },
                         _ => Reply::NewMusic {
                             source,
-                            result: provider.new_music().await.map_err(|e| e.to_string()),
+                            result: provider.new_music().await.map_err(said),
                         },
                     };
                     replies.send(reply);
@@ -2485,7 +2579,7 @@ async fn run(
                                     Ok(())
                                 }
                                 Ok(false) => Err(CoverRefused::Password(again)),
-                                Err(e) => Err(CoverRefused::Failed(e.to_string())),
+                                Err(e) => Err(CoverRefused::Failed(said(e))),
                             };
                             replies.send(Reply::CoverChanged { id, result });
                         });
@@ -2511,10 +2605,7 @@ async fn run(
                 let fence = sign_outs.fence(&[ProviderKind::Navidrome]);
                 let replies = replies.fenced(&sign_outs, &[ProviderKind::Navidrome]);
                 tokio::spawn(async move {
-                    let result = server
-                        .open_session(&password)
-                        .await
-                        .map_err(|e| e.to_string());
+                    let result = server.open_session(&password).await.map_err(said);
                     drop(password);
                     if result == Ok(true) {
                         fence.unless_signed_out(|| keep_navidrome(&server.credentials()));
@@ -2636,18 +2727,14 @@ async fn run(
                 tokio::spawn(async move {
                     let result = tokio::try_join!(am.album(&id), am.album_tracks(&id))
                         .map(Box::new)
-                        .map_err(|e| e.to_string());
+                        .map_err(said);
                     keep_album(&id, &result, &replies);
                     replies.send(Reply::Album { id, result });
                 });
             }
             Request::Artist(id) => {
                 tokio::spawn(async move {
-                    let result = am
-                        .artist(&id)
-                        .await
-                        .map(Arc::new)
-                        .map_err(|e| e.to_string());
+                    let result = am.artist(&id).await.map(Arc::new).map_err(said);
                     replies.send(Reply::Artist { id, result });
                 });
             }
@@ -2656,33 +2743,26 @@ async fn run(
             }
             Request::Lyrics(id) => {
                 tokio::spawn(async move {
-                    let result = am.lyrics(&id).await.map_err(|e| e.to_string());
+                    let result = am.lyrics(&id).await.map_err(said);
                     replies.send(Reply::Lyrics { id, result });
                 });
             }
             Request::AlbumExtras(id) => {
                 tokio::spawn(async move {
-                    let result = am
-                        .album_extras(&id)
-                        .await
-                        .map(Arc::new)
-                        .map_err(|e| e.to_string());
+                    let result = am.album_extras(&id).await.map(Arc::new).map_err(said);
                     replies.send(Reply::AlbumExtras { id, result });
                 });
             }
             Request::LibraryArtistAlbums(id) => {
                 tokio::spawn(async move {
-                    let result = am
-                        .library_artist_albums(&id)
-                        .await
-                        .map_err(|e| e.to_string());
+                    let result = am.library_artist_albums(&id).await.map_err(said);
                     replies.send(Reply::LibraryArtistAlbums { id, result });
                 });
             }
             Request::InLibrary { kind, ids } => {
                 tokio::spawn(async move {
                     // A failure only leaves Add to Library unoffered.
-                    if let Ok(known) = am.in_library(kind, &ids).await {
+                    if let Ok(known) = am.in_library(kind, &ids).await.map_err(said) {
                         replies.send(Reply::InLibrary(known));
                     }
                 });
@@ -2698,7 +2778,7 @@ async fn run(
                 let cdm = cdm.clone();
                 let fetch = tokio::spawn(async move {
                     let result = playable(&am, cdm, &track, fallback.as_ref(), spatial).await;
-                    replies.send(Reply::Fetched { token, result });
+                    replies.send(fetched(token, &track, result));
                 });
                 apple_fetches.start(token, next, fetch.abort_handle());
             }
@@ -2719,6 +2799,7 @@ async fn run(
                             .ok()
                             .flatten()
                             .ok_or_else(|| "couldn't keep the animated cover".to_owned()),
+                            // One a cover: too many for the log.
                             Err(e) => Err(e.to_string()),
                         },
                     };
@@ -2741,8 +2822,8 @@ async fn run(
                 warming = Some(tokio::spawn(async move {
                     // Without a CDM nothing is read: said at once, as before.
                     if let Err(e) = &cdm {
-                        let result = Err(e.clone());
-                        return replies.send(Reply::Fetched { token, result });
+                        let result = Err(e.clone().into());
+                        return replies.send(fetched(token, &track, result));
                     }
                     let result = warm_until_played(
                         read_playable(&am, &track, fallback.as_ref(), spatial),
@@ -2751,7 +2832,7 @@ async fn run(
                     )
                     .await;
                     if let Some(result) = result {
-                        replies.send(Reply::Fetched { token, result });
+                        replies.send(fetched(token, &track, result));
                     }
                 }));
             }
@@ -2817,13 +2898,13 @@ impl AppleFetches {
 /// A warm: what `read` reads, then, once `play` says the song is played,
 /// `license` of it. What failed to read comes at once, so that a song which
 /// won't play is known before it is picked; none if never played.
-async fn warm_until_played<R, T, F>(
-    read: impl std::future::Future<Output = Result<R, String>>,
+async fn warm_until_played<R, T, E, F>(
+    read: impl std::future::Future<Output = Result<R, E>>,
     play: tokio::sync::oneshot::Receiver<()>,
     license: impl FnOnce(R) -> F,
-) -> Option<Result<T, String>>
+) -> Option<Result<T, E>>
 where
-    F: std::future::Future<Output = Result<T, String>>,
+    F: std::future::Future<Output = Result<T, E>>,
 {
     let read = match read.await {
         Ok(read) => read,
@@ -2929,7 +3010,7 @@ fn confirm_subscription(
     fence: Fence,
 ) {
     tokio::spawn(async move {
-        if let Ok(Some(active)) = am.subscribed().await {
+        if let Ok(Some(active)) = am.subscribed().await.map_err(said) {
             let _ = answers.send((active, fence));
         }
     });
@@ -2951,7 +3032,7 @@ async fn playable(
     track: &ItemId,
     fallback: Option<&ItemId>,
     spatial: bool,
-) -> Result<Playable, String> {
+) -> Result<Playable, NotReady> {
     let first = playable_as(am, cdm.clone(), track, spatial).await;
     match (first, fallback) {
         (Err(_), Some(copy)) if copy != track => playable_as(am, cdm, copy, spatial).await,
@@ -2967,7 +3048,7 @@ async fn read_playable(
     track: &ItemId,
     fallback: Option<&ItemId>,
     spatial: bool,
-) -> Result<ReadPlayable, String> {
+) -> Result<ReadPlayable, NotReady> {
     if track.id.starts_with("ra.") {
         return Ok(ReadPlayable::Live(track.clone()));
     }
@@ -2986,8 +3067,8 @@ async fn read_playable(
                 fallback: None,
                 spatial,
             })
-            .map_err(|e| e.to_string()),
-        (Err(e), None) => Err(e.to_string()),
+            .map_err(NotReady::from),
+        (Err(e), None) => Err(e.into()),
     }
 }
 
@@ -3008,14 +3089,14 @@ async fn license_playable(
     am: &AppleMusic,
     cdm: Result<widevine::Cdm, String>,
     read: ReadPlayable,
-) -> Result<Playable, String> {
+) -> Result<Playable, NotReady> {
     let cdm = cdm?;
     match read {
         ReadPlayable::Live(station) => am
             .live_station(&cdm, &station)
             .await
             .map(Playable::Live)
-            .map_err(|e| e.to_string()),
+            .map_err(NotReady::from),
         ReadPlayable::Song {
             read,
             fallback,
@@ -3029,7 +3110,7 @@ async fn license_playable(
             kbps,
             spatial,
         })
-        .map_err(|e| e.to_string()),
+        .map_err(NotReady::from),
     }
 }
 
@@ -3038,13 +3119,13 @@ async fn playable_as(
     cdm: Result<widevine::Cdm, String>,
     track: &ItemId,
     spatial: bool,
-) -> Result<Playable, String> {
+) -> Result<Playable, NotReady> {
     match cdm {
         Ok(cdm) if track.id.starts_with("ra.") => am
             .live_station(&cdm, track)
             .await
             .map(Playable::Live)
-            .map_err(|e| e.to_string()),
+            .map_err(NotReady::from),
         Ok(cdm) => am
             .fetch_track(&cdm, track, spatial)
             .await
@@ -3053,8 +3134,8 @@ async fn playable_as(
                 kbps,
                 spatial,
             })
-            .map_err(|e| e.to_string()),
-        Err(e) => Err(e),
+            .map_err(NotReady::from),
+        Err(e) => Err(e.into()),
     }
 }
 
@@ -3063,7 +3144,7 @@ async fn playable_as(
 fn failed(replies: &Replies, result: opium_core::Result<()>, done: impl FnOnce() -> Reply) {
     if let Err(e) = result {
         replies.send(done());
-        replies.send(Reply::Failed(e.to_string()));
+        replies.send(Reply::Failed(said(e)));
     }
 }
 
@@ -3077,7 +3158,7 @@ async fn load_playlists(am: &AppleMusic, replies: &Replies) -> (Vec<Playlist>, b
     {
         Ok(()) => (playlists, true),
         Err(e) => {
-            replies.send(Reply::Failed(e.to_string()));
+            replies.send(Reply::Failed(said(e)));
             (playlists, false)
         }
     }
@@ -3181,7 +3262,7 @@ fn shared_request(p: Arc<dyn Provider>, request: Request, replies: Replies) -> O
                     .set_favourite(kind, &id, on)
                     .await
                     .map(|()| Some(on))
-                    .map_err(|e| e.to_string());
+                    .map_err(said);
                 replies.send(Reply::Favourite {
                     id,
                     set: Some(on),
@@ -3194,7 +3275,7 @@ fn shared_request(p: Arc<dyn Provider>, request: Request, replies: Replies) -> O
                 let result = p
                     .add_to_library(kind, &id)
                     .await
-                    .map_err(|e| format!("Couldn't add to the library: {e}"));
+                    .map_err(|e| said_of("Couldn't add to the library", e));
                 replies.send(Reply::AddedToLibrary {
                     kind,
                     id,
@@ -3205,7 +3286,7 @@ fn shared_request(p: Arc<dyn Provider>, request: Request, replies: Replies) -> O
         }
         Request::SongLinks { song, radio } => {
             tokio::spawn(async move {
-                let result = p.song_links(&song).await.map_err(|e| e.to_string());
+                let result = p.song_links(&song).await.map_err(said);
                 replies.send(Reply::SongLinks { radio, result });
             });
         }
@@ -3215,7 +3296,7 @@ fn shared_request(p: Arc<dyn Provider>, request: Request, replies: Replies) -> O
                     .remove_from_library(&id)
                     .await
                     .map(|()| "Removed from the library".to_owned())
-                    .map_err(|e| format!("Couldn't remove it from the library: {e}"));
+                    .map_err(|e| said_of("Couldn't remove it from the library", e));
                 replies.send(Reply::RemovedFromLibrary(result));
             });
         }
@@ -3229,7 +3310,7 @@ fn shared_request(p: Arc<dyn Provider>, request: Request, replies: Replies) -> O
                 let result = p
                     .create_playlist(&name, &description, &tracks)
                     .await
-                    .map_err(|e| format!("Couldn't make the playlist: {e}"));
+                    .map_err(|e| said_of("Couldn't make the playlist", e));
                 replies.send(Reply::PlaylistCreated(result));
             });
         }
@@ -3242,7 +3323,7 @@ fn shared_request(p: Arc<dyn Provider>, request: Request, replies: Replies) -> O
                 let result = p
                     .edit_playlist(&id, &name, &description)
                     .await
-                    .map_err(|e| format!("Couldn't change the playlist: {e}"));
+                    .map_err(|e| said_of("Couldn't change the playlist", e));
                 replies.send(Reply::PlaylistEdited {
                     id,
                     name,
@@ -3256,7 +3337,7 @@ fn shared_request(p: Arc<dyn Provider>, request: Request, replies: Replies) -> O
                 let result = p
                     .remove_from_playlist(&playlist, &entry)
                     .await
-                    .map_err(|e| format!("Couldn't take it out of the playlist: {e}"));
+                    .map_err(|e| said_of("Couldn't take it out of the playlist", e));
                 replies.send(Reply::RemovedFromPlaylist { playlist, result });
             });
         }
@@ -3265,7 +3346,7 @@ fn shared_request(p: Arc<dyn Provider>, request: Request, replies: Replies) -> O
                 let result = p
                     .delete_playlist(&id)
                     .await
-                    .map_err(|e| format!("Couldn't delete the playlist: {e}"));
+                    .map_err(|e| said_of("Couldn't delete the playlist", e));
                 replies.send(Reply::PlaylistDeleted { id, result });
             });
         }
@@ -3280,14 +3361,14 @@ fn shared_request(p: Arc<dyn Provider>, request: Request, replies: Replies) -> O
                 let result = match failed {
                     None if playlists.len() == 1 => Ok("Added to the playlist".to_owned()),
                     None => Ok(format!("Added to {} playlists", playlists.len())),
-                    Some(e) => Err(format!("Couldn't add to every playlist: {e}")),
+                    Some(e) => Err(said_of("Couldn't add to every playlist", e)),
                 };
                 replies.send(Reply::Changed(result));
             });
         }
         Request::Favourite { kind, id } => {
             tokio::spawn(async move {
-                let result = p.is_favourite(kind, &id).await.map_err(|e| e.to_string());
+                let result = p.is_favourite(kind, &id).await.map_err(said);
                 replies.send(Reply::Favourite {
                     id,
                     set: None,
@@ -3301,7 +3382,7 @@ fn shared_request(p: Arc<dyn Provider>, request: Request, replies: Replies) -> O
                     .suggest_less(kind, &id, on)
                     .await
                     .map(|()| Some(on))
-                    .map_err(|e| e.to_string());
+                    .map_err(said);
                 replies.send(Reply::SuggestsLess {
                     id,
                     set: Some(on),
@@ -3311,7 +3392,7 @@ fn shared_request(p: Arc<dyn Provider>, request: Request, replies: Replies) -> O
         }
         Request::SuggestsLess { kind, id } => {
             tokio::spawn(async move {
-                let result = p.suggests_less(kind, &id).await.map_err(|e| e.to_string());
+                let result = p.suggests_less(kind, &id).await.map_err(said);
                 replies.send(Reply::SuggestsLess {
                     id,
                     set: None,
@@ -3321,16 +3402,13 @@ fn shared_request(p: Arc<dyn Provider>, request: Request, replies: Replies) -> O
         }
         Request::ShareLink { kind, id } => {
             tokio::spawn(async move {
-                let result = p.share_link(kind, &id).await.map_err(|e| e.to_string());
+                let result = p.share_link(kind, &id).await.map_err(said);
                 replies.send(Reply::ShareLink(result));
             });
         }
         Request::StationTracks(id) => {
             tokio::spawn(async move {
-                let result = p
-                    .station_tracks(&id, STATION_BATCH)
-                    .await
-                    .map_err(|e| e.to_string());
+                let result = p.station_tracks(&id, STATION_BATCH).await.map_err(said);
                 replies.send(Reply::StationTracks { id, result });
             });
         }
@@ -3489,14 +3567,14 @@ fn item_request(p: Arc<dyn Provider>, request: Request, replies: Replies) -> Opt
             tokio::spawn(async move {
                 let result = tokio::try_join!(p.album(&id), p.album_tracks(&id))
                     .map(Box::new)
-                    .map_err(|e| e.to_string());
+                    .map_err(said);
                 keep_album(&id, &result, &replies);
                 replies.send(Reply::Album { id, result });
             });
         }
         Request::Artist(id) => {
             tokio::spawn(async move {
-                let result = p.artist(&id).await.map(Arc::new).map_err(|e| e.to_string());
+                let result = p.artist(&id).await.map(Arc::new).map_err(said);
                 replies.send(Reply::Artist { id, result });
             });
         }
@@ -3507,7 +3585,7 @@ fn item_request(p: Arc<dyn Provider>, request: Request, replies: Replies) -> Opt
                     .artist(&id)
                     .await
                     .map(|a| [a.albums, a.singles, a.compilations].concat())
-                    .map_err(|e| e.to_string());
+                    .map_err(said);
                 replies.send(Reply::LibraryArtistAlbums { id, result });
             });
         }
@@ -3518,7 +3596,7 @@ fn item_request(p: Arc<dyn Provider>, request: Request, replies: Replies) -> Opt
                     .playlist_tracks(&id, None)
                     .await
                     .map(|page| page.items)
-                    .map_err(|e| e.to_string());
+                    .map_err(said);
                 replies.send(Reply::PlaylistTracks {
                     id,
                     result,
@@ -3529,7 +3607,7 @@ fn item_request(p: Arc<dyn Provider>, request: Request, replies: Replies) -> Opt
         }
         Request::Lyrics(id) => {
             tokio::spawn(async move {
-                let result = p.lyrics(&id).await.map_err(|e| e.to_string());
+                let result = p.lyrics(&id).await.map_err(said);
                 replies.send(Reply::Lyrics { id, result });
             });
         }
@@ -3553,7 +3631,7 @@ fn fetch_with<F>(
     fetch: impl FnOnce(ItemId, bool) -> F,
 ) -> Option<Request>
 where
-    F: std::future::Future<Output = Result<Playable, String>> + Send + 'static,
+    F: std::future::Future<Output = Result<Playable, NotReady>> + Send + 'static,
 {
     match request {
         Request::Fetch {
@@ -3562,12 +3640,9 @@ where
             original,
             ..
         } => {
-            let job = fetch(track, original);
+            let job = fetch(track.clone(), original);
             tokio::spawn(async move {
-                replies.send(Reply::Fetched {
-                    token,
-                    result: job.await,
-                });
+                replies.send(fetched(token, &track, job.await));
             });
         }
         Request::Warm {
@@ -3579,12 +3654,9 @@ where
             if let Some(last) = warming.take() {
                 last.abort();
             }
-            let job = fetch(track, original);
+            let job = fetch(track.clone(), original);
             *warming = Some(tokio::spawn(async move {
-                replies.send(Reply::Fetched {
-                    token,
-                    result: job.await,
-                });
+                replies.send(fetched(token, &track, job.await));
             }));
         }
         other => return Some(other),
@@ -3633,7 +3705,7 @@ fn navidrome_request(
         nd.audio(&track)
             .await
             .map(Playable::Navidrome)
-            .map_err(|e| e.to_string())
+            .map_err(NotReady::from)
     };
     if fetch_with(request, replies.clone(), warming, fetch).is_some() {
         replies.send(Reply::Changed(Err(
@@ -3648,11 +3720,11 @@ async fn soundcloud_playable(
     track: &ItemId,
     original: bool,
     cdm: Option<&widevine::Cdm>,
-) -> Result<Playable, String> {
+) -> Result<Playable, NotReady> {
     sc.audio(track, original, cdm)
         .await
         .map(Playable::SoundCloud)
-        .map_err(|e| e.to_string())
+        .map_err(NotReady::from)
 }
 
 /// What the user liked last on SoundCloud, for Recently Added.
@@ -3661,7 +3733,7 @@ async fn soundcloud_recent(sc: Arc<SoundCloud>, replies: Replies) {
     let items = match sc.recently_added(None).await {
         Ok(page) => page.items,
         Err(e) => {
-            replies.send(Reply::Failed(e.to_string()));
+            replies.send(Reply::Failed(said(e)));
             Vec::new()
         }
     };
@@ -3704,9 +3776,9 @@ async fn load_navidrome_library(nd: Arc<Navidrome>, replies: Replies) {
                 playlists: page.items,
             });
         }
-        Err(e) => replies.send(Reply::Failed(e.to_string())),
+        Err(e) => replies.send(Reply::Failed(said(e))),
     }
-    if let Ok(starred) = nd.starred().await {
+    if let Ok(starred) = nd.starred().await.map_err(said) {
         replies.send(Reply::Starred(starred));
     }
     let show = |tracks, done, whole| {
@@ -3758,7 +3830,7 @@ async fn navidrome_lists(nd: Arc<Navidrome>, request: Request, replies: Replies)
                             None => return,
                         }
                     }
-                    Err(e) => return replies.send(Reply::Failed(e.to_string())),
+                    Err(e) => return replies.send(Reply::Failed(said(e))),
                 }
             }
         }
@@ -3769,7 +3841,7 @@ async fn navidrome_lists(nd: Arc<Navidrome>, request: Request, replies: Replies)
                 done: true,
                 whole: true,
             }),
-            Err(e) => replies.send(Reply::Failed(e.to_string())),
+            Err(e) => replies.send(Reply::Failed(said(e))),
         },
         Request::RecentlyAdded => match nd.recently_added(None).await {
             Ok(page) => replies.send(Reply::RecentlyAdded {
@@ -3777,7 +3849,7 @@ async fn navidrome_lists(nd: Arc<Navidrome>, request: Request, replies: Replies)
                 items: page.items,
                 done: true,
             }),
-            Err(e) => replies.send(Reply::Failed(e.to_string())),
+            Err(e) => replies.send(Reply::Failed(said(e))),
         },
         _ => {}
     }
@@ -3818,7 +3890,7 @@ async fn load_soundcloud_library(sc: Arc<SoundCloud>, replies: Replies) {
                 playlists,
             });
         }
-        Err(e) => replies.send(Reply::Failed(e.to_string())),
+        Err(e) => replies.send(Reply::Failed(said(e))),
     }
 
     let show = |tracks, done, whole| {
@@ -3888,11 +3960,11 @@ async fn load_playlist(am: Arc<AppleMusic>, id: ItemId, replies: Replies) {
         .await;
     if let Err(e) = result {
         if list.shown {
-            replies.send(Reply::Failed(e.to_string()));
+            replies.send(Reply::Failed(said(e)));
         } else {
             replies.send(Reply::PlaylistTracks {
                 id,
-                result: Err(e.to_string()),
+                result: Err(said(e)),
                 done: true,
                 whole: false,
             });
@@ -3953,7 +4025,7 @@ impl<T: Clone + Serialize + DeserializeOwned + Send + 'static> Kept<T> {
                 // on disk, rather than the library going for good.
                 if self.all.is_empty() && self.had {
                     if let Some((name, _)) = self.name.take() {
-                        eprintln!("{name}: came back empty, so what was kept stays");
+                        tracing::warn!("{name}: came back empty, so what was kept stays");
                     }
                     return;
                 }
@@ -3986,7 +4058,7 @@ impl<T: Clone + Serialize + DeserializeOwned + Send + 'static> Kept<T> {
             if !self.shown {
                 show(Vec::new(), true, false);
             }
-            replies.send(Reply::Failed(e.to_string()));
+            replies.send(Reply::Failed(said(e)));
         }
     }
 }

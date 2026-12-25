@@ -19,4 +19,5 @@ tokio = { version = "1.54.1", features = ["time", "sync", "rt", "macros"] }
 widevine = { path = "../widevine" }
 
 [dev-dependencies]
+logging = { path = "../logging" }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }

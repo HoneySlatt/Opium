@@ -10,6 +10,31 @@ The milestones built while Opium waits for its port in uwui's first stage, chose
 [ADR-0051](adr/0051-what-opium-builds-while-it-waits-for-uwui.md); those left are in
 [the PLAN](PLAN.md), under [ADR-0086](adr/0086-the-five-milestones-left-built-while-opium-waits.md).
 
+### Errors and the log (done on 2026-12-25)
+
+Audit ERR-1 to ERR-3, but the desktop's replies, which still carry a text alone. One log on both apps that a user
+can attach to an issue, and errors whose kind the core knows ([ADR-0092](adr/0092-the-errors-kinds.md),
+[ADR-0093](adr/0093-the-log.md)).
+
+- `opium_core::Error` has a variant for each kind, twelve in all, and `OpiumError` the same; each keeps the text it
+  had, as the frozen windows show it. Each service maps its failures, tested on fake answers.
+- The `logging` crate takes out what looks like a secret and writes two files of 1 MiB at most. What was printed, and
+  the writes whose failure was dropped, go to it; the phone's Kotlin says there what fails in the vault and in playing.
+- The errors of SoundCloud and Apple Music no longer name the client id, a signed address or the words searched.
+  Only SoundCloud tells "subscription needed" and "not in the user's country".
+- The closing review's first round found nothing that blocks and no secret in the log, nine things to fix and fifteen
+  minor: failures the log missed, tests that could not fail, a log edited while Opium runs that was no longer written.
+  The second, by another reviewer, nothing that blocks either and six small ones: songs the log did not name, a sign-in
+  whose failed write was silent, three texts and four sentences of the ADRs. The third, nothing that blocks and five:
+  lines that did not say what was being done with a song nor which service refused, and sentences of the ADRs.
+- The owner's decisions: titles, folders and names stay in the log, to be read before it is shared; on the phone it is
+  shared from a long press on Opium's icon.
+- [No more wake-ups at rest, no slower start](measurements.md#the-log-errors-and-the-log-2026-12-25).
+- Found on the way: a live station whose address failed was taken for a lost network, and waited for.
+- By hand: the desktop on a throwaway profile with a file that does not read and a server that is off, both said in the
+  log, and nothing written outside the profile.
+- Not checked: the kinds on the real services; the phone, its "Share log" included.
+
 ### Connect's versions (done on 2026-12-24)
 
 Audit DON-3, DON-4, SEC-4 and DON-9. Two devices one version apart pair and sync, and each says which one

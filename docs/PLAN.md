@@ -26,7 +26,10 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
 - **Done: Connect's versions** (2026-12-24), in
   [the history](history.md#connects-versions-done-on-2026-12-24); the new desktop and APK installed
   together on 2026-12-25, and found working by the owner.
-- **Next: Errors and the log**, [below](#errors-and-the-log).
+- **Done: Errors and the log** (2026-12-25), in
+  [the history](history.md#errors-and-the-log-done-on-2026-12-25); not installed on the owner's devices
+  yet, and "Share log" never tried on a phone.
+- **Next: Parity tests**, [below](#parity-tests).
 - **Then Stage 5**, the move to uwui, from the design of the last milestone
   ([ROADMAP](ROADMAP.md#stage-5--on-uwui)), and the stages after it in the
   [ROADMAP's order](ROADMAP.md#4-stages).
@@ -39,22 +42,6 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
 Each milestone below starts by reading its findings in the
 [audit](audits/2026-11-17-architecture.md); its conventions a newcomer would question are put to the
 owner at its start, then written in an ADR.
-
-## Errors and the log
-
-Not started. Audit ERR-1 to ERR-3; owner's go on `tracing` and `tracing-subscriber` given on
-2026-11-16.
-
-- **Goal.** One log a user can attach to an issue, on both apps, secrets stripped in one place; each
-  error's kind known to the core.
-- **Delivers.** Kinds in `opium_core::provider::Error` and `OpiumError` (offline, session lapsed,
-  subscription ended, not in the user's country, rate limited, not understood, not offered by the
-  service), each keeping its English text; `desktop::backend`'s replies unchanged, their kinds
-  logged; the "encrypted" match of `opium-ffi` on a kind; a writer of two files of bounded size in
-  the state folder; the `eprintln!` calls and the writes whose errors are dropped moved to it.
-- **Done when.** Each service maps its failures to the kinds, tested; no token, password or signed
-  address reaches the log; a flood leaves the log within its bound.
-- **Measured.** The wake-ups at rest and the start-up, before and after.
 
 ## Parity tests
 
@@ -90,6 +77,9 @@ For the owner to pick; none is planned.
   16 at most; freeing below about 40 GB free would save 1 to 6 minutes a job
   ([measured](measurements.md#cis-android-job-with-the-kotlin-and-the-apk-kotlins-ci-2026-11-18)).
 
+- **Connect's tests made lighter**: two of them send 100,000 songs between two devices in a build
+  without optimisation, 2 minutes and 1 GB on 2026-12-25; `connect` and `synced` built with
+  optimisation for the tests alone may cut it. To measure first.
 - **A gallery of every component in each theme**, captured off screen: the look approved on
   captures, reference images for CI. On the desktop, with uwui.
 - **A crash report of the app's own**: a panic hook writing what the user can attach to an issue;

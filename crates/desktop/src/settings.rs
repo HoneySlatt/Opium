@@ -255,15 +255,15 @@ impl Settings {
     /// The settings kept in the config folder; missing ones are the defaults.
     ///
     /// A value this build doesn't know is left out and written back as it was
-    /// ([`Settings::unread`]), and said on standard error.
+    /// ([`Settings::unread`]), and said in the log.
     ///
     /// A file that is no TOML (not UTF-8, a typo) is put aside as `settings.toml.bad`, or the first of
     /// `settings.toml.bad.1`, `.2`… free, and every setting of it that reads
     /// is written in its place at once, so that a run that changes nothing,
     /// or a crash, still leaves them there; a byte that isn't UTF-8 reads as
     /// U+FFFD. A file that can't be read at all (a permission) is put aside
-    /// likewise, and the defaults are written in its place. Either is said on
-    /// standard error, with the name used. A file that can't be put aside is
+    /// likewise, and the defaults are written in its place. Either is said in
+    /// the log, with the name used. A file that can't be put aside is
     /// left as it is, and never written over while the app runs. So is a
     /// newer Opium's, whose profile the app refuses before it loads them
     /// ([`crate::instance::take`]).
@@ -279,7 +279,7 @@ impl Settings {
             .parent()
             .and_then(|dir| kept::refuse_newer(dir, &[FORMAT]).err());
         if let Some(newer) = newer {
-            eprintln!("settings: {newer}");
+            tracing::warn!("{newer}");
             left_in_place().push(path.to_owned());
             return Self::default();
         }
@@ -292,8 +292,8 @@ impl Settings {
                         settings.unread.entries.keys(),
                     );
                     for key in values.chain(entries) {
-                        eprintln!(
-                            "settings: this Opium doesn't know all that `{key}` says in {}: it \
+                        tracing::warn!(
+                            "this Opium doesn't know all that `{key}` says in {}: it \
                              is kept as it is",
                             path.display()
                         );
@@ -400,7 +400,7 @@ impl Settings {
 
     /// Write the settings in the config folder, readable by the user only:
     /// aside, then moved over the last, so that a crash midway leaves that
-    /// whole. A save that fails is said on standard error, and so is one
+    /// whole. A save that fails is said in the log, and so is one
     /// refused over a file [`load`](Self::load) left in place.
     pub fn save(&self) {
         self.save_to(&path());
@@ -408,8 +408,8 @@ impl Settings {
 
     fn save_to(&self, path: &Path) {
         if left_in_place().iter().any(|left| left == path) {
-            eprintln!(
-                "settings: not saved, so as not to write over {}, which a newer \
+            tracing::warn!(
+                "not saved, so as not to write over {}, which a newer \
                  Opium wrote, or which didn't read and couldn't be put aside",
                 path.display()
             );
@@ -418,7 +418,7 @@ impl Settings {
         let text = match self.text() {
             Ok(text) => text,
             Err(e) => {
-                eprintln!("settings: not saved: {e}");
+                tracing::warn!("not saved: {e}");
                 return;
             }
         };
@@ -427,7 +427,7 @@ impl Settings {
             .map_or(Ok(()), crate::backend::private_dir)
             .and_then(|()| kept::write(path, text.as_bytes(), Mode::Private, FORMAT.version));
         if let Err(e) = written {
-            eprintln!("settings: not saved in {}: {e}", path.display());
+            tracing::warn!("not saved in {}: {e}", path.display());
         }
     }
 }
@@ -438,8 +438,8 @@ impl Settings {
 fn put_aside(path: &Path, why: &str) -> bool {
     match opium_core::files::put_aside(path, &path.with_extension("toml.bad")) {
         Ok(aside) => {
-            eprintln!(
-                "settings: {} {why}; it is kept as {}",
+            tracing::warn!(
+                "{} {why}; it is kept as {}",
                 path.display(),
                 aside.display()
             );
@@ -448,8 +448,8 @@ fn put_aside(path: &Path, why: &str) -> bool {
         // Gone meanwhile: nothing is left to keep.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
         Err(e) => {
-            eprintln!(
-                "settings: {} {why}, and couldn't be put aside ({e}): it is left as it is, and \
+            tracing::warn!(
+                "{} {why}, and couldn't be put aside ({e}): it is left as it is, and \
                  the settings aren't saved over it",
                 path.display()
             );

@@ -39,6 +39,11 @@ pub(crate) fn motion_variant(master: &str, size: u32) -> Option<String> {
         .map(|v| v.2.clone())
 }
 
+/// An animated cover's file wasn't reached. Said without its address.
+fn unreached(e: reqwest::Error) -> Error {
+    Error::Network(format!("animated cover: {}", e.without_url()))
+}
+
 impl AppleMusic {
     /// The MP4 of an animated cover, from its master playlist at `master`,
     /// the variant suited to `size` pixels a side.
@@ -55,41 +60,26 @@ impl AppleMusic {
             .and_then(|l| attribute(l, "URI"))
             .ok_or_else(|| Error::Protocol("animated cover: no file".into()))?;
         let url = resolve(&variant, file);
-        let resp = self
-            .http
-            .get(&url)
-            .send()
-            .await
-            .map_err(|e| Error::Network(format!("animated cover: {e}")))?;
+        let resp = self.http.get(&url).send().await.map_err(unreached)?;
         if !resp.status().is_success() {
-            return Err(Error::Protocol(format!(
-                "animated cover: HTTP {}",
-                resp.status()
-            )));
+            return Err(Error::answered(
+                resp.status().as_u16(),
+                format!("animated cover: HTTP {}", resp.status()),
+            ));
         }
-        resp.bytes()
-            .await
-            .map(|b| b.to_vec())
-            .map_err(|e| Error::Network(format!("animated cover: {e}")))
+        resp.bytes().await.map(|b| b.to_vec()).map_err(unreached)
     }
 
     /// A text file from Apple's public CDN, which wants no tokens.
     async fn public_text(&self, url: &str) -> Result<String> {
-        let resp = self
-            .http
-            .get(url)
-            .send()
-            .await
-            .map_err(|e| Error::Network(format!("animated cover: {e}")))?;
+        let resp = self.http.get(url).send().await.map_err(unreached)?;
         if !resp.status().is_success() {
-            return Err(Error::Protocol(format!(
-                "animated cover: HTTP {}",
-                resp.status()
-            )));
+            return Err(Error::answered(
+                resp.status().as_u16(),
+                format!("animated cover: HTTP {}", resp.status()),
+            ));
         }
-        resp.text()
-            .await
-            .map_err(|e| Error::Network(format!("animated cover: {e}")))
+        resp.text().await.map_err(unreached)
     }
 }
 

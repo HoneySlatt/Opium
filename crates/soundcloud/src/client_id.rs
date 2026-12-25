@@ -31,13 +31,16 @@ async fn text(http: &reqwest::Client, url: &str) -> Result<String> {
         .get(url)
         .send()
         .await
-        .map_err(|e| Error::Network(format!("{url}: {e}")))?;
+        .map_err(|e| Error::Network(format!("SoundCloud's web player: {}", e.without_url())))?;
     if !resp.status().is_success() {
-        return Err(Error::Protocol(format!("{url}: HTTP {}", resp.status())));
+        return Err(Error::answered(
+            resp.status().as_u16(),
+            format!("SoundCloud's web player: HTTP {}", resp.status()),
+        ));
     }
     resp.text()
         .await
-        .map_err(|e| Error::Network(format!("{url}: {e}")))
+        .map_err(|e| Error::Network(format!("SoundCloud's web player: {}", e.without_url())))
 }
 
 /// `{"hydratable":"apiClient","data":{"id":"…","isExpiring":…}}`.
@@ -62,7 +65,7 @@ fn scripts(page: &str) -> Vec<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     const ID: &str = "ZeISTkUY1Q4so1FsHJKZaJo898iWk0d3";
@@ -93,5 +96,36 @@ mod tests {
                 "https://a-v2.sndcdn.com/assets/55-4f297086.js"
             ]
         );
+    }
+
+    /// A server answering `status` to one request, for the pages that are read from anywhere.
+    pub(crate) fn answering_once(status: &'static str) -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/x?sig=5ecret", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 4096]);
+            let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: 0\r\n\r\n");
+        });
+        url
+    }
+
+    /// Its page's failures: their kind, and no address.
+    #[tokio::test]
+    async fn a_web_player_that_fails_is_told_by_its_kind() {
+        let http = reqwest::Client::new();
+        let busy = text(&http, &answering_once("503 Service Unavailable")).await;
+        let busy = busy.unwrap_err();
+        assert_eq!(busy.kind(), "service unavailable");
+        assert_eq!(
+            busy.to_string(),
+            "unexpected response: SoundCloud's web player: HTTP 503 Service Unavailable"
+        );
+        // Nobody listens there.
+        let gone = text(&http, "http://127.0.0.1:9/x?sig=5ecret").await;
+        let gone = gone.unwrap_err();
+        assert_eq!(gone.kind(), "offline");
+        assert!(!gone.to_string().contains("5ecret"), "{gone}");
     }
 }

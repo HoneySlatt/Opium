@@ -10,4 +10,5 @@ local = { path = "../local" }
 opium-core = { path = "../opium-core" }
 navidrome = { path = "../navidrome" }
 soundcloud = { path = "../soundcloud" }
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tokio = { version = "1.54.1", features = ["macros"] }

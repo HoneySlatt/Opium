@@ -41,6 +41,7 @@ fn pending_connect(connects: &mut Connects, provider: ProviderKind) -> oneshot::
             _ => Connection::Navidrome(None),
         };
         Ended {
+            failed: None,
             connection,
             told: None,
         }
@@ -75,7 +76,8 @@ fn what_waits_on_a_connect_is_handed_back_in_order_once_it_ends() {
             arrived.ended,
             Some(Ended {
                 connection: Connection::Apple(None),
-                told: None
+                told: None,
+                ..
             })
         ));
         connects.ended(arrived.provider, arrived.sign_outs);
@@ -395,6 +397,16 @@ fn a_secret_is_written_for_the_user_alone_and_whole() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// No other device: nothing first seen elsewhere.
+struct NothingSeen;
+
+impl apple_music::SeenElsewhere for NothingSeen {
+    fn known(&self, _: &[String]) -> std::collections::HashMap<String, u64> {
+        std::collections::HashMap::new()
+    }
+    fn seen_here(&self, _: Vec<(String, u64)>) {}
+}
+
 /// Set in the child process that runs the backend's loop for
 /// [`a_sign_out_is_final_for_work_started_before_it`].
 const SIGN_OUT_CHILD: &str = "OPIUM_TEST_SIGN_OUT_CHILD";
@@ -441,13 +453,6 @@ fn sign_out_child() {
 
     if std::env::var_os(SIGN_OUT_CHILD).is_none() {
         return;
-    }
-    struct NothingSeen;
-    impl apple_music::SeenElsewhere for NothingSeen {
-        fn known(&self, _: &[String]) -> std::collections::HashMap<String, u64> {
-            std::collections::HashMap::new()
-        }
-        fn seen_here(&self, _: Vec<(String, u64)>) {}
     }
 
     let server = Server::start();
@@ -682,4 +687,197 @@ fn a_warm_asks_for_its_licence_only_once_played() {
         );
         assert_eq!(licences.load(std::sync::atomic::Ordering::SeqCst), 1);
     });
+}
+
+/// Set in the child process that runs the backend's loop for
+/// [`what_fails_is_in_the_log_with_its_kind_and_no_secret`].
+const LOG_CHILD: &str = "OPIUM_TEST_LOG_CHILD";
+const PASSWORD: &str = "correct horse";
+const TOKEN: &str = "0cc175b9c0f1b6a831c399e269772661";
+const SALT: &str = "c19b6e";
+
+/// ADR-0092, ADR-0093: what fails is in the log with its kind, whichever way the window is told, and no
+/// secret with it: the errors of the requests name the addresses asked, which sign in.
+#[test]
+fn what_fails_is_in_the_log_with_its_kind_and_no_secret() {
+    let dir = std::env::temp_dir().join(format!("desktop-log-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let child = std::process::Command::new(std::env::current_exe().expect("the test binary"))
+        .args(["--exact", "backend::tests::log_child", "--ignored"])
+        .args(["--nocapture", "--test-threads", "1"])
+        .env(LOG_CHILD, "1")
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        .env("XDG_CACHE_HOME", dir.join("cache"))
+        .env("XDG_STATE_HOME", dir.join("state"))
+        .env("XDG_DATA_HOME", "")
+        .env("HOME", "")
+        .env("WIDEVINE_CDM", dir.join("no-cdm"))
+        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+        .output()
+        .expect("the child test runs");
+    let log = std::fs::read_to_string(dir.join("state/opium/opium.log"));
+    let _ = std::fs::remove_dir_all(&dir);
+    let terminal = String::from_utf8_lossy(&child.stderr);
+    assert!(child.status.success(), "the child test failed: {terminal}");
+    let log = log.expect("the log is kept in the state folder");
+    for (said, times) in [
+        // The sign-in kept, tried twice: said once.
+        ("Navidrome: offline: network error: Nothing answered", 1),
+        // The one typed, by its own reply.
+        (" offline: network error: Nothing answered", 2),
+        ("SoundCloud's sign-in isn't kept: ", 1),
+        ("offline: network error: Navidrome getAlbum: ", 1),
+        ("the search on Navidrome: offline: network error: ", 1),
+        ("offline: Couldn't delete the playlist: network error: ", 1),
+        // Its kind and its song on one line, though its id looks like a secret.
+        (
+            "couldn't play Navidrome:4tZrNPnFM2xqvfYQGzXPKB: offline: network error: ",
+            1,
+        ),
+        ("couldn't lend SoundCloud:1: SoundCloud isn't connected", 1),
+        ("Navidrome stream: ", 1),
+        // The folder of its sign-in taken away before the one typed that works.
+        ("Navidrome's sign-in isn't kept: ", 1),
+    ] {
+        assert_eq!(log.matches(said).count(), times, "{said:?}: {log}");
+        assert!(terminal.contains(said), "{said:?} isn't on standard error");
+    }
+    for secret in [PASSWORD, "correct+horse", "correct%20horse", TOKEN, SALT] {
+        assert!(!log.contains(secret), "{secret} is in the log: {log}");
+    }
+}
+
+/// The child of [`what_fails_is_in_the_log_with_its_kind_and_no_secret`]; does nothing
+/// elsewhere.
+#[test]
+#[ignore = "run by what_fails_is_in_the_log_with_its_kind_and_no_secret, in folders of its own"]
+fn log_child() {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use super::{Replies, Reply, keep_navidrome, keep_soundcloud_tokens, run};
+
+    if std::env::var_os(LOG_CHILD).is_none() {
+        return;
+    }
+    crate::log::start();
+    let off = navidrome_answering(0);
+    keep_navidrome(&navidrome::Credentials {
+        url: off.clone(),
+        user: "someone".into(),
+        salt: SALT.into(),
+        token: TOKEN.into(),
+        session: None,
+    })
+    .expect("the sign-in kept");
+    // ERR-1: a file where its folder should be, so that SoundCloud's can't be.
+    std::fs::write(crate::settings::dir().join("soundcloud"), "").expect("a file");
+    keep_soundcloud_tokens(&soundcloud::Tokens {
+        oauth: TOKEN.into(),
+        refresh: None,
+    });
+
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime for the backend");
+    let (requests, asked) = tokio::sync::mpsc::unbounded_channel();
+    let (tx, replies) = std::sync::mpsc::channel();
+    runtime.spawn(run(
+        asked,
+        requests.clone(),
+        Replies::new(tx, Arc::new(|| {})),
+        vec![APPLE, ProviderKind::SoundCloud, ProviderKind::Local],
+        Arc::new(NothingSeen),
+        |_| {},
+    ));
+    let until = |wanted: fn(&Reply) -> bool| {
+        while !wanted(
+            &replies
+                .recv_timeout(Duration::from_secs(20))
+                .expect("the backend answers"),
+        ) {}
+    };
+    let ask = |request| requests.send(request).expect("the backend runs");
+    until(|reply| matches!(reply, Reply::Navidrome(Err(_))));
+    ask(Request::ReconnectNavidrome);
+    until(|reply| matches!(reply, Reply::Navidrome(Err(_))));
+    let sign_in = |url| Request::SignInNavidrome {
+        url,
+        user: "someone".into(),
+        password: PASSWORD.into(),
+    };
+    ask(sign_in(off));
+    until(|reply| matches!(reply, Reply::SignedInNavidrome(Err(_))));
+
+    // Its sign-in passes, then nothing does; and it can't be kept, a file being where its folder was.
+    let folder = crate::settings::dir().join("navidrome");
+    std::fs::remove_dir_all(&folder).expect("its folder gone");
+    std::fs::write(&folder, "").expect("a file");
+    ask(sign_in(navidrome_answering(1)));
+    until(|reply| matches!(reply, Reply::Navidrome(Ok(Some(_)))));
+    let id = |id| ItemId::new(NAVIDROME, id);
+    ask(Request::Album(id("a1")));
+    until(|reply| matches!(reply, Reply::Album { result: Err(_), .. }));
+    ask(Request::Search(
+        SearchScope::AppleMusic,
+        None,
+        "words".into(),
+    ));
+    until(|reply| matches!(reply, Reply::Search { result: Err(_), .. }));
+    ask(Request::DeletePlaylist(id("p1")));
+    until(|reply| matches!(reply, Reply::PlaylistDeleted { result: Err(_), .. }));
+    ask(Request::Fetch {
+        token: 1,
+        track: id("4tZrNPnFM2xqvfYQGzXPKB"),
+        fallback: None,
+        original: false,
+        spatial: false,
+        next: false,
+    });
+    until(|reply| matches!(reply, Reply::Fetched { result: Err(_), .. }));
+
+    let (tx, _told) = std::sync::mpsc::channel();
+    let lent = runtime.block_on(async {
+        let downloads = super::downloading::Downloads::open(Replies::new(tx, Arc::new(|| {})));
+        downloads.lender().lend(track("1"), false).await
+    });
+    assert!(lent.is_err(), "lent by a service that isn't connected");
+}
+
+fn track(id: &str) -> opium_core::model::Track {
+    opium_core::model::Track {
+        id: ItemId::new(ProviderKind::SoundCloud, id),
+        title: format!("song {id}"),
+        artists: Vec::new(),
+        album: None,
+        album_id: None,
+        duration: None,
+        track_number: None,
+        disc_number: None,
+        artwork: None,
+        explicit: false,
+        quality: None,
+        in_library: true,
+        library_id: None,
+    }
+}
+
+/// A Navidrome server that answers `sign_ins` requests as one signed in, then hangs up on whoever
+/// comes.
+fn navidrome_answering(sign_ins: usize) -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a local port");
+    let url = format!("http://{}", listener.local_addr().expect("its address"));
+    std::thread::spawn(move || {
+        for (n, mut stream) in listener.incoming().flatten().enumerate() {
+            if n < sign_ins {
+                let _ = stream.read(&mut [0; 4096]);
+                let ok = r#"{"subsonic-response":{"status":"ok"}}"#;
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{ok}",
+                    ok.len()
+                );
+            }
+        }
+    });
+    url
 }
