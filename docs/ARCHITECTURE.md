@@ -140,6 +140,14 @@ recovery](#limits-and-recovery).
   `covers.rs` (egui's cover loader), `screenshot.rs` (the screenshot mode), `measure.rs` (M1.14's
   frame record and scripted scenarios, removed with egui). About 30 000 lines.
 
+### For the tests
+
+- **`crates/fake-services`**: Apple Music, SoundCloud and Navidrome as small servers on the machine, a fake
+  browser, and `scenario!`, which runs a test in a process and folders of its own. `apple-music`, `soundcloud`,
+  `widevine`, `downloads` and `connect` each have a `fake` feature that turns them to it, which only the
+  `[dev-dependencies]` of tests enable; `scripts/check.sh` fails if an app is built with one
+  ([ADR-0094](adr/0094-todays-behaviour-recorded-before-the-port.md), [the parity tests](parity.md)).
+
 ### The Android app
 
 - **`crates/opium-ffi`**: the one library the phone loads (`libopium_ffi.so`), exporting the
@@ -154,7 +162,7 @@ recovery](#limits-and-recovery).
 
 ## Dependencies
 
-Arrows read "depends on". No cycles; development-only dependencies are left out.
+Arrows read "depends on". No cycles; development-only dependencies, `fake-services` among them, are left out.
 
 ```
 opium-core, cenc, widevine, browser-signin, player, motion, logging    (none in the workspace)

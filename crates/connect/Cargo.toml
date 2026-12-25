@@ -25,3 +25,6 @@ tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 [features]
 # The devices and what they say, as the Android app's Kotlin sees them.
 ffi = ["dep:uniffi", "opium-core/ffi"]
+# A node never leaves this machine (`fake`): for other crates' tests, by their `[dev-dependencies]`
+# alone (ADR-0094). `scripts/check.sh` proves that neither app has it.
+fake = []

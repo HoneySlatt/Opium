@@ -8,6 +8,12 @@
 mod client_id;
 mod convert;
 mod discover;
+#[cfg(feature = "fake")]
+pub mod fake;
+#[cfg(feature = "fake")]
+use fake as reach;
+#[cfg(not(feature = "fake"))]
+mod reach;
 mod resume;
 pub mod signin;
 mod stream;
@@ -159,7 +165,7 @@ impl SoundCloud {
         on_tokens: OnTokens,
         browser: Option<std::sync::Arc<dyn Browser>>,
     ) -> Result<Self> {
-        let http = reqwest::Client::builder()
+        let http = reach::client(reqwest::Client::builder())
             .user_agent(USER_AGENT)
             // A server out of reach, or a download that stalls, fails rather
             // than hang what waits on it.
@@ -289,7 +295,7 @@ impl SoundCloud {
                 None => {
                     let mut request = self
                         .http
-                        .request(method.clone(), &url)
+                        .request(method.clone(), reach::at(&url))
                         .query(&[("client_id", client_id.as_str())])
                         .query(query);
                     if !token.is_empty() {
@@ -387,7 +393,7 @@ impl SoundCloud {
         let client = jwt_client_id(&tokens.oauth).unwrap_or_else(|| self.client_id());
         let resp = self
             .http
-            .post(format!("{SECURE}/oauth/token"))
+            .post(reach::at(&format!("{SECURE}/oauth/token")))
             .form(&[
                 ("client_id", client.as_str()),
                 ("grant_type", "refresh_token"),
@@ -428,7 +434,7 @@ impl SoundCloud {
     async fn public_bytes(&self, url: &str) -> Result<(Vec<u8>, Option<String>)> {
         let resp = self
             .http
-            .get(url)
+            .get(reach::at(url))
             .send()
             .await
             .map_err(|e| Error::Network(format!("SoundCloud stream: {}", e.without_url())))?;

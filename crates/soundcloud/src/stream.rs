@@ -406,7 +406,7 @@ impl SoundCloud {
             |e: reqwest::Error| Error::Network(format!("SoundCloud licence: {}", e.without_url()));
         let resp = self
             .http
-            .post(LICENSE)
+            .post(crate::reach::at(LICENSE))
             .query(&[("license_token", token)])
             .header("Content-Type", "application/octet-stream")
             .header("Origin", crate::WEB)
@@ -432,7 +432,7 @@ impl SoundCloud {
             |e: reqwest::Error| Error::Network(format!("SoundCloud download: {}", e.without_url()));
         let mut resp = self
             .http
-            .get(&at.redirect_uri)
+            .get(crate::reach::at(&at.redirect_uri))
             .send()
             .await
             .map_err(failed)?;
@@ -454,7 +454,7 @@ impl SoundCloud {
             Some(len) => {
                 let (growing, feed) = growing(len);
                 feed.push(&first);
-                let again = self.http.get(&at.redirect_uri);
+                let again = self.http.get(crate::reach::at(&at.redirect_uri));
                 let received = first.len() as u64;
                 tokio::spawn(async move {
                     // The reader gone, so is the need: `push` says so.

@@ -3,7 +3,6 @@
 //! measurement.
 
 mod cpp_layer;
-pub(crate) mod fake;
 mod find;
 mod host;
 mod loader;
@@ -15,8 +14,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use crate::fake::Fake;
 use crate::runtime::{Deadlines, Runtime};
-use fake::Fake;
 
 /// A folder of the test's own under the system's temporary folder, removed when dropped.
 pub(crate) struct TestFolder {

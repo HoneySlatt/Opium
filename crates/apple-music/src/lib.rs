@@ -6,6 +6,8 @@
 
 pub mod auth;
 mod convert;
+#[cfg(feature = "fake")]
+pub mod fake;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
 pub mod fuzzing;
@@ -205,19 +207,29 @@ impl Hosts {
         }
     }
 
-    /// Each host on the local server at `port`, plain HTTP, under Apple's names: the test
-    /// client resolves them to `127.0.0.1`.
-    #[cfg(test)]
+    /// Each host on the local server at `port`, plain HTTP, under Apple's names: the client
+    /// of the tests resolves them to `127.0.0.1`.
+    #[cfg(any(test, feature = "fake"))]
     fn local(port: u16) -> Self {
-        let local = |url: &str| format!("{}:{port}", url.replacen("https://", "http://", 1));
+        let local = |url: String| format!("{}:{port}", url.replacen("https://", "http://", 1));
+        let apple = Self::apple();
         Self {
-            api: local(API),
-            web_player: local(WEB_PLAYER),
-            play: local(playback::PLAY_HOST),
-            licence: local(playback::LICENCE_HOST),
+            api: local(apple.api),
+            web_player: local(apple.web_player),
+            play: local(apple.play),
+            licence: local(apple.licence),
         }
     }
 }
+
+/// The client and the hosts of an account, as they are; the `fake` feature sends them to a local
+/// server instead ([`fake::reached`]).
+#[cfg(not(feature = "fake"))]
+fn reached(client: reqwest::ClientBuilder, hosts: Hosts) -> (reqwest::ClientBuilder, Hosts) {
+    (client, hosts)
+}
+#[cfg(feature = "fake")]
+use fake::reached;
 
 /// The crate's one HTTP client, but for what tests add: its user agent, its timeouts and its
 /// redirect policy.
@@ -339,10 +351,9 @@ impl AppleMusic {
     /// Fetch a developer token and look up the account's storefront (its country),
     /// which every catalog request is scoped to.
     pub async fn connect(user_token: impl Into<String>) -> Result<Self> {
-        let http = client_builder()
-            .build()
-            .map_err(|e| Error::Network(e.to_string()))?;
-        Self::connect_through(http, Hosts::apple(), user_token.into()).await
+        let (client, hosts) = reached(client_builder(), Hosts::apple());
+        let http = client.build().map_err(|e| Error::Network(e.to_string()))?;
+        Self::connect_through(http, hosts, user_token.into()).await
     }
 
     /// [`connect`](Self::connect), through `http` to `hosts`.
@@ -2310,8 +2321,8 @@ mod reading_tests {
 mod http_tests {
     use super::*;
     use crate::test_support::{
-        Reply, Request, TestServer, USER_TOKEN, apple_music, apple_server, fake_token, json_reply,
-        lasting_token, reply, seconds_from_now, test_client, web_player_and_storefront,
+        Local, Reply, Request, TestServer, USER_TOKEN, apple_music, apple_server, fake_token,
+        json_reply, lasting_token, reply, seconds_from_now, test_client, web_player_and_storefront,
     };
     use serde_json::json;
     use std::sync::Arc;

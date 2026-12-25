@@ -121,6 +121,9 @@ written in native code (DeaDBeeF, Strawberry, Poweramp…), for resources and so
 the streaming services' apps and Roon, for experience and functions
 ([ADR-0067](adr/0067-the-quality-bar.md)).
 
+**Scenario.** A test that says, in the app's words, what the user does and must then see, run over fake
+services in a process of its own ([the parity tests](parity.md)).
+
 **Screen of reference.** One of the five screens, chosen by the owner, on which uwui is measured
 against its rivals and never tuned for: Opium's table of songs in M3E, and Opium's song playing in
 Stock with glass, among them (SlimeEngine's ADR-0198 and ADR-0213,

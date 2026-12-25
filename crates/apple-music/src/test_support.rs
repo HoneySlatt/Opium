@@ -1,21 +1,37 @@
-//! What the tests share: a local HTTP server standing in for Apple's hosts, the crate's own
-//! client pointed at it, made-up developer tokens, and a seeded generator of damaged inputs.
+//! What the tests share: the crate's own client pointed at a local HTTP server standing in for
+//! Apple's hosts, made-up developer tokens, and a seeded generator of damaged inputs.
 //!
 //! The server listens on `127.0.0.1` only. The client resolves every Apple host the crate
 //! names, and `elsewhere.example` (the host a redirect off Apple's goes to), to it, and uses
 //! no proxy: nothing a test does leaves the machine.
 
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
-use std::time::Duration;
+use std::net::SocketAddr;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
+pub(crate) use fake_services::http::{Reply, Request, Server as TestServer, json_reply, reply};
+pub(crate) use fake_services::song_file::encrypted_track;
+
 use crate::{AppleMusic, Hosts};
+
+/// Where the crate finds Apple's hosts on a local server.
+pub(crate) trait Local {
+    /// Apple's hosts, all at this server.
+    fn hosts(&self) -> Hosts;
+    /// The web player's address at this server.
+    fn web_player(&self) -> String;
+}
+
+impl Local for TestServer {
+    fn hosts(&self) -> Hosts {
+        Hosts::local(self.port())
+    }
+
+    fn web_player(&self) -> String {
+        self.hosts().web_player
+    }
+}
 
 /// The hosts the test client sends to the local server.
 const LOCAL_HOSTS: [&str; 6] = [
@@ -32,292 +48,6 @@ pub(crate) const USER_TOKEN: &str = "TEST-USER-TOKEN";
 
 /// The script the local web player names.
 pub(crate) const SCRIPT: &str = "/assets/index~t35t.js";
-
-/// A request the local server got.
-#[derive(Debug, Clone)]
-pub(crate) struct Request {
-    pub method: String,
-    /// The path and the query, as sent.
-    pub path: String,
-    /// The `Host` header: a host and the server's port.
-    pub host: String,
-    /// Each header, its name in lower case.
-    pub headers: Vec<(String, String)>,
-    pub body: Vec<u8>,
-}
-
-impl Request {
-    /// The first header named `name` (in lower case).
-    pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(n, _)| n == name)
-            .map(|(_, v)| v.as_str())
-    }
-
-    /// The host the request was sent to, without the port.
-    pub fn host_name(&self) -> &str {
-        self.host.split(':').next().unwrap_or("")
-    }
-
-    /// The developer token it carried.
-    pub fn bearer(&self) -> Option<&str> {
-        self.header("authorization")?.strip_prefix("Bearer ")
-    }
-
-    /// Its body, as JSON.
-    pub fn json(&self) -> serde_json::Value {
-        serde_json::from_slice(&self.body).expect("a JSON body")
-    }
-}
-
-/// What the local server answers.
-pub(crate) struct Reply {
-    status: u16,
-    headers: Vec<(String, String)>,
-    body: Vec<u8>,
-    /// Sent in chunks, without a `Content-Length`.
-    chunked: bool,
-    /// The connection closed without an answer.
-    hang_up: bool,
-    /// How long the answer is held before it is sent.
-    hold: Duration,
-}
-
-/// An answer of `status` with `body`.
-pub(crate) fn reply(status: u16, body: &str) -> Reply {
-    Reply {
-        status,
-        headers: Vec::new(),
-        body: body.as_bytes().to_vec(),
-        chunked: false,
-        hang_up: false,
-        hold: Duration::ZERO,
-    }
-}
-
-/// A 200 answer of `json`.
-pub(crate) fn json_reply(json: &serde_json::Value) -> Reply {
-    reply(200, &json.to_string()).header("Content-Type", "application/json")
-}
-
-impl Reply {
-    pub fn header(mut self, name: &str, value: &str) -> Self {
-        self.headers.push((name.to_owned(), value.to_owned()));
-        self
-    }
-
-    pub fn bytes(mut self, body: Vec<u8>) -> Self {
-        self.body = body;
-        self
-    }
-
-    pub fn chunked(mut self) -> Self {
-        self.chunked = true;
-        self
-    }
-
-    /// No answer at all: the connection closes.
-    pub fn hang_up() -> Self {
-        Reply {
-            hang_up: true,
-            ..reply(500, "")
-        }
-    }
-
-    pub fn held(mut self, hold: Duration) -> Self {
-        self.hold = hold;
-        self
-    }
-}
-
-type Handler = dyn Fn(&Request) -> Reply + Send + Sync;
-
-/// A local HTTP/1.1 server answering each request with its handler's reply, on a thread of
-/// its own, and recording the requests in the order they came. Stopped when dropped.
-pub(crate) struct TestServer {
-    port: u16,
-    requests: Arc<Mutex<Vec<Request>>>,
-    peak: Arc<AtomicUsize>,
-    stop: Arc<AtomicBool>,
-    accepting: Option<JoinHandle<()>>,
-}
-
-impl TestServer {
-    pub fn start(handler: impl Fn(&Request) -> Reply + Send + Sync + 'static) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("a local port");
-        let port = listener.local_addr().expect("its address").port();
-        let requests = Arc::new(Mutex::new(Vec::new()));
-        let peak = Arc::new(AtomicUsize::new(0));
-        let stop = Arc::new(AtomicBool::new(false));
-        let handler: Arc<Handler> = Arc::new(handler);
-        let accepting = {
-            let (requests, peak, stop) = (requests.clone(), peak.clone(), stop.clone());
-            let active = Arc::new(AtomicUsize::new(0));
-            std::thread::spawn(move || {
-                for stream in listener.incoming() {
-                    if stop.load(Ordering::SeqCst) {
-                        break;
-                    }
-                    let Ok(stream) = stream else { continue };
-                    let (handler, requests, peak, active) = (
-                        handler.clone(),
-                        requests.clone(),
-                        peak.clone(),
-                        active.clone(),
-                    );
-                    std::thread::spawn(move || {
-                        serve(stream, &*handler, &requests, &peak, &active);
-                    });
-                }
-            })
-        };
-        Self {
-            port,
-            requests,
-            peak,
-            stop,
-            accepting: Some(accepting),
-        }
-    }
-
-    pub fn port(&self) -> u16 {
-        self.port
-    }
-
-    /// Every request so far, in the order they came.
-    pub fn requests(&self) -> Vec<Request> {
-        self.requests
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-    }
-
-    /// The requests so far to `path`, query left out.
-    pub fn requests_to(&self, path: &str) -> Vec<Request> {
-        self.requests()
-            .into_iter()
-            .filter(|r| r.path.split('?').next() == Some(path))
-            .collect()
-    }
-
-    /// The most requests that were being answered at once: from the request read to the reply
-    /// about to be written.
-    pub fn peak_in_flight(&self) -> usize {
-        self.peak.load(Ordering::SeqCst)
-    }
-
-    /// Apple's hosts, each on this server.
-    pub fn hosts(&self) -> Hosts {
-        Hosts::local(self.port)
-    }
-
-    /// The web player, on this server.
-    pub fn web_player(&self) -> String {
-        self.hosts().web_player
-    }
-}
-
-impl Drop for TestServer {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        // Wakes the accepting thread, which then sees `stop`.
-        let _ = TcpStream::connect(("127.0.0.1", self.port));
-        if let Some(accepting) = self.accepting.take() {
-            let _ = accepting.join();
-        }
-    }
-}
-
-/// Answer the one request `stream` brings, then close it.
-fn serve(
-    stream: TcpStream,
-    handler: &Handler,
-    requests: &Mutex<Vec<Request>>,
-    peak: &AtomicUsize,
-    active: &AtomicUsize,
-) {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-    let Some(request) = read_request(&stream) else {
-        return;
-    };
-    let now = active.fetch_add(1, Ordering::SeqCst) + 1;
-    peak.fetch_max(now, Ordering::SeqCst);
-    requests
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .push(request.clone());
-    let reply = handler(&request);
-    std::thread::sleep(reply.hold);
-    // Answered once its reply is on its way, not once it is written: a client that has read the
-    // reply sends its next request at once, and the count must not still hold this one then.
-    active.fetch_sub(1, Ordering::SeqCst);
-    if !reply.hang_up {
-        let _ = write_reply(&stream, &reply);
-    }
-    let _ = stream.shutdown(std::net::Shutdown::Both);
-}
-
-fn read_request(stream: &TcpStream) -> Option<Request> {
-    let mut reader = BufReader::new(stream);
-    let mut line = String::new();
-    reader.read_line(&mut line).ok()?;
-    let mut parts = line.split_whitespace();
-    let method = parts.next()?.to_owned();
-    let path = parts.next()?.to_owned();
-    let mut headers = Vec::new();
-    loop {
-        let mut line = String::new();
-        reader.read_line(&mut line).ok()?;
-        let line = line.trim_end();
-        if line.is_empty() {
-            break;
-        }
-        let (name, value) = line.split_once(':')?;
-        headers.push((name.trim().to_ascii_lowercase(), value.trim().to_owned()));
-    }
-    let length = headers
-        .iter()
-        .find(|(n, _)| n == "content-length")
-        .and_then(|(_, v)| v.parse().ok())
-        .unwrap_or(0);
-    let mut body = vec![0; length];
-    reader.read_exact(&mut body).ok()?;
-    let host = headers
-        .iter()
-        .find(|(n, _)| n == "host")
-        .map(|(_, v)| v.clone())
-        .unwrap_or_default();
-    Some(Request {
-        method,
-        path,
-        host,
-        headers,
-        body,
-    })
-}
-
-fn write_reply(mut stream: &TcpStream, reply: &Reply) -> std::io::Result<()> {
-    let mut head = format!("HTTP/1.1 {} Test\r\nConnection: close\r\n", reply.status);
-    for (name, value) in &reply.headers {
-        head.push_str(&format!("{name}: {value}\r\n"));
-    }
-    if reply.chunked {
-        head.push_str("Transfer-Encoding: chunked\r\n\r\n");
-        stream.write_all(head.as_bytes())?;
-        for chunk in reply.body.chunks(1000) {
-            stream.write_all(format!("{:x}\r\n", chunk.len()).as_bytes())?;
-            stream.write_all(chunk)?;
-            stream.write_all(b"\r\n")?;
-        }
-        stream.write_all(b"0\r\n\r\n")?;
-    } else {
-        head.push_str(&format!("Content-Length: {}\r\n\r\n", reply.body.len()));
-        stream.write_all(head.as_bytes())?;
-        stream.write_all(&reply.body)?;
-    }
-    stream.flush()
-}
 
 /// The crate's own client, its user agent and redirect policy included, sending Apple's
 /// hosts to the local server on `port`.
@@ -578,112 +308,12 @@ fn random_pointer(rng: &mut Rng, value: &serde_json::Value) -> String {
     pointer
 }
 
-/// The key id the tests' encrypted tracks name.
-pub(crate) const KEY_ID: [u8; 16] = *b"made-up-key-id-1";
-
-/// A box: its 32-bit size, its type, its body (ISO/IEC 14496-12 §4.2).
-fn boxed(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
-    let size = u32::try_from(8 + body.len()).expect("a small box");
-    [&size.to_be_bytes()[..], kind, body].concat()
-}
-
-/// A full box: version 0, `flags`, then `body`.
-fn full_box(kind: &[u8; 4], flags: u32, body: &[u8]) -> Vec<u8> {
-    boxed(kind, &[&flags.to_be_bytes()[..], body].concat())
-}
-
-/// The movie box of one AAC track at 44.1 kHz, protected `cenc` (ISO/IEC 23001-7) with
-/// [`KEY_ID`] and 16-byte IVs.
-fn encrypted_movie() -> Vec<u8> {
-    let tkhd = [&[0; 8][..], &1u32.to_be_bytes(), &[0; 68]].concat();
-    let mdhd = [&[0; 8][..], &44_100u32.to_be_bytes(), &[0; 8]].concat();
-    let tenc = [&[0, 0, 1, 16][..], &KEY_ID].concat();
-    let sinf = boxed(
-        b"sinf",
-        &[
-            boxed(b"frma", b"mp4a"),
-            full_box(
-                b"schm",
-                0,
-                &[&b"cenc"[..], &0x0001_0000u32.to_be_bytes()].concat(),
-            ),
-            boxed(b"schi", &full_box(b"tenc", 0, &tenc)),
-        ]
-        .concat(),
-    );
-    let enca = [&[0; 6][..], &1u16.to_be_bytes(), &[0; 20], &sinf].concat();
-    let stsd = full_box(
-        b"stsd",
-        0,
-        &[&1u32.to_be_bytes()[..], &boxed(b"enca", &enca)].concat(),
-    );
-    let mdia = boxed(
-        b"mdia",
-        &[
-            full_box(b"mdhd", 0, &mdhd),
-            boxed(b"minf", &boxed(b"stbl", &stsd)),
-        ]
-        .concat(),
-    );
-    let trak = boxed(b"trak", &[full_box(b"tkhd", 7, &tkhd), mdia].concat());
-    let trex = [1u32, 1, 0, 0, 0].map(u32::to_be_bytes).concat();
-    let mvex = boxed(b"mvex", &full_box(b"trex", 0, &trex));
-    boxed(b"moov", &[trak, mvex].concat())
-}
-
-/// A fragment of `count` samples of `size` bytes, each sample 1024 frames long, with an IV
-/// of its own, its data counted from its `moof`.
-fn fragment(sequence: u32, count: u32, size: u32) -> Vec<u8> {
-    // Default-base-is-moof, a default duration and a default size.
-    let tfhd = full_box(
-        b"tfhd",
-        0x02_0018,
-        &[1u32, 1024, size].map(u32::to_be_bytes).concat(),
-    );
-    let ivs: Vec<u8> = (0..count).flat_map(|n| [n as u8; 16]).collect();
-    let senc = full_box(b"senc", 0, &[&count.to_be_bytes()[..], &ivs].concat());
-    let mfhd = full_box(b"mfhd", 0, &sequence.to_be_bytes());
-    // The trun is 20 bytes: its header, its count and its data offset.
-    let moof_size = 8 + mfhd.len() + 8 + tfhd.len() + 20 + senc.len();
-    let data_offset = u32::try_from(moof_size + 8).expect("a small moof");
-    let trun = full_box(
-        b"trun",
-        0x1,
-        &[count, data_offset].map(u32::to_be_bytes).concat(),
-    );
-    let moof = boxed(
-        b"moof",
-        &[mfhd, boxed(b"traf", &[tfhd, trun, senc].concat())].concat(),
-    );
-    let mdat = boxed(b"mdat", &vec![0; (count * size) as usize]);
-    [moof, mdat].concat()
-}
-
-/// A track of `fragments` fragments of `per_fragment` samples of `size` bytes, as a
-/// download brings it, its samples "encrypted" by XOR with 0xFF; and what a player should
-/// read of it once decrypted by [`xor_decrypt`]: made to read as a plain MP4, each byte of a
-/// sample its offset modulo 251.
-pub(crate) fn encrypted_track(fragments: u32, per_fragment: u32, size: u32) -> (Vec<u8>, Vec<u8>) {
-    let mut file = encrypted_movie();
-    for sequence in 1..=fragments {
-        file.extend(fragment(sequence, per_fragment, size));
-    }
-    let (movie, samples) = cenc::index(&file).expect("the test track indexes");
-    let mut clear = file.clone();
-    cenc::make_clear(&mut clear, &movie, &samples);
-    for sample in samples.iter() {
-        for at in sample.offset..sample.offset + sample.size {
-            clear[at] = (at % 251) as u8;
-            file[at] = clear[at] ^ 0xFF;
-        }
-    }
-    (file, clear)
-}
-
-/// Decrypts the tests' tracks: XOR with 0xFF.
+/// Decrypts the tests' tracks: XOR with `MASK`.
 pub(crate) fn xor_decrypt() -> cenc::Decrypt {
     Box::new(|bytes, _| {
-        bytes.iter_mut().for_each(|b| *b ^= 0xFF);
+        bytes
+            .iter_mut()
+            .for_each(|b| *b ^= fake_services::song_file::MASK);
         Ok(())
     })
 }

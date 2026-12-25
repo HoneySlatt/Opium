@@ -17,7 +17,7 @@ use services::Services;
 
 uniffi::setup_scaffolding!();
 
-mod downloading;
+pub mod downloading;
 mod lists;
 
 /// A music file of the phone, as its media index tells of it.
@@ -2384,67 +2384,6 @@ mod tests {
             assert_eq!(told.to_string(), text);
             assert!(same_kind(&told), "{told:?}");
         }
-    }
-
-    /// What a test's `SignedInWrite` did.
-    struct Counted(std::sync::atomic::AtomicUsize);
-
-    impl SignedInWrite for Counted {
-        fn write(&self) {
-            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        }
-    }
-
-    /// SEC-1, ADR-0058: a connect under way as the user signs out puts no
-    /// service back, and what the app would keep of it is refused; a sign-in
-    /// made since connects as usual.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_connect_under_way_at_a_sign_out_puts_nothing_back() {
-        let server = navidrome::fake::Server::start();
-        let session = Session::new();
-        let credentials = session
-            .navidrome_credentials(server.url(), "someone".into(), "anything".into())
-            .unwrap();
-        server.hold("ping");
-        let since = session.sign_outs(ProviderKind::Navidrome);
-        let connecting = tokio::spawn(
-            session
-                .clone()
-                .connect_navidrome(credentials.clone(), since),
-        );
-        let waiting = tokio::task::spawn_blocking(move || {
-            server.wait_for("ping", 1);
-            server
-        });
-        let server = waiting.await.unwrap();
-        session.sign_out(ProviderKind::Navidrome);
-        server.release("ping");
-
-        let connected = connecting.await.unwrap();
-        assert!(
-            matches!(connected, Err(OpiumError::SignedOut)),
-            "{connected:?}"
-        );
-        assert!(session.services().navidrome.is_none(), "the server is back");
-        let vault = Arc::new(Counted(std::sync::atomic::AtomicUsize::new(0)));
-        assert!(!session.while_signed_in(ProviderKind::Navidrome, since, vault.clone()));
-        assert_eq!(
-            vault.0.load(std::sync::atomic::Ordering::SeqCst),
-            0,
-            "kept after it"
-        );
-
-        // Signed in again: connected, and kept.
-        let since = session.sign_outs(ProviderKind::Navidrome);
-        let user = session
-            .clone()
-            .connect_navidrome(credentials, since)
-            .await
-            .expect("connected again");
-        assert_eq!(user, "someone");
-        assert!(session.services().navidrome.is_some());
-        assert!(session.while_signed_in(ProviderKind::Navidrome, since, vault.clone()));
-        assert_eq!(vault.0.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     // Stage 1 audit, W11: the phone's caches shared one partial file per list.

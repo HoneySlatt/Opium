@@ -328,6 +328,7 @@ dependencies = [
  "base64 0.23.1",
  "browser-signin",
  "cenc",
+ "fake-services",
  "futures-util",
  "logging",
  "m3u8-rs",
@@ -1697,6 +1698,7 @@ dependencies = [
  "connect",
  "downloads",
  "ehttp",
+ "fake-services",
  "libc",
  "local",
  "logging",
@@ -2217,6 +2219,15 @@ name = "extended"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "af9673d8203fcb076b19dfd17e38b3d4ae9f44959416ea532ce72415a6020365"
+
+[[package]]
+name = "fake-services"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "cenc",
+ "serde_json",
+]
 
 [[package]]
 name = "fastrand"
@@ -5060,6 +5071,7 @@ dependencies = [
  "async-trait",
  "connect",
  "downloads",
+ "fake-services",
  "jni 0.22.4",
  "local",
  "logging",

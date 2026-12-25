@@ -4,6 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+# Every request goes to a local server, never to SoundCloud (`fake`): for other crates' tests, by their
+# `[dev-dependencies]` alone (ADR-0094). `scripts/check.sh` proves that neither app has it.
+fake = []
+
 [dependencies]
 async-trait = "0.1.92"
 base64 = "0.23.1"

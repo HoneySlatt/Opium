@@ -28,7 +28,7 @@ pub(crate) async fn scrape(http: &reqwest::Client) -> Result<String> {
 
 async fn text(http: &reqwest::Client, url: &str) -> Result<String> {
     let resp = http
-        .get(url)
+        .get(crate::reach::at(url))
         .send()
         .await
         .map_err(|e| Error::Network(format!("SoundCloud's web player: {}", e.without_url())))?;

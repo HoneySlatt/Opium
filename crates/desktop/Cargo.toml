@@ -40,5 +40,10 @@ logging = { path = "../logging" }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 
 [dev-dependencies]
-# Its local fake server, for the sign-out tests of `backend`.
-navidrome = { path = "../navidrome", features = ["fake"] }
+# Their requests go to the servers of `fake-services`, never to the services (ADR-0094).
+apple-music = { path = "../apple-music", features = ["fake"] }
+connect = { path = "../connect", features = ["fake"] }
+downloads = { path = "../downloads", features = ["fake"] }
+fake-services = { path = "../fake-services" }
+soundcloud = { path = "../soundcloud", features = ["fake"] }
+widevine = { path = "../widevine", features = ["fake"] }

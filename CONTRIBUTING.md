@@ -194,6 +194,9 @@ A crate's unit tests live in it, beside the code (`mod tests`, or a folder such 
 (it sets the environment, or starts a bus) goes under `crates/<crate>/tests/`. One test alone:
 `cargo test -p <crate> <part of its name>`.
 
+What each app does as a whole is recorded by [the parity tests](docs/parity.md), over fake services: a change
+of behaviour changes a scenario in the same commit.
+
 ### The phone's build
 
 In `nix develop .#android`:
@@ -617,8 +620,6 @@ from opening. The cause is not found. What follows is decided in
   agent's headless compositor.
 - **`unshare -rn` breaks D-Bus's authentication**; to cut the network but keep the bus, use
   `unshare --user --map-current-user --net`.
-- **Opium Connect's tests listen on `0.0.0.0:47820` when the port is free**, reachable from the
-  local network for their few seconds.
 - **The session is shared with the phone**: an instance that shares the owner's device identity and
   stops a song overwrites the phone's newer stop.
 - **Signing out deletes the tokens and the sign-in browser's profile**
@@ -626,6 +627,9 @@ from opening. The cause is not found. What follows is decided in
 - **egui paints layers drawn without an `Area` before the others**: a layer drawn over the panes
   must be registered (`ui::register_layer`).
 - **`color::mix(a, b, p)` weights `a` by `p`.**
+- **After `cargo build --workspace --all-targets`, `target/debug/opium` is built with the tests' fake services**
+  ([ADR-0094](docs/adr/0094-todays-behaviour-recorded-before-the-port.md)): it finds Apple Music and SoundCloud out
+  of reach. `cargo run -p app-desktop` or `cargo build -p app-desktop` builds the real one again.
 
 ## Making a change
 

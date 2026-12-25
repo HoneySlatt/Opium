@@ -7,12 +7,12 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::fake::{Call, DecryptCall, Fake, Gate, Step, unmask, well_behaved};
 use super::{QUICK, key, ready, start};
 use crate::boundary::{
     HOST_CALLS, MESSAGE_INDIVIDUALIZATION_REQUEST, MESSAGE_LICENCE_REQUEST, SCHEME_CBCS,
     SCHEME_CENC, UNANSWERED_FILE_IO, UNANSWERED_METRICS, UNANSWERED_QUERY_OUTPUT_PROTECTION,
 };
+use crate::fake::{Call, DecryptCall, Fake, Gate, Step, unmask, well_behaved};
 use crate::runtime::{Deadlines, Runtime};
 use crate::{Error, Protected, Scheme, pssh_for_key};
 

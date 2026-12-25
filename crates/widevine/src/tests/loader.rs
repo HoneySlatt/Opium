@@ -8,10 +8,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::thread;
 
-use super::fake::{Call, Fake, Gate, Step, well_behaved};
 use super::{QUICK, TestFolder};
 use crate::Error;
 use crate::desktop::Loader;
+use crate::fake::{Call, Fake, Gate, Step, well_behaved};
 use crate::library::Library;
 
 /// Opens the fake whatever the path, counting how often.

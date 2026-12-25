@@ -21,9 +21,9 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
     [PLAN](PLAN.md#ideas);
   - the kinds "subscription needed", "not in the user's country" and "refused" were seen on fakes only,
     never on the real services, and Apple Music never gives the first two;
-  - `soundcloud` has no local server to stand for its API in tests, as `apple-music` has: the kinds of a
-    failed renewal, of a licence and of an original file, and the fall-back from that file to the stream,
-    are untested;
+  - `soundcloud`'s own tests have no local server to stand for its API, as `apple-music`'s have, though
+    `fake-services` has one since 2026-12-25: the kinds of a failed renewal, of a licence and of an original
+    file are untested;
   - an error of the desktop's player names no song in the log: only the frozen window knows which one plays;
   - of the writes whose failure is said, tests hold only those of SoundCloud's and Navidrome's sign-ins: the
     pairings', the shared state's, the settings' and the caches' could fall silent again;
@@ -49,10 +49,8 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   - a device forgotten before that milestone keeps, where it was forgotten, the devices it introduced;
   - not checked: a sign-out while the desktop's browser sign-in is still open, whose browser may
     write its profile back after the deletion.
-  - two tests not written, the owner's choice of 2026-12-24: Kotlin's `Core` under a sign-out on
-    the JVM (it needs Android's classes and the core's native library), and on the desktop the
-    subscription's answer and the browser sign-ins under a sign-out (the backend's test has no fake
-    Apple nor browser).
+  - a test not written, the owner's choice of 2026-12-24: Kotlin's `Core` under a sign-out on the JVM, which
+    needs Android's classes and the core's native library.
 
 ## Waiting for Stage 5, the move to uwui
 
@@ -67,7 +65,7 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   the engine wakes every 10 ms. Neither measured: they need sound.
 - **The player cannot wake the window**: the window asks it for its state every 250 ms while music
   plays, or while a paired device plays.
-- **The desktop's backend in one function** (`desktop::backend::run`, 1,060 lines, its loop untested), which
+- **The desktop's backend in one function** (`desktop::backend::run`, about 1,170 lines), which
   routes items by hand where `services::Services` does; the resuming reader in three service crates; `connect` on `rand` 0.8 for one call; `desktop`'s
   second HTTP client for one cover, fetched with a blocking call in the media controls' loop;
   820 public items or fields without documentation.
@@ -228,9 +226,8 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   downloads' orders, the names it keeps and the files taken as its own;
   `connect`'s two tests of 100,000 songs take one to three minutes in a debug build; borrowing is
   tested through iroh on one machine only, without a relay; Navidrome's
-  test of the year fails on a clock behind 2026; the player's engine, Apple Music's live radio reader and `opium-ffi`
-  untested; SoundCloud's bounded retries untested; Connect's tests listen on port 47820 of the local
-  network while they run; no test in release mode; Miri never runs; most parsers of untrusted input
+  test of the year fails on a clock behind 2026; the player's engine and Apple Music's live radio reader
+  untested; SoundCloud's bounded retries untested; no test in release mode; Miri never runs; most parsers of untrusted input
   not fuzzed (only `cenc`'s and `apple-music`'s are).
 - **The examples `am fetch`, `am live` and `sc fetch` write decrypted protected audio to a file**,
   against the DRM rules; the owner keeps them until the first release (2026-11-10).

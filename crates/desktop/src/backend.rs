@@ -476,10 +476,14 @@ pub enum Playable {
     Stored(Box<downloads::store::Open>),
 }
 
+/// The services behind the window: what it asks, and what it is answered. Dropped, its threads go on until
+/// the process ends, so that what was asked last is done while the rest of the app is torn down. The tests,
+/// which open another in the same process, [`close`](Self::close) it.
 pub struct Backend {
     requests: UnboundedSender<Request>,
     replies: mpsc::Receiver<Reply>,
     own: Own,
+    closed: Arc<tokio::sync::Notify>,
 }
 
 /// What Opium keeps of its own, its playlists, answered at once rather
@@ -1252,6 +1256,8 @@ impl Backend {
         }
         let (requests, request_rx) = tokio::sync::mpsc::unbounded_channel();
         let again = requests.clone();
+        let closed = Arc::new(tokio::sync::Notify::new());
+        let closing = closed.clone();
         let seen: Arc<dyn apple_music::SeenElsewhere> =
             Arc::new(SeenShared(own.kept.clone(), own.share.clone()));
         let lends = own.share.clone();
@@ -1268,6 +1274,7 @@ impl Backend {
                 runtime.block_on(run(
                     request_rx,
                     again,
+                    closing,
                     replies_out,
                     off,
                     seen,
@@ -1279,7 +1286,13 @@ impl Backend {
             requests,
             replies,
             own,
+            closed,
         }
+    }
+
+    /// End its threads once they have taken what was asked, with what they still have under way.
+    pub fn close(self) {
+        self.closed.notify_one();
     }
 
     pub fn send(&self, request: Request) {
@@ -1676,6 +1689,7 @@ fn list_copy(request: &Request) -> Option<Request> {
 async fn run(
     mut requests: UnboundedReceiver<Request>,
     again: UnboundedSender<Request>,
+    closed: Arc<tokio::sync::Notify>,
     replies: Replies,
     off: Vec<ProviderKind>,
     seen: Arc<dyn apple_music::SeenElsewhere>,
@@ -1854,6 +1868,8 @@ async fn run(
                     Some(request) => Asked { request, only: None },
                     None => break,
                 },
+                // Once what was asked before is taken.
+                () = closed.notified(), if requests.is_empty() => break,
             },
         };
         let replies = replies.clone();
@@ -2838,6 +2854,9 @@ async fn run(
             }
         }
     }
+    // Closed: what lends the paired phone songs lets go of the services, which hold what
+    // reaches the phone.
+    downloads.services(downloading::Services::default());
 }
 
 /// Apple Music's fetches under way, by token and kind (`next` or to play

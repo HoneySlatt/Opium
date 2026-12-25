@@ -9,9 +9,9 @@ use std::ffi::c_void;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use super::fake::{Fake, unmask, well_behaved};
 use super::{key, ready};
 use crate::boundary::{DecryptInput, DecryptOutput, HOST_CALLS, SCHEME_CENC, Subsample};
+use crate::fake::{Fake, unmask, well_behaved};
 use crate::{Protected, Scheme};
 
 /// An AAC frame of Apple's shape: about 800 bytes, a clear header then the protected rest.

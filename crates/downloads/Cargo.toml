@@ -7,6 +7,9 @@ license.workspace = true
 [features]
 # The app's key kept in the desktop's keyring (the Secret Service).
 keyring = ["dep:oo7"]
+# A test can say the key itself, without a keyring (`fake`): for other crates' tests, by their
+# `[dev-dependencies]` alone (ADR-0094). `scripts/check.sh` proves that neither app has it.
+fake = []
 
 [dependencies]
 aes-gcm = "0.10.3"

@@ -281,7 +281,7 @@ pub(crate) mod fuzzing {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{Reply, TestServer, fake_token, reply, test_client};
+    use crate::test_support::{Local, Reply, TestServer, fake_token, reply, test_client};
 
     fn segment(json: &str) -> String {
         URL_SAFE_NO_PAD.encode(json)

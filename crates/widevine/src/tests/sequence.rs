@@ -9,9 +9,9 @@ use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::Duration;
 
-use super::fake::{Call, Fake, Step, unmask};
 use super::{Rng, key, start};
 use crate::boundary::{MESSAGE_INDIVIDUALIZATION_REQUEST, MESSAGE_LICENCE_REQUEST};
+use crate::fake::{Call, Fake, Step, unmask};
 use crate::runtime::{Deadlines, Runtime};
 use crate::{Error, Protected, Scheme, pssh_for_key};
 

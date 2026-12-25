@@ -8,6 +8,9 @@ license.workspace = true
 # Entry points to the readers of what Apple sends, for the `cargo fuzz` targets of `fuzz/`
 # (outside the workspace, built in `nix develop .#fuzz`). Off by default: the app never has them.
 fuzzing = []
+# Every request goes to a local server, never to Apple (`fake`): for other crates' tests, by their
+# `[dev-dependencies]` alone (ADR-0094). `scripts/check.sh` proves that neither app has it.
+fake = []
 
 [dependencies]
 async-trait = "0.1.92"
@@ -30,6 +33,7 @@ tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 [dev-dependencies]
 # Tracks download as they are read: the reading mustn't hold up the runtime.
 tokio = { version = "1.54.1", features = ["rt-multi-thread"] }
+fake-services = { path = "../fake-services" }
 logging = { path = "../logging" }
 player = { path = "../player" }
 widevine = { path = "../widevine" }

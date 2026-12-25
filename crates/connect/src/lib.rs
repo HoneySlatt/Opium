@@ -445,7 +445,7 @@ impl Node {
         events: impl Fn(Event) + Send + Sync + 'static,
     ) -> Self {
         let running = Running {
-            on_network: true,
+            on_network: !cfg!(feature = "fake"),
             speaks: SPOKEN,
         };
         Self::launch(name, kind, dir, kept, relay, Box::new(events), running)
@@ -495,6 +495,9 @@ impl Node {
             rt: rt.handle().clone(),
         });
         let listener = rt.block_on(async {
+            if !running.on_network {
+                return TcpListener::bind(("127.0.0.1", 0)).await;
+            }
             match TcpListener::bind(("0.0.0.0", PORT)).await {
                 Ok(l) => Ok(l),
                 Err(_) => TcpListener::bind(("0.0.0.0", 0)).await,

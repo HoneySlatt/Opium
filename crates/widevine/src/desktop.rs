@@ -40,7 +40,14 @@ impl Cdm {
     pub fn load(path: &Path) -> Result<Cdm, Error> {
         LOADER.load(
             path,
-            |path| library::open(path, library::cpp_calls()),
+            |path| {
+                #[cfg(feature = "fake")]
+                if path.file_name() == Some("fake-cdm".as_ref()) {
+                    use crate::fake::{Fake, well_behaved};
+                    return Ok(Fake::new(well_behaved()).library());
+                }
+                library::open(path, library::cpp_calls())
+            },
             Deadlines::SPECIFIED,
         )?;
         Ok(Cdm { _private: () })

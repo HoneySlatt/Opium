@@ -1,0 +1,13 @@
+[package]
+name = "fake-services"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Apple Music, SoundCloud and Navidrome as small servers on this machine, for the tests only"
+
+# A dev-dependency of the crates it tests, never a dependency: it names no service's crate.
+[dependencies]
+base64 = "0.23.1"
+cenc = { path = "../cenc" }
+serde_json = "1.0.154"

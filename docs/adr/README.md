@@ -122,3 +122,4 @@ How the numbers came to be:
 | [0091](0091-how-the-news-of-a-forgotten-device-travels.md) | How the news of a forgotten device travels | Accepted |
 | [0092](0092-the-errors-kinds.md) | The errors' kinds | Accepted |
 | [0093](0093-the-log.md) | The log | Accepted |
+| [0094](0094-todays-behaviour-recorded-before-the-port.md) | Today's behaviour recorded before the port | Accepted |

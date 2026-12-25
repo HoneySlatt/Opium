@@ -102,6 +102,17 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 # apple-music's entry points for its fuzz targets, built only with this feature (ADR-0064).
 cargo clippy -p apple-music --all-targets --features fuzzing --locked -- -D warnings
 
+# The tests' builds send every request to fake services (ADR-0094): neither app may be built so.
+step "no fake service in either app"
+for app in app-desktop opium-ffi; do
+    # Each package the app is built from on any system, the phone's included, with its features.
+    parts=$(cargo tree --locked --package "$app" --target all --edges normal,build --prefix none --format '{p} [{f}]')
+    if grep -E '^fake-services |\[(.*,)?fake(,.*)?\]' <<<"$parts"; then
+        echo "$app is built with the tests' fake services (docs/adr/0094-*.md)." >&2
+        exit 1
+    fi
+done
+
 step "build and tests"
 cargo test --workspace --locked
 

@@ -25,6 +25,10 @@ mod android;
 mod boundary;
 #[cfg(not(target_os = "android"))]
 mod desktop;
+#[cfg(all(any(test, feature = "fake"), not(target_os = "android")))]
+// The tests here use all of it; the `fake` feature only its well-behaved CDM.
+#[cfg_attr(not(test), expect(dead_code))]
+mod fake;
 #[cfg(not(target_os = "android"))]
 mod find;
 #[cfg(not(target_os = "android"))]
