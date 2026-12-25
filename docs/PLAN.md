@@ -29,7 +29,8 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
 - **Done: Errors and the log** (2026-12-25), in
   [the history](history.md#errors-and-the-log-done-on-2026-12-25); the new desktop and APK ready on the
   owner's devices that day, "Share log" tried on the phone.
-- **Next: Parity tests**, [below](#parity-tests).
+- **Done: Parity tests** (2026-12-25), in [the history](history.md#parity-tests-done-on-2026-12-25).
+- **Next: The shared layer's design**, [below](#the-shared-layers-design), in a session of its own.
 - **Then Stage 5**, the move to uwui, from the design of the last milestone
   ([ROADMAP](ROADMAP.md#stage-5--on-uwui)), and the stages after it in the
   [ROADMAP's order](ROADMAP.md#4-stages).
@@ -39,20 +40,9 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
 - **Still due with the owner**: a SoundCloud song served encrypted, not yet played after the
   clean-room rewrite.
 
-Each milestone below starts by reading its findings in the
+The milestone below starts by reading its findings in the
 [audit](audits/2026-11-17-architecture.md); its conventions a newcomer would question are put to the
 owner at its start, then written in an ADR.
-
-## Parity tests
-
-Not started.
-
-- **Goal.** What the app does at the boundaries the port replaces is recorded, for the new layer to
-  match.
-- **Delivers.** Tests over fake services at `desktop::backend`'s `Request`/`Reply` and at
-  `opium-ffi`'s `Session`: signing in and out, the library kept and read again, playing, downloading,
-  searching; the final sign-outs' tests among them.
-- **Done when.** Each scenario runs in `cargo test`, deterministic, without a window or the network.
 
 ## The shared layer's design
 
@@ -66,7 +56,8 @@ Not started; builds nothing.
 - **Delivers.** A design session under the method: options, a challenge, the owner's decisions, ADRs.
   It adopts or replaces the count of sign-outs of
   [Final sign-outs](history.md#final-sign-outs-done-on-2026-12-24)
-  ([ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md)).
+  ([ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md)), and answers the defects
+  that [the parity tests](parity.md#what-the-new-layer-must-do-better) leave to it.
 - **Done when.** The ADRs are accepted and the ROADMAP's Stage 5 starts from them.
 
 ## Ideas

@@ -11,6 +11,59 @@ cited live in [`scripts/measure/`](../scripts/measure/), each described at its h
 ([CONTRIBUTING.md](../CONTRIBUTING.md#measuring)), but `weston.sh`, the headless Weston of the
 figures before 2026-12-24, removed for [Yuna](../CONTRIBUTING.md#a-headless-compositor).
 
+## What the scenarios notice, *Parity tests* (2026-12-25)
+
+A test that cannot fail records nothing. So the app was broken on purpose, one behaviour at a time, and
+[the parity tests](parity.md) run on each break. Each is seen by a scenario at least; "computer" and "phone" say
+whose list. The breaks were not kept.
+
+| Broken on purpose | Seen by |
+|---|---|
+| A sign-out leaves what was under way free to write | 6 scenarios, computer and phone |
+| A sign-out leaves the lists shown | 4, computer |
+| A sign-out leaves the sign-in on the disk | 2, computer |
+| The kept library is not shown before the services answer | 4, computer |
+| An empty answer empties the library | 1, computer |
+| A library read in part is kept as whole | 1, computer |
+| A song only pointed at asks for its licence | 1, computer |
+| Songs skipped go on being fetched | 1, computer |
+| A song asked for while its service connects is not waited for | 1, computer |
+| A song that left Apple's catalogue is not played from the library, at once or once pointed at (2 breaks) | 1, computer |
+| A service turned off while it connects is connected all the same | 1, computer |
+| Renewed SoundCloud tokens are not kept (2 breaks) | 1, computer; 1, phone |
+| A download removed while it comes goes on | 1, computer |
+| A sign-out leaves its songs waiting to download | 1, computer |
+| A subscription that ends leaves its downloads playable | 2, computer |
+| A download that fails is said to be gone | 3, computer and phone |
+| A search says nothing of the services that answered | 3, computer |
+| A search in one service asks them all | 1, computer |
+| A service turned off is still used | 1, phone |
+| The newest songs come in another order | 1, phone |
+| Opium's own playlists are read empty | 1, phone |
+| The kept lists are never read | 1, phone |
+| The uploader's own file is never offered | 1, phone |
+| After a sign-out, one thing under way comes back: a list (6 breaks), a search, a song, the account, the subscription, a sign-in | 1 each, computer |
+| A sign-out leaves one thing on the disk: a sign-in browser's profile (2 breaks), SoundCloud's bot-guard cookie, the albums and the artists | 1 each, computer |
+| Signed in to Apple Music as someone else, the former library shows | 1, computer |
+| A song waiting for a service signed out of, or turned off, waits for ever (2 breaks) | 1, computer |
+| A library still comes once its service is turned off | 1, computer |
+| The song lined up next calls off the one to play, or never comes once played (2 breaks) | 2, computer |
+| A song removed while its service connects downloads; one waiting so stays after a sign-out (2 breaks) | 1 each, computer |
+| Closing the window cuts what was asked before | 1, computer |
+| An album doesn't open | 1, phone |
+
+Those from "After a sign-out, one thing" on come from the closing review, which found that no scenario saw them; each was
+run three times and seen three times. Six of the first ones went unseen too, until one scenario was added and five made
+stricter.
+
+One break stays unseen, alone: a library that comes in spite of the sign-out's fence, as the sign-out also stops its
+loading. With both gone, several scenarios see it.
+
+**What they add to `cargo test`**: 2.1 s for the computer's 64 scenarios and 0.6 s for the phone's 27, on the machine
+[below](#rust-199-against-1100-rust-1100-2026-12-24), once built. **Disturbed**: other projects were being built, a load
+of 27 to 73. Repeated for 80 s under that load, two of each suite at once: 52 runs of the computer's and 202 of the
+phone's, none failed.
+
 ## The log, *Errors and the log* (2026-12-25)
 
 What the milestone had to leave no worse: the wake-ups at rest and the start-up. Release builds of `e6f0cbc`

@@ -10,6 +10,27 @@ The milestones built while Opium waits for its port in uwui's first stage, chose
 [ADR-0051](adr/0051-what-opium-builds-while-it-waits-for-uwui.md); those left are in
 [the PLAN](PLAN.md), under [ADR-0086](adr/0086-the-five-milestones-left-built-while-opium-waits.md).
 
+### Parity tests (done on 2026-12-25)
+
+Audit ARC-1. What Opium does at the two boundaries the port replaces is recorded: 64 *scenarios* of the computer's
+backend and 27 of the phone's session, over fake services, in the app's own words
+([ADR-0094](adr/0094-todays-behaviour-recorded-before-the-port.md), [the parity tests](parity.md)).
+
+- The `fake-services` crate: a small Apple Music, SoundCloud, Navidrome and browser on the machine, which hold an
+  answer, fail or go out of reach when a scenario asks. `scripts/check.sh` proves that neither app is built with them.
+- Among the scenarios, the computer's final sign-outs left untested on 2026-12-24; Kotlin's `Core` still is.
+- One addition to the app's code, which only the tests call: `Backend::close`, to open Opium again in one process.
+- The app broken on purpose in 25 ways: [each is seen](measurements.md#what-the-scenarios-notice-parity-tests-2026-12-25),
+  after six that were not at first.
+- Six defects found, two by the review; the owner chose to leave them to the new layer
+  ([the list](parity.md#what-the-new-layer-must-do-better)).
+- The closing review found one thing that blocks, since undone: Opium, closed, cut what had been asked just before, a
+  favourite or a renewed sign-in. It also broke the app in ways of its own, about twenty of which no scenario saw:
+  above all what comes back after a sign-out. Twenty scenarios more see them.
+- Connect's tests no longer listen on the port of the Opium that runs.
+- By hand: the release build on a throwaway profile in a headless Yuna, opened and quit.
+- Not recorded: [the list](parity.md#what-is-not-recorded). Nothing here says what the real services do.
+
 ### Errors and the log (done on 2026-12-25)
 
 Audit ERR-1 to ERR-3, but the desktop's replies, which still carry a text alone. One log on both apps that a user
