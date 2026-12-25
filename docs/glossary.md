@@ -3,6 +3,10 @@
 The terms this project defines, in alphabetical order. Each says what it means here, and links to
 where it is decided or built.
 
+**Account.** In the shared layer to come, what a sign-in to a service makes and its sign-out ends: the client, the tasks,
+the lists, and the only way to write its files and secrets, its *keeper*
+([ADR-0096](adr/0096-an-account-ends-at-its-sign-out.md)).
+
 **Actions for agents.** What Opium does that a user's agent may ask of it, each declared once on
 uwui's declaration, with its parameters, its family and its permission; the `opium` command runs
 the same ones. Nothing answers an agent that the user has not accepted, and a change to an account
@@ -48,7 +52,8 @@ or the user signed out of it (`downloads::store::Standing`,
 
 **Fence.** The sign-ins a piece of work started under, noted as each service's count of sign-outs
 then: what the work does takes effect only while none of them has been signed out of since
-(`services::Fence`, [ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md)).
+(`services::Fence`), until the *account* replaces it at Stage 5
+([ADR-0096](adr/0096-an-account-ends-at-its-sign-out.md)).
 
 **First useful frame.** The first frame that shows the library, not only the window: on the
 desktop, the first frame of Songs with its rows from the cached library, at the start of the page's
@@ -133,6 +138,9 @@ Stock with glass, among them (SlimeEngine's ADR-0198 and ADR-0213,
 64 KiB, playable only by Opium on the device that holds the key
 ([ADR-0080](adr/0080-downloads-sealed-for-thirty-days.md), `downloads::sealed`).
 
+**Shared layer.** The one crate, designed and not built yet, that will hold the state and the rules both apps share, in four
+*parts* that each own theirs ([ADR-0095](adr/0095-the-shared-layer-in-parts.md)).
+
 **Shared state.** What the user's devices keep in common: the history, Opium's own playlists, the
 session, when new songs were first seen, the playlists last added to, and some settings; each
 device keeps its own copy and merges the others' (`synced::Shared`, `synced::Kept`,
@@ -140,8 +148,7 @@ device keeps its own copy and merges the others' (`synced::Shared`, `synced::Kep
 
 **Sign-out, final.** A sign-out after which nothing started before it takes effect: no
 connection, sign-in, token, credential or cache written, reply or subscription confirmed
-([ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md)). Turning a service off is
-not one.
+([ADR-0096](adr/0096-an-account-ends-at-its-sign-out.md)). Turning a service off is not one.
 
 **Signal path.** What the app shows of the way a song reaches the ears: the source's format, the
 rate the PipeWire graph runs at, the other programs mixed in and the device's volume on the

@@ -346,7 +346,7 @@ where the code falls short of them is in the [known debt](debt.md).
   own thread; it only holds a handle to the backend. On the phone the Kotlin system layer does:
   `playback/` the queue and ExoPlayer, `data/` the lists, the settings and the vault. No layer is
   shared between them (audit [ARC-1](audits/2026-11-17-architecture.md#the-applications-layer)):
-  *The shared layer's design* in the [PLAN](PLAN.md#the-shared-layers-design) decides one.
+  one is designed, not built ([ADR-0095](adr/0095-the-shared-layer-in-parts.md)), and comes at Stage 5.
 - **A sign-out** is counted in `services::SignOuts`, one count per service, shared by the
   desktop's backend and `opium-ffi`. Work notes the count as it starts (a `Fence`) and checks it,
   under the count's lock, before installing a service, writing a token, credentials or a cache,
@@ -355,7 +355,8 @@ where the code falls short of them is in the [known debt](debt.md).
   only renamed under the lock, and the count is read without it. At a desktop sign-out, Apple's
   warm and fetches are called off, every fetch of the service under way is answered as failed,
   and its lists are sent empty, after anything it sent before. Turning a service off counts
-  nothing ([ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md)).
+  nothing ([ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md), until Stage 5 replaces
+  the count: [ADR-0096](adr/0096-an-account-ends-at-its-sign-out.md)).
 - **The log** belongs to `logging`, behind one lock: a line is written whole by the thread that says it.
   Its folder belongs to the process that holds the profile.
 - **The CDM** belongs to its one thread, `cdm`; everything else sends it requests.

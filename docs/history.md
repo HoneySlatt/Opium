@@ -7,8 +7,30 @@ milestone delivered, its figures and the decisions taken on the way. The current
 ## While Opium waits for uwui (from 2026-11-17)
 
 The milestones built while Opium waits for its port in uwui's first stage, chosen in
-[ADR-0051](adr/0051-what-opium-builds-while-it-waits-for-uwui.md); those left are in
-[the PLAN](PLAN.md), under [ADR-0086](adr/0086-the-five-milestones-left-built-while-opium-waits.md).
+[ADR-0051](adr/0051-what-opium-builds-while-it-waits-for-uwui.md), then
+[ADR-0086](adr/0086-the-five-milestones-left-built-while-opium-waits.md). All are done.
+
+### The shared layer's design (done on 2026-12-25)
+
+Audit ARC-1 to ARC-5, SEC-6. A design session, which built nothing: how one layer in Rust will hold the state and
+the rules of both apps, from Stage 5 on.
+
+- **Decided by the owner**: four parts, each owning its state
+  ([ADR-0095](adr/0095-the-shared-layer-in-parts.md)); an account that ends at its sign-out, in place of the count of
+  sign-outs ([ADR-0096](adr/0096-an-account-ends-at-its-sign-out.md)); reads called off, changes finished, the downloads
+  waiting resumed ([ADR-0097](adr/0097-reads-called-off-changes-finished.md)); an empty answer believed the second time
+  ([ADR-0098](adr/0098-one-rule-for-every-list.md)); the same rules on both apps
+  ([ADR-0099](adr/0099-the-rules-both-apps-share.md)); the phone's playback at Stage 3, the rest at Stage 5
+  ([ADR-0101](adr/0101-the-shared-layer-built-one-service-first.md)). The shape of what a service declares follows from
+  [ADR-0057](adr/0057-what-a-service-can-do-declared-by-the-service.md)
+  ([ADR-0100](adr/0100-the-record-of-what-a-service-offers.md)).
+- **Studied**: matrix-rust-sdk and Element X, Crux, Delta Chat, Mozilla's application-services, Music Assistant,
+  Supersonic, Mopidy, and why Dropbox and Slack gave up their shared code.
+- **The proposal was attacked before it was put to the owner**, and changed: a token's renewal is never cut, lists are read
+  by what changed, every action has an answer, an empty answer deletes nothing, and one service is built first.
+- **Found on the way**, none fixed: a renewal of SoundCloud's token cut on the desktop, seen on the fake services, which
+  the owner leaves to the layer; and what the two apps do differently ([debt](debt.md#waiting-for-stage-5-the-move-to-uwui)).
+- **Not verified**: nothing of the design was built. Its figures come from throwaway programs on a loaded machine.
 
 ### Parity tests (done on 2026-12-25)
 

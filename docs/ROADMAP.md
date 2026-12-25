@@ -161,6 +161,8 @@ Each scenario is a realistic change or failure, its criterion, and how it is che
 | Windows' audio output | `player` gets a second output; no caller outside it changes | Tracing the code | Stage 4 |
 | A phone one version behind the computer | They pair and sync what both know; the older reports that it should update, in its log until the port | A test of two versions of the wire | Done on 2026-12-24 ([ADR-0090](adr/0090-connects-versions.md)); again at each new version |
 | An upgrade, then a downgrade | Every file reads its older versions; an older build refuses a profile a newer one wrote, and writes nothing | Migration tests on test data | Done on 2026-12-24 ([the files](ARCHITECTURE.md#the-files-opium-keeps)); again at each new version |
+| A sign-out while its account works | Nothing of the account comes back, on the screen or the disk; the others' lists stay | The parity scenarios of `leaving.rs`, and those [ADR-0096](adr/0096-an-account-ends-at-its-sign-out.md) adds | Stage 5 |
+| Opium closed or killed in mid-work | A change is confirmed, or said not to be at the next start; the downloads waiting go on | The scenarios [ADR-0097](adr/0097-reads-called-off-changes-finished.md) adds | Stage 5 |
 | Hours of play, sync and downloads | Memory, threads and open files return to their start; no queue grows past its bound | A long-run test on a throwaway profile | Stage 5, with the bounds of the [debt](debt.md) |
 | The network cut during a sync or a download | State stays valid; the work resumes or stops, within a bound | Fault-injection tests | Stage 5 for downloads, Stage 8 for Connect |
 
@@ -172,6 +174,7 @@ Each scenario is a realistic change or failure, its criterion, and how it is che
 |---|---|
 | Direction | The general public; music only; one person per installation; no account of Opium's, no telemetry ([ADR-0068](adr/0068-what-opium-is-to-become.md)) |
 | Platforms | Linux and Windows; macOS after uwui's 1.0, checked in the owner's virtual machine, Apple's chips unchecked until a Mac with them is; Android and Android Auto; a player without a screen, `opium-headless`; iOS kept possible, not planned ([ADR-0068](adr/0068-what-opium-is-to-become.md)) |
+| The shared layer | Four parts in Rust, each alone changing its own state: services, downloads, playback, Opium's own ([ADR-0095](adr/0095-the-shared-layer-in-parts.md)); an account that ends at its sign-out ([ADR-0096](adr/0096-an-account-ends-at-its-sign-out.md)); reads called off, changes finished ([ADR-0097](adr/0097-reads-called-off-changes-finished.md)); one rule for every list ([ADR-0098](adr/0098-one-rule-for-every-list.md)) and the same rules on both apps ([ADR-0099](adr/0099-the-rules-both-apps-share.md)); what a service offers in one record ([ADR-0100](adr/0100-the-record-of-what-a-service-offers.md)) |
 | Native or optional | The device's files and LRCLIB native; each online service, the Widevine layer and seven pieces that talk beyond Opium optional; everything else native, the actions for users' agents included, the sound's treatments, bit-perfect USB, the guest and the notification when the song changes off by default ([ADR-0068](adr/0068-what-opium-is-to-become.md)) |
 | Distribution | Flathub and Nix; a signed APK on GitHub; Flathub and Nix update it on Linux, Obtainium or the user on Android, the app itself on Windows and macOS ([ADR-0068](adr/0068-what-opium-is-to-become.md)) |
 | Translation | The text ready for translation from Stage 5; English and French on the desktop at 0.1.0, on the phone at Stage 3 ([ADR-0068](adr/0068-what-opium-is-to-become.md)) |
@@ -213,6 +216,8 @@ Each is decided by an ADR at the stage where it becomes necessary, not earlier.
 | Flathub | Whether it accepts an app that borrows the browser's CDM, and the CDM reached from Flatpak's sandbox | Stage 2 |
 | The lowest Android | As low as uwui allows, aiming at Android 10 or 12 | Stage 3 |
 | Android's adapter for the actions | AppFunctions, once the lowest Android it needs and whether any agent calls it on GrapheneOS, without Google's services, are checked ([ADR-0072](adr/0072-actions-for-users-agents-and-the-opium-command.md)) | Stage 3 |
+| How the desktop knows it is online | `netwatch`, already in the tree through iroh, or the system's own service, on Linux and Windows ([ADR-0099](adr/0099-the-rules-both-apps-share.md)) | Stage 5 |
+| How the state reaches the interface, and how actions are declared | On uwui's signals and its declaration of actions ([ADR-0095](adr/0095-the-shared-layer-in-parts.md)) | Stage 5 |
 | Users' themes | Opium's TOML, or uwui's format once it has one, the existing themes converted; uwui's official themes are crates of their own ([ADR-0071](adr/0071-themes-and-the-interface.md)) | Stage 5 |
 | A transition between two rates | One track resampled for the transition, or the transition skipped, against [ADR-0005](adr/0005-pipewire-at-each-tracks-own-rate.md) | Stage 6 |
 | Updates on Windows and macOS | uwui's optional crate (SlimeEngine's ADR-0199), or Opium's own | Stage 4 |
@@ -264,17 +269,27 @@ flaws and broken services it found are fixed (M1.15).
 programs uwui's first stage ports, after SlimeEngine's Stage 6d, before uwui's API is declared
 stable. This stage comes right after Stage 1
 ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)). Until uwui is ready, Opium
-builds the milestones left in the [PLAN](PLAN.md)
+waits, the milestones it was to build being done
 ([ADR-0086](adr/0086-the-five-milestones-left-built-while-opium-waits.md)).
 
-- First, the one layer of state and actions in Rust, free of any toolkit, for the desktop, the
-  phone, `opium-headless`, the `opium` command and users' agents, where `app.rs`, the phone's Kotlin
-  system layer and `desktop::backend` each hold part of it today
-  ([audit ARC-1](audits/2026-11-17-architecture.md#the-applications-layer)): its half that needs no
-  toolkit designed just before this stage, how state binds to the interface and how actions are
-  declared designed here, on uwui's; then built, the parity tests written before it passing; uwui is
-  adapted where the design needs it ([ADR-0086](adr/0086-the-five-milestones-left-built-while-opium-waits.md))
-- The interface's state and logic taken out of `app.rs` into a model free of any toolkit
+- First, the [shared layer](adr/0095-the-shared-layer-in-parts.md): one crate in Rust, free of any toolkit,
+  for the desktop, the phone, `opium-headless`, the `opium` command and users' agents, where `app.rs`, the
+  phone's Kotlin system layer and `desktop::backend` each hold part of it today. In this order
+  ([ADR-0101](adr/0101-the-shared-layer-built-one-service-first.md)), each step ending with both parity
+  suites green:
+  1. a design session for what depends on uwui: how a list's changes reach its signals, how the actions are
+     declared, their journal; uwui is adapted where the design needs it
+  2. one slice through everything: Navidrome, its songs, one favourite, one song played, one sign-out, as far
+     as a uwui window and as far as Kotlin, held to ADR-0095's figures
+  3. the accounts ([ADR-0096](adr/0096-an-account-ends-at-its-sign-out.md)), the lists
+     ([ADR-0098](adr/0098-one-rule-for-every-list.md)), the searches and what each service offers
+     ([ADR-0100](adr/0100-the-record-of-what-a-service-offers.md)), on both apps, the phone's screens unchanged; how the
+     desktop learns that there is a network, chosen first
+  4. the downloads, those waiting kept on the disk, and the changes noted before they are sent
+     ([ADR-0097](adr/0097-reads-called-off-changes-finished.md)), on both apps
+  5. the computer's playback, by the [shared rules](adr/0099-the-rules-both-apps-share.md), the phone's keeping
+     its own until Stage 3
+- The interface's own state (its pages, its selection) taken out of `app.rs` into a model free of any toolkit
 - Each page and component, in each theme's variants, on the framework, with every need marked
   indispensable in [`ui-framework-needs.md`](ui-framework-needs.md)
 - The song playing, in Stock with glass, the cover flying to it and the transitions on springs:
@@ -354,7 +369,9 @@ spike recorded; CI is green.
 did ([ADR-0066](adr/0066-opium-moves-to-uwui-before-anything-else.md)).
 
 - uwui fixed until it matches Compose on the prototype's measurement (Stage 5)
-- The screens moved to uwui one at a time; the Kotlin system layer stays (playback, MediaDrm,
+- The phone's playback moved onto the shared layer, once scenarios hold what it does today
+  ([ADR-0101](adr/0101-the-shared-layer-built-one-service-first.md))
+- The screens moved to uwui one at a time; the Kotlin system layer stays (ExoPlayer, MediaDrm,
   the media session, Android Auto, the services)
 - The phone's budgets measured with the Macrobenchmark module
 - On uwui: the phone's M3E completed where its design has parts the phone

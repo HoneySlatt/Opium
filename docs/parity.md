@@ -33,7 +33,8 @@ cargo test -p desktop --test parity signing               # one file's
 
 ## At the port
 
-1. Write `app.rs` again over the new layer, words and all, and touch no scenario.
+1. Write `app.rs` again over the new layer, words and all, and touch no scenario but those an ADR changes,
+   [listed below](#what-the-new-layer-must-do-better).
 2. A scenario that fails is a behaviour lost: the new layer changes, not the scenario.
 3. A scenario that only the old layer's insides could pass is badly written: change it, and say why here.
 4. Where both apps then share one layer, a scenario that both lists have is kept once.
@@ -41,25 +42,37 @@ cargo test -p desktop --test parity signing               # one file's
 ## What the new layer must do better
 
 Defects of today's app, which no scenario requires and which the owner chose on 2026-12-25 to leave to the new
-layer or to its design. A scenario that comes near one avoids it, and names this file.
+layer. Each names the decision that answers it. A scenario that comes near one avoids it, and names this file.
 
 - **An older list can replace a newer one**: the window takes the lists in the order they arrive
   ([ARC-3](audits/2026-11-17-architecture.md)). Seen here: at start, the playlists kept from the last time shown
   after those the service had just sent; on a first read, a library asked for again while its pages still come,
-  whose songs can show twice.
+  whose songs can show twice. The newest read alone applies ([ADR-0098](adr/0098-one-rule-for-every-list.md)).
 - **The downloads waiting are forgotten when Opium closes**, with no word
-  ([ARC-5](audits/2026-11-17-architecture.md)).
-- **An older search, partial, can replace the complete one** while services connect.
+  ([ARC-5](audits/2026-11-17-architecture.md)). They are kept and go on ([ADR-0097](adr/0097-reads-called-off-changes-finished.md)).
+- **An older search, partial, can replace the complete one** while services connect. It no longer does ([ADR-0098](adr/0098-one-rule-for-every-list.md)).
 - **On the computer, signing out of one service, or in to Apple Music, deletes the lists kept of every service**:
-  until each answers again, their libraries are empty. The phone deletes only the service's own.
+  until each answers again, their libraries are empty. The phone deletes only the service's own. Each service gets its folder ([ADR-0096](adr/0096-an-account-ends-at-its-sign-out.md)).
 - **On the computer, a song to download asked for before the downloads are open fails** ("the downloads aren't
-  open yet"): for an instant at start, or as long as the keyring waits for its password. It should wait.
+  open yet"): for an instant at start, or as long as the keyring waits for its password. It should wait. It will ([ADR-0097](adr/0097-reads-called-off-changes-finished.md)).
 - **On the computer, Apple's playlists that fail to load as Opium opens take those kept off the window**, until they
-  load again. The songs, and the two other services' playlists, stay.
+  load again. The songs, and the two other services' playlists, stay. A failure leaves every list ([ADR-0098](adr/0098-one-rule-for-every-list.md)).
 - **An empty answer is not doubted for every list**: a service that says it has no song leaves those shown; one that
-  says it has no playlist empties them, on the window and the disk. One rule is to be chosen for all the lists.
+  says it has no playlist empties them, on the window and the disk. Every list believes it the
+  second time ([ADR-0098](adr/0098-one-rule-for-every-list.md)).
 - **On the phone, a wrong Navidrome password says "not signed in"**, where the computer says that the server did
-  not take this user and password; **a search that fails tells the app a text alone**, without the error's kind.
+  not take this user and password; **a search that fails tells the app a text alone**, without the error's kind. Every action answers with it ([ADR-0095](adr/0095-the-shared-layer-in-parts.md)).
+
+- **SoundCloud turned off, or its library read again, while its token is renewed signs the user out** of it, on the
+  computer: the renewal is cut with the read it is part of. It becomes the account's own work, never cut
+  ([ADR-0096](adr/0096-an-account-ends-at-its-sign-out.md)).
+
+**What a scenario may expect otherwise then**, the two apps' rules having become one
+([ADR-0099](adr/0099-the-rules-both-apps-share.md)): when a service away is tried again and when a library is read again
+(`closing_the_window_cuts_nothing_asked_before` waits for a read made after the window has gone, which is called off then:
+the token kept is what it must see). `a_service_that_answers_with_nothing_doesnt_empty_the_library` holds for the first
+answer, and expects the list empty after the second ([ADR-0098](adr/0098-one-rule-for-every-list.md)). What
+the network cut during a song does, which no scenario holds, becomes the phone's rule on both.
 
 ## What is not recorded
 

@@ -12,8 +12,8 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
 - **Stage 1 — Under the method is done** (2026-11-12): every milestone, its audit and the audit's
   fixes, in [the history](history.md#stage-1--under-the-method-done-on-2026-11-12).
 - **Opium waits for its port in uwui's first stage**, after SlimeEngine's Stage 6d. Meanwhile it
-  fixes a loss of data, a crash, a security flaw or a service that stops working, and builds the
-  milestones below, in their order ([ADR-0086](adr/0086-the-five-milestones-left-built-while-opium-waits.md)).
+  fixes a loss of data, a crash, a security flaw or a service that stops working. The milestones it
+  was to build are all done ([ADR-0086](adr/0086-the-five-milestones-left-built-while-opium-waits.md)).
 - **Done: Kotlin's CI** (2026-11-18), in [the history](history.md#kotlins-ci-done-on-2026-11-18).
 - **Done: Final sign-outs** (2026-12-24), in
   [the history](history.md#final-sign-outs-done-on-2026-12-24).
@@ -30,35 +30,16 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
   [the history](history.md#errors-and-the-log-done-on-2026-12-25); the new desktop and APK ready on the
   owner's devices that day, "Share log" tried on the phone.
 - **Done: Parity tests** (2026-12-25), in [the history](history.md#parity-tests-done-on-2026-12-25).
-- **Next: The shared layer's design**, [below](#the-shared-layers-design), in a session of its own.
-- **Then Stage 5**, the move to uwui, from the design of the last milestone
-  ([ROADMAP](ROADMAP.md#stage-5--on-uwui)), and the stages after it in the
-  [ROADMAP's order](ROADMAP.md#4-stages).
+- **Done: The shared layer's design** (2026-12-25), in
+  [the history](history.md#the-shared-layers-design-done-on-2026-12-25). It was the last milestone of the wait.
+- **Next: Stage 5**, the move to uwui, once SlimeEngine's Stage 6d is done
+  ([ROADMAP](ROADMAP.md#stage-5--on-uwui)). It opens with a design session for what depends on uwui, which cuts
+  the stage into milestones. The stages after it follow in the [ROADMAP's order](ROADMAP.md#4-stages).
 - **Next field watch: by 2027-01-08**, a session of its own beside the milestones
   ([ADR-0056](adr/0056-the-field-watched-every-two-months.md)); each watch moves this date two
   months on.
 - **Still due with the owner**: a SoundCloud song served encrypted, not yet played after the
   clean-room rewrite.
-
-The milestone below starts by reading its findings in the
-[audit](audits/2026-11-17-architecture.md); its conventions a newcomer would question are put to the
-owner at its start, then written in an ADR.
-
-## The shared layer's design
-
-Not started; builds nothing.
-
-- **Goal.** The half of the one layer of state and actions that needs no toolkit, decided before
-  the port: the services' lifecycle, who owns and calls off each task, the policies both apps share
-  (retries, a station's refill, a search's pause), the errors' kinds, and what each service can
-  do, declared by the service rather than matched on its kind by the apps
-  ([ADR-0057](adr/0057-what-a-service-can-do-declared-by-the-service.md)).
-- **Delivers.** A design session under the method: options, a challenge, the owner's decisions, ADRs.
-  It adopts or replaces the count of sign-outs of
-  [Final sign-outs](history.md#final-sign-outs-done-on-2026-12-24)
-  ([ADR-0058](adr/0058-sign-outs-made-final-by-one-count-per-service.md)), and answers the defects
-  that [the parity tests](parity.md#what-the-new-layer-must-do-better) leave to it.
-- **Done when.** The ADRs are accepted and the ROADMAP's Stage 5 starts from them.
 
 ## Ideas
 

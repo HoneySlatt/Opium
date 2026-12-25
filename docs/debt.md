@@ -76,6 +76,17 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
   later one; SoundCloud's likes can be fetched twice at a reconnect; during a stall, Apple's kept
   albums show only once its connect ends; a connect started before a service is turned off and on
   again is still taken in.
+- **SoundCloud signs the user out if its token's renewal is cut** (found on 2026-12-25, on the fake services): on the
+  desktop, turning the service off, or its library read again, at that instant. Rare, a renewal taking one request about once a
+  day. The owner leaves it to the shared layer
+  ([ADR-0096](adr/0096-an-account-ends-at-its-sign-out.md)).
+- **What the two apps do differently** (read in the code on 2026-12-25), settled by the shared layer
+  ([ADR-0099](adr/0099-the-rules-both-apps-share.md), [ADR-0100](adr/0100-the-record-of-what-a-service-offers.md)):
+  - the desktop does not offer to take a Navidrome song, or a file, out of a playlist; the phone does;
+  - the desktop offers a new playlist among the device's files, which cannot be made;
+  - the phone's Settings say that a server's file plays first, but no code does so;
+  - a SoundCloud song put in a playlist is liked on the account from the desktop, not from the phone;
+  - a playlist read again, asked for before an edit, may show it as it was before (not reproduced).
 - **A file set aside is said only in the log** (L5): neither app tells the user; with uwui, and at
   Stage 3 on the phone.
 - **A second launch on a second profile's Opium**, on a bus where another profile's Opium holds
@@ -277,12 +288,11 @@ number there (L1, S2, W3…), and their failing tests are kept beside it.
 - **Found by the [architecture audit of 2026-11-17](audits/2026-11-17-architecture.md)**, each
   placed in a milestone ([ADR-0086](adr/0086-the-five-milestones-left-built-while-opium-waits.md)) or a
   stage:
-  - in the PLAN: Kotlin's cancellations that never reach Rust (SEC-6), weighed in *Final sign-outs*
-    and left to *The shared layer's design*: a sign-out voids their effects, but their work runs on
-    to its end; the
-    desktop's replies, which carry an error's text and not its kind (what is left of ERR-3), and no
-    application layer and services' abilities by matches (ARC-1, ARC-2) in *The shared layer's
-    design*;
+  - at Stage 5: Kotlin's cancellations that never reach Rust (SEC-6), answered by
+    [ADR-0097](adr/0097-reads-called-off-changes-finished.md): until then a sign-out voids their effects, but
+    their work runs on to its end; the desktop's replies, which carry an error's text and not its kind (what is left of ERR-3), and no
+    application layer and services' abilities by matches (ARC-1, ARC-2): designed
+    ([ADR-0095](adr/0095-the-shared-layer-in-parts.md) to ADR-0101), built at Stage 5;
   - at Stage 5, with the shared layer: replies applied as they arrive (ARC-3), a dead backend unseen
     (ERR-4), downloads waiting lost at exit (ARC-5), the collision points (CTB-6), the window's
     nine unused dependencies (CTB-7), of which Cargo 1.100's new warning says nothing: it is silent
