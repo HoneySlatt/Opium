@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security flaw
-    url: https://github.com/HoneySlatt/Opium/security/advisories/new
+    url: https://github.com/Slime-Corp/Opium/security/advisories/new
     about: Report it privately, as SECURITY.md says.

@@ -77,6 +77,11 @@ For the owner to pick; none is planned.
   16 at most; freeing below about 40 GB free would save 1 to 6 minutes a job
   ([measured](measurements.md#cis-android-job-with-the-kotlin-and-the-apk-kotlins-ci-2026-11-18)).
 
+- **The desktop's id after the repository's move**: it is at `Slime-Corp/Opium` since 2026-12-25, and Flathub
+  ties an id to that address: `io.github.slime_corp.Opium` rather than the `io.github.honeyslatt.Opium` of
+  [ADR-0049](adr/0049-the-apps-names-and-its-desktop-id.md). For the owner to decide before Stage 2 applies
+  it; the phone's id stays, as another would be another app, without its data.
+
 - **Connect's tests made lighter**: two of them send 100,000 songs between two devices in a build
   without optimisation, 2 minutes and 1 GB on 2026-12-25; `connect` and `synced` built with
   optimisation for the tests alone may cut it. To measure first.

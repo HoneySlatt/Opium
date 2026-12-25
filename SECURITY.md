@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Report it privately, through GitHub: the repository's **Security** tab, then **Report a
-vulnerability**, or [this form](https://github.com/HoneySlatt/Opium/security/advisories/new). Do not
+vulnerability**, or [this form](https://github.com/Slime-Corp/Opium/security/advisories/new). Do not
 open a public issue for it.
 
 Say what is affected (the desktop app, the phone's, the commit), how to reproduce it, and what it
