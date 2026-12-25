@@ -1,6 +1,7 @@
 # 0019. The desktop's workings apart from its drawing, waking it through `Wake`
 
-- Status: Accepted
+- Status: Accepted; superseded in part by [0095](0095-the-shared-layer-in-parts.md) (the window's
+  `Request` and `Reply`)
 - Date: 2026-11-04
 
 ## Context

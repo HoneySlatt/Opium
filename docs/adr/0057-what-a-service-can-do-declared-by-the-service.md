@@ -1,7 +1,8 @@
 # 0057. What a service can do, declared by the service
 
 - Status: Accepted; supersedes in part [0051](0051-what-opium-builds-while-it-waits-for-uwui.md)
-  (the design of the shared layer)
+  (the design of the shared layer); superseded in part by
+  [0100](0100-the-record-of-what-a-service-offers.md) (the declaration's shape)
 - Date: 2026-12-13
 
 ## Context

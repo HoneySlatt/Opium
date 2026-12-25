@@ -1,6 +1,6 @@
 # 0058. Sign-outs made final by one count per service
 
-- Status: Accepted
+- Status: Superseded by [0096](0096-an-account-ends-at-its-sign-out.md)
 - Date: 2026-12-13
 
 ## Context

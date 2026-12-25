@@ -47,7 +47,7 @@ How the numbers came to be:
 | [0016](0016-the-services.md) | The services: Apple Music, SoundCloud, Navidrome and the device's own files | Superseded by 0073 |
 | [0017](0017-downloads-sealed-and-tied-to-the-subscription.md) | Downloads sealed with the app's key, and tied to the subscription | Superseded by 0080 |
 | [0018](0018-one-instance-through-the-session-bus.md) | One instance, found through its MPRIS name on the session bus | Superseded by 0081 |
-| [0019](0019-the-workings-apart-from-the-drawing.md) | The desktop's workings apart from its drawing, waking it through `Wake` | Accepted |
+| [0019](0019-the-workings-apart-from-the-drawing.md) | The desktop's workings apart from its drawing, waking it through `Wake` | Accepted; superseded in part by 0095 |
 | [0020](0020-d-bus-over-async-io.md) | D-Bus spoken over async-io, not tokio | Accepted |
 | [0021](0021-the-exit-watch.md) | The exit watch | Superseded by 0082 |
 | [0022](0022-gpui-tried-and-abandoned.md) | GPUI tried and abandoned; egui stays until SlimeEngine's UI framework runs applications | Superseded by 0065 and 0066 |
@@ -85,8 +85,8 @@ How the numbers came to be:
 | [0054](0054-a-minimal-export-at-the-first-release.md) | A minimal export at the first release | Accepted |
 | [0055](0055-rust-1-100-after-final-sign-outs.md) | Rust 1.100 after Final sign-outs | Accepted |
 | [0056](0056-the-field-watched-every-two-months.md) | The field watched every two months | Accepted |
-| [0057](0057-what-a-service-can-do-declared-by-the-service.md) | What a service can do, declared by the service | Accepted; supersedes in part 0051 |
-| [0058](0058-sign-outs-made-final-by-one-count-per-service.md) | Sign-outs made final by one count per service | Accepted |
+| [0057](0057-what-a-service-can-do-declared-by-the-service.md) | What a service can do, declared by the service | Accepted; supersedes in part 0051; superseded in part by 0100 |
+| [0058](0058-sign-outs-made-final-by-one-count-per-service.md) | Sign-outs made final by one count per service | Superseded by 0096 |
 | [0059](0059-the-devices-a-forgotten-device-introduced-forgotten-with-it.md) | The devices a forgotten device introduced, forgotten with it | Superseded by 0077 |
 | [0060](0060-what-a-fetch-is-for-said-by-the-frozen-window.md) | What a fetch is for, said by the frozen window | Accepted; amends 0026 |
 | [0061](0061-the-licence-and-the-code-from-kopuz.md) | GPL-3.0-or-later, and the code from Kopuz | Accepted; supersedes 0001, 0030, 0032 and 0033 |
@@ -103,7 +103,7 @@ How the numbers came to be:
 | [0072](0072-actions-for-users-agents-and-the-opium-command.md) | Actions for users' agents and the `opium` command | Accepted; supersedes 0034, 0037 and 0038 |
 | [0073](0073-the-services-and-their-sources.md) | The services: Apple Music, SoundCloud, Navidrome and the device's own files | Accepted; supersedes 0016 and 0034 |
 | [0074](0074-the-lyrics.md) | Lyrics: the song's own source first, then the sites, LRCLIB alone by default | Superseded by 0084; supersedes 0008 and 0034 |
-| [0075](0075-the-android-app.md) | The Android app: Kotlin over the Rust core, through UniFFI | Accepted; supersedes 0009, 0034 and 0038 |
+| [0075](0075-the-android-app.md) | The Android app: Kotlin over the Rust core, through UniFFI | Accepted; supersedes 0009, 0034 and 0038; superseded in part by 0095 |
 | [0076](0076-opium-connect-at-home-and-away.md) | Opium Connect: on the local network, and through iroh away from home | Accepted; supersedes 0010, 0015, 0034 and 0040 |
 | [0077](0077-a-forgotten-device-and-those-it-introduced.md) | A forgotten device, and those it introduced, forgotten everywhere | Accepted; supersedes 0053 and 0059 |
 | [0078](0078-secrets-and-what-is-kept-on-disk.md) | Secrets, and what is kept on disk | Accepted; supersedes 0013, 0034 and 0044 |
@@ -123,3 +123,10 @@ How the numbers came to be:
 | [0092](0092-the-errors-kinds.md) | The errors' kinds | Accepted |
 | [0093](0093-the-log.md) | The log | Accepted |
 | [0094](0094-todays-behaviour-recorded-before-the-port.md) | Today's behaviour recorded before the port | Accepted |
+| [0095](0095-the-shared-layer-in-parts.md) | The shared layer: four parts, one owner each | Accepted; supersedes in part 0019 and 0075 |
+| [0096](0096-an-account-ends-at-its-sign-out.md) | An account ends at its sign-out | Accepted; supersedes 0058 |
+| [0097](0097-reads-called-off-changes-finished.md) | Reads are called off, changes are finished | Accepted |
+| [0098](0098-one-rule-for-every-list.md) | One rule for every list | Accepted |
+| [0099](0099-the-rules-both-apps-share.md) | The rules both apps share | Accepted |
+| [0100](0100-the-record-of-what-a-service-offers.md) | The record of what a service offers | Accepted; supersedes in part 0057 |
+| [0101](0101-the-shared-layer-built-one-service-first.md) | The shared layer built one service first, the phone in two steps | Accepted |

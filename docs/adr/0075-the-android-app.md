@@ -1,7 +1,8 @@
 # 0075. The Android app: Kotlin over the Rust core, through UniFFI
 
 - Status: Accepted; supersedes [0009](0009-the-android-app-over-the-rust-core.md),
-  [0034](0034-what-opium-is-to-become.md) and [0038](0038-opium-measured-against-the-market.md)
+  [0034](0034-what-opium-is-to-become.md) and [0038](0038-opium-measured-against-the-market.md); superseded in part by
+  [0095](0095-the-shared-layer-in-parts.md) (where the logic both apps share lives)
 - Date: 2026-12-24
 
 ## Context
