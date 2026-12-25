@@ -24,9 +24,8 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
   [the history](history.md#the-files-formats-and-versions-done-on-2026-12-24); the new desktop and APK
   installed together that day, and found working by the owner.
 - **Done: Connect's versions** (2026-12-24), in
-  [the history](history.md#connects-versions-done-on-2026-12-24). **By hand, with the owner**, still to
-  do: the new desktop and APK installed together, as neither talks with the build before; history and
-  playlists checked on both.
+  [the history](history.md#connects-versions-done-on-2026-12-24); the new desktop and APK installed
+  together on 2026-12-25, and found working by the owner.
 - **Next: Errors and the log**, [below](#errors-and-the-log).
 - **Then Stage 5**, the move to uwui, from the design of the last milestone
   ([ROADMAP](ROADMAP.md#stage-5--on-uwui)), and the stages after it in the

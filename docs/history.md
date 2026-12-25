@@ -31,7 +31,9 @@ is behind; a device forgotten on one is forgotten on all
 - The closing review, 2 blocking findings and 6 to fix, all fixed: what waited for a device just forgotten
   still reached it, a laptop back from a trip could trust a lost phone for good, one device taken over could
   keep the others apart, clocks years off, and 25 ways to break the code that no test noticed.
-- Not checked: two real devices, and away from home through a relay.
+- By hand: the desktop and the APK of `2a854e2` installed together on 2026-12-25, on the owner's
+  profiles, which the owner found working; the pairing was kept and no file was put aside on the desktop.
+- Not checked: away from home through a relay, and forgetting a device on real ones.
 
 ### The files' formats and versions (done on 2026-12-24)
 
