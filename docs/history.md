@@ -33,7 +33,9 @@ can attach to an issue, and errors whose kind the core knows ([ADR-0092](adr/009
 - Found on the way: a live station whose address failed was taken for a lost network, and waited for.
 - By hand: the desktop on a throwaway profile with a file that does not read and a server that is off, both said in the
   log, and nothing written outside the profile.
-- Not checked: the kinds on the real services; the phone, its "Share log" included.
+- Installed on the phone, a Pixel 10, on 2026-12-25: Opium starts, and "Share log", by a long press on
+  its icon, offers `opium-log.txt` to share.
+- Not checked: the kinds on the real services; what the phone's log holds in real use.
 
 ### Connect's versions (done on 2026-12-24)
 

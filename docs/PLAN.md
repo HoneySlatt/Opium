@@ -27,8 +27,8 @@ Every milestone ends with the definition of done in [`AGENTS.md`](../AGENTS.md#d
   [the history](history.md#connects-versions-done-on-2026-12-24); the new desktop and APK installed
   together on 2026-12-25, and found working by the owner.
 - **Done: Errors and the log** (2026-12-25), in
-  [the history](history.md#errors-and-the-log-done-on-2026-12-25); not installed on the owner's devices
-  yet, and "Share log" never tried on a phone.
+  [the history](history.md#errors-and-the-log-done-on-2026-12-25); the new desktop and APK ready on the
+  owner's devices that day, "Share log" tried on the phone.
 - **Next: Parity tests**, [below](#parity-tests).
 - **Then Stage 5**, the move to uwui, from the design of the last milestone
   ([ROADMAP](ROADMAP.md#stage-5--on-uwui)), and the stages after it in the
