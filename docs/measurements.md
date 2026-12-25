@@ -64,6 +64,9 @@ loading. With both gone, several scenarios see it.
 of 27 to 73. Repeated for 80 s under that load, two of each suite at once: 52 runs of the computer's and 202 of the
 phone's, none failed.
 
+In CI, `scripts/check.sh` took 1,337 s with them and 1,310 s before (`247e2ec`), one run each: a difference that two
+runs of the same code can have.
+
 ## The log, *Errors and the log* (2026-12-25)
 
 What the milestone had to leave no worse: the wake-ups at rest and the start-up. Release builds of `e6f0cbc`
