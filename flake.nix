@@ -119,7 +119,12 @@
               # BoringSSL, for SoundCloud's changes sent as Chrome does.
               cmake
               perl
+              # Links faster after each change (docs/measurements.md).
+              mold
             ];
+            # mold links what is built for Linux, in this shell only: a build outside it keeps
+            # rustc's own linker, and so does the package. A `RUSTFLAGS` of one's own replaces it.
+            CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS = "-C link-arg=-fuse-ld=mold";
             # Animated cover art is decoded with FFmpeg's libraries; Opus
             # with libopus, which Symphonia has no decoder of.
             buildInputs = with pkgs; [ ffmpeg libopus ];
