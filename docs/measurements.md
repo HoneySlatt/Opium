@@ -884,6 +884,19 @@ bring nothing there. Asynchronous or synchronous MediaCodec, dynamic scheduling 
 each tried and reverted: none explained the decoding's cost. Not known: the songs' exact formats,
 the screen's state for the start-up runs, and the runs' spread.
 
+## Linking with mold, 2026-12-26
+
+`cargo test --workspace --no-run` on a Ryzen 7 7800X3D, debug builds with line tables only, the
+target directory compressed by btrfs: from nothing, once, then after a change of
+`crates/apple-music/src/lib.rs`, three times.
+
+| Linker | From nothing | After a change | `target` |
+|---|---|---|---|
+| rustc's own | 106.8 s | 20.3, 19.0 and 18.8 s | 8.4 GB |
+| mold 2.42.1 | 86.7 s | 5.4, 5.1 and 10.4 s | 8.7 GB |
+
+mold came second, after the same build with rustc's own linker.
+
 <!-- ## M1.7 — <title> (YYYY-MM-DD)
 
 Machine: <CPU, GPU, display>. Build: <profile, commit>. Command: `<command>`.

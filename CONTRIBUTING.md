@@ -48,7 +48,7 @@ Development happens on NixOS, under Wayland. Everything runs inside the Nix deve
 
 - `nix develop`, loaded by direnv through `.envrc`: the workspace's shell. It provides Rust (cargo,
   rustc, clippy, rustfmt, rust-analyzer), pkg-config, PipeWire, FFmpeg and libopus to link against,
-  cmake and perl for BoringSSL, libclang for bindgen, git and lychee for the links between
+  cmake and perl for BoringSSL, libclang for bindgen, mold to link faster, git and lychee for the links between
   Markdown files, `dbus-run-session` for the tests of the one instance, and Python and
   hyperfine for measurements. Every tool `scripts/check.sh` uses comes from it; the measuring
   scripts also use the system's `unshare`, the compositor's own command (`niri`, or `yuna` inside
